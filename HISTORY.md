@@ -252,13 +252,13 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Utilizing some new capabilities, e.g. `GeneratedRegex` and `LibraryImport`.
   - Added additional architectures to the published releases, including `win-x64`, `linux-x64`, `linux-musl-x64`, `linux-arm`, `linux-arm64`, and `osx-x64`.
   - Added support for custom FFmpeg and HandBrake command line arguments.
-    - See the [Custom FFmpeg and HandBrake CLI Parameters](./README.md#custom-ffmpeg-and-handbrake-cli-parameters) section for usage details.
+    - See the [Custom FFmpeg and HandBrake CLI Parameters](./README.md#custom-ffmpeg-and-handbrake-encoding-settings) section for usage details.
     - Custom options allows for e.g. AV1 video codec, Intel QuickSync encoding, NVidia NVENC encoding, custom profiles, etc.
     - Removed the `ConvertOptions:EnableH265Encoder`, `ConvertOptions:VideoEncodeQuality` and `ConvertOptions:AudioEncodeCodec` options.
     - Replaced with `ConvertOptions:FfMpegOptions` and `ConvertOptions:HandBrakeOptions` options.
     - On v3 schema upgrade old `ConvertOptions` settings will be upgrade to equivalent settings.
   - Added support for [IETF / RFC 5646 / BCP 47][ietf-language-tag-link] language tag formats.
-    - See the [Language Matching](./README.md#language-matching) section usage for details.
+    - See the [Language Matching](./README.md#ietf-language-matching) section usage for details.
     - IETF language tags allows for greater flexibility in Matroska player [language matching][mkvtoolnix-languages-link].
       - E.g. `pt-BR` for Brazilian Portuguese vs. `por` for Portuguese.
       - E.g. `zh-Hans` for simplified Chinese vs. `chi` for Chinese.

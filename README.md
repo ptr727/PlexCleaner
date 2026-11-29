@@ -1,28 +1,28 @@
-# PlexCleaner
+# PlexCleaner <!-- omit from toc -->
 
 Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 
-## Build and Distribution
+## Build and Distribution <!-- omit from toc -->
 
 - **Source Code**: [GitHub][github-link] - Full source code, issues, and CI/CD pipelines.
 - **Binary Releases**: [GitHub Releases][releases-link] - Pre-compiled executables for Windows, Linux, and macOS.
 - **Docker Images**: [Docker Hub][docker-hub-link] - Container images with all tools pre-installed.
 
-### Build Status
+### Build Status <!-- omit from toc -->
 
 [![Release Status][release-status-shield]][actions-link]\
 [![Docker Status][docker-status-shield]][actions-link]\
 [![Last Commit][last-commit-shield]][commits-link]\
 [![Coverage][coverage-shield]][coverage-link]
 
-### Releases
+### Releases <!-- omit from toc -->
 
 [![GitHub Release][release-version-shield]][releases-link]\
 [![GitHub Pre-Release][pre-release-version-shield]][releases-link]\
 [![Docker Latest][docker-latest-version-shield]][docker-hub-link]\
 [![Docker Develop][docker-develop-version-shield]][docker-hub-link]
 
-### Release Notes
+### Release Notes <!-- omit from toc -->
 
 **Version: 3.24**:
 
@@ -39,7 +39,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 
 See [Release History](./HISTORY.md) for complete release notes and older versions.
 
-## Getting Started
+## Getting Started <!-- omit from toc -->
 
 Get started with PlexCleaner in three easy steps using Docker (recommended):
 
@@ -69,14 +69,8 @@ docker run --rm --user "${USER_NONROOT_ID:?}:${USERS_GROUP_ID:?}" --volume /data
 
 See [Installation](#installation) for detailed setup instructions and other platforms.
 
-## Table of Contents
+## Table of Contents <!-- omit from toc -->
 
-- [Build and Distribution](#build-and-distribution)
-  - [Build Status](#build-status)
-  - [Releases](#releases)
-  - [Release Notes](#release-notes)
-- [Getting Started](#getting-started)
-- [Table of Contents](#table-of-contents)
 - [Overview](#overview)
 - [Performance Considerations](#performance-considerations)
 - [Installation](#installation)
@@ -264,7 +258,7 @@ On stop (`docker stop`, or Compose shutdown), PlexCleaner handles the terminatio
 
 #### Docker Run Examples
 
-For a simple one-time process operation, see the [Getting Started](#getting-started) example.
+For a simple one-time process operation, see the [Getting Started](#getting-started-) example.
 
 **Setup Permissions:**
 
@@ -334,7 +328,7 @@ docker run -it --rm --pull always \
 
 **Process Command:**
 
-For one-time processing, see the [Getting Started](#getting-started) example or use similar syntax as above, replacing `monitor` with `process`.
+For one-time processing, see the [Getting Started](#getting-started-) example or use similar syntax as above, replacing `monitor` with `process`.
 
 ### Windows
 
