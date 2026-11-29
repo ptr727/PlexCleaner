@@ -1045,32 +1045,47 @@ Some ideas being considered:
 
 The third-party tools, libraries, and actions this project depends on.
 
-| Tool | Role |
-| --- | --- |
-| [7-Zip][sevenzip-link] | File archiver. |
-| [AwesomeAssertions][awesomeassertions-link] | Assertion library for .NET tests. |
-| [CliWrap][cliwrap-link] | Process execution library for .NET. |
-| [Docker Hub Description][docker-hub-description-action-link] | GitHub action that publishes a Docker Hub repository overview. |
-| [Docker Run Action][docker-run-action-link] | GitHub action that runs a step inside a container. |
-| [dotnet-outdated][dotnet-outdated-link] | Outdated NuGet dependency reporter. |
-| [FFmpeg][ffmpeg-link] | Media transcoder. |
-| [Git Auto Commit][git-auto-commit-action-link] | GitHub action that commits workspace changes. |
-| [GitHub Actions][github-actions-link] | CI and automation runner. |
-| [GitHub Dependabot][dependabot-link] | Dependency update bot. |
-| [HandBrake][handbrake-link] | Video transcoder. |
-| [Husky.Net][husky-link] | Git hook manager for .NET. |
-| [ISO 639-2 language tags][iso639-2-link] | Language code standard. |
-| [ISO 639-3 language tags][iso639-3-link] | Language code standard. |
-| [JSON2CSharp][json2csharp-link] | JSON to C# class generator. |
-| [MediaInfo][mediainfo-link] | Media file inspector. |
-| [MKVToolNix][mkvtoolnix-link] | Matroska container toolset. |
-| [NEbml][nebml-link] | EBML reader and writer for .NET. |
-| [Nerdbank.GitVersioning][nerdbank-gitversioning-action-link] | Version computation from git height. |
-| [regex101.com][regex101-link] | Regular expression tester. |
-| [RFC 5646 language tags][rfc5646-link] | Language tag standard. |
-| [Serilog][serilog-link] | Structured logging library for .NET. |
-| [Utf8JsonAsyncStreamReader][utf8jsonasync-link] | Streaming JSON reader for .NET. |
-| [xUnit.Net][xunit-link] | Test framework for .NET. |
+- [7-Zip][sevenzip-link]: File archiver.
+- [actionlint][actionlint-link]: GitHub Actions workflow linter.
+- [AwesomeAssertions][awesomeassertions-link]: Assertion library for .NET tests.
+- [CliWrap][cliwrap-link]: Process execution library for .NET.
+- [Codecov][codecov-link]: Coverage reporting service.
+- [CodeRabbit][coderabbit-link]: AI code review service.
+- [CSharpier][csharpier-link]: C# code formatter.
+- [cspell][cspell-link]: Spell checker.
+- [Docker][docker-link]: Container build and runtime platform.
+- [dotnet-coverage][dotnet-coverage-link]: Code coverage collection tool for .NET.
+- [dotnet-outdated][dotnet-outdated-link]: Outdated NuGet dependency reporter.
+- [editorconfig-checker][editorconfig-checker-link]: Line-ending and whitespace linter.
+- [FFmpeg][ffmpeg-link]: Media transcoder.
+- [GitHub Actions][github-actions-link]: CI and automation runner.
+- [GitHub Copilot][github-copilot-link]: AI coding assistant and code reviewer.
+- [GitHub Dependabot][dependabot-link]: Dependency update bot.
+- [HandBrake][handbrake-link]: Video transcoder.
+- [Husky.Net][husky-link]: Git hook manager for .NET.
+- [ISO 639-2 language tags][iso639-2-link]: Language code standard.
+- [ISO 639-3 language tags][iso639-3-link]: Language code standard.
+- [jq][jq-link]: JSON processor.
+- [JSON2CSharp][json2csharp-link]: JSON to C# class generator.
+- [markdownlint-cli2][markdownlint-cli2-link]: Markdown linter.
+- [MediaInfo][mediainfo-link]: Media file inspector.
+- [MKVToolNix][mkvtoolnix-link]: Matroska container toolset.
+- [mypy][mypy-link]: Static type checker for Python.
+- [NEbml][nebml-link]: EBML reader and writer for .NET.
+- [Nerdbank.GitVersioning][nerdbank-gitversioning-action-link]: Version computation from git height.
+- [Paths Filter][paths-filter-link]: GitHub action that filters jobs by changed paths.
+- [Qodo][qodo-link]: AI code review service.
+- [regex101.com][regex101-link]: Regular expression tester.
+- [ReportGenerator][reportgenerator-link]: Coverage report generator.
+- [RFC 5646 language tags][rfc5646-link]: Language tag standard.
+- [ruff][ruff-link]: Python linter and formatter.
+- [Serilog][serilog-link]: Structured logging library for .NET.
+- [ShellCheck][shellcheck-link]: Shell script linter.
+- [shfmt][shfmt-link]: Shell script formatter.
+- [System.CommandLine][system-commandline-link]: Command-line parsing library for .NET.
+- [Utf8JsonAsyncStreamReader][utf8jsonasync-link]: Streaming JSON reader for .NET.
+- [uv][uv-link]: Python package and project manager.
+- [xUnit.Net][xunit-link]: Test framework for .NET.
 
 ## Sample Media Files
 
@@ -1111,27 +1126,33 @@ Licensed under the [MIT License][license]\
 [license]: ./LICENSE
 
 <!-- External -->
+[actionlint-link]: https://github.com/rhysd/actionlint
 [awesomeassertions-link]: https://awesomeassertions.org/
 [cliwrap-link]: https://github.com/Tyrrrz/CliWrap
+[codecov-link]: https://about.codecov.io/
+[coderabbit-link]: https://www.coderabbit.ai/
 [codexffmpeg-releases-link]: https://github.com/GyanD/codexffmpeg/releases
 [coverage-link]: https://app.codecov.io/gh/ptr727/PlexCleaner/tree/main
+[csharpier-link]: https://csharpier.com/
+[cspell-link]: https://cspell.org
 [demo-world-link]: https://www.demo-world.eu/2d-demo-trailers-hd/
 [dependabot-link]: https://github.com/dependabot
-[docker-hub-description-action-link]: https://github.com/marketplace/actions/docker-hub-description
+[docker-link]: https://www.docker.com/
 [docker-logging-link]: https://docs.docker.com/config/containers/logging/configure/
-[docker-run-action-link]: https://github.com/marketplace/actions/docker-run-action
 [dotnet-counters-link]: https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-counters
+[dotnet-coverage-link]: https://github.com/microsoft/codecoverage
 [dotnet-download-link]: https://dotnet.microsoft.com/download
 [dotnet-install-linux-link]: https://docs.microsoft.com/en-us/dotnet/core/install/linux
 [dotnet-install-windows-link]: https://docs.microsoft.com/en-us/dotnet/core/install/windows
 [dotnet-monitor-link]: https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-monitor
 [dotnet-outdated-link]: https://github.com/dotnet-outdated/dotnet-outdated
 [dotnet-publish-link]: https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish
+[editorconfig-checker-link]: https://github.com/editorconfig-checker/editorconfig-checker
 [emby-directplay-link]: https://support.emby.media/support/solutions/articles/44001920144-direct-play-vs-direct-streaming-vs-transcoding
 [ffmpeg-link]: https://www.ffmpeg.org/
 [filesystemwatcher-link]: https://docs.microsoft.com/en-us/dotnet/api/system.io.filesystemwatcher
-[git-auto-commit-action-link]: https://github.com/marketplace/actions/git-auto-commit
 [github-actions-link]: https://github.com/actions
+[github-copilot-link]: https://github.com/features/copilot
 [gsudo-link]: https://github.com/gerardog/gsudo
 [handbrake-link]: https://handbrake.fr/
 [handbrake-releases-link]: https://github.com/HandBrake/HandBrake/releases
@@ -1141,8 +1162,10 @@ Licensed under the [MIT License][license]\
 [iso639-3-link]: https://iso639-3.sil.org/
 [jellyfin-playmethod-link]: https://jellyfin.org/docs/plugin-api/MediaBrowser.Model.Session.PlayMethod.html
 [jellyfish-link]: http://jell.yfish.us/
+[jq-link]: https://jqlang.org/
 [json2csharp-link]: https://json2csharp.com
 [kodi-samples-link]: https://kodi.wiki/view/Samples
+[markdownlint-cli2-link]: https://github.com/DavidAnson/markdownlint-cli2
 [matroska-test-files-link]: https://github.com/ietf-wg-cellar/matroska-test-files
 [matroska-test-files-zip-link]: https://github.com/ietf-wg-cellar/matroska-test-files/archive/refs/heads/master.zip
 [mediainfo-download-link]: https://mediaarea.net/en/MediaInfo/Download/Windows
@@ -1151,17 +1174,26 @@ Licensed under the [MIT License][license]\
 [mkvtoolnix-languages-link]: https://codeberg.org/mbunkus/mkvtoolnix/wiki/Languages-in-Matroska-and-MKVToolNix
 [mkvtoolnix-link]: https://mkvtoolnix.download/
 [mplayer-samples-link]: https://samples.mplayerhq.hu/
+[mypy-link]: https://mypy-lang.org/
 [native-aot-link]: https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot
 [nebml-link]: https://github.com/OlegZee/NEbml
 [nerdbank-gitversioning-action-link]: https://github.com/dotnet/Nerdbank.GitVersioning
+[paths-filter-link]: https://github.com/dorny/paths-filter
 [plex-directplay-link]: https://support.plex.tv/articles/200250387-streaming-media-direct-play-and-direct-stream/
+[qodo-link]: https://www.qodo.ai/
 [regex101-link]: https://regex101.com/
+[reportgenerator-link]: https://github.com/danielpalme/ReportGenerator
 [rfc5646-link]: https://www.rfc-editor.org/rfc/rfc5646.html
+[ruff-link]: https://docs.astral.sh/ruff/
 [serilog-link]: https://serilog.net/
 [sevenzip-download-link]: https://www.7-zip.org/download.html
 [sevenzip-link]: https://www.7-zip.org/
+[shellcheck-link]: https://www.shellcheck.net/
+[shfmt-link]: https://github.com/mvdan/sh
+[system-commandline-link]: https://github.com/dotnet/command-line-api
 [ubuntu-hub-link]: https://hub.docker.com/_/ubuntu
 [utf8jsonasync-link]: https://github.com/gragra33/Utf8JsonAsyncStreamReader
+[uv-link]: https://docs.astral.sh/uv/
 [visualstudio-link]: https://visualstudio.microsoft.com/downloads/
 [vscode-link]: https://code.visualstudio.com/download
 [winget-cli-issue-link]: https://github.com/microsoft/winget-cli/issues/3437
