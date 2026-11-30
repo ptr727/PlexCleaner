@@ -18,7 +18,7 @@ jobs:
 
   merge-bot:
     name: Merge bot pull request job
-    uses: ptr727/ProjectTemplate/.github/workflows/merge-bot-task.yml@de513317022bb94c49116c01cc26a177ee9fdf35 # 2.0.1595
+    uses: ptr727/ProjectTemplate/.github/workflows/merge-bot-task.yml@50652fe00d46d326079fd1d36c6304ee93ef0702 # 2.0.1621
     secrets:
       CODEGEN_APP_CLIENT_ID: ${{ secrets.CODEGEN_APP_CLIENT_ID }}
       CODEGEN_APP_PRIVATE_KEY: ${{ secrets.CODEGEN_APP_PRIVATE_KEY }}
