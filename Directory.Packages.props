@@ -20,7 +20,7 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="NEbml" Version="1.1.1.10" />
     <PackageVersion Include="ptr727.LanguageTags" Version="1.5.247" />
-    <PackageVersion Include="ptr727.Utilities" Version="4.1.133" />
+    <PackageVersion Include="ptr727.Utilities" Version="4.2.14" />
     <PackageVersion Include="Serilog" Version="4.4.1" />
     <PackageVersion Include="Serilog.Enrichers.Thread" Version="4.0.0" />
     <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.0" />
