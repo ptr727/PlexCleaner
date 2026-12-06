@@ -551,8 +551,9 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   the App token. The task merges the PR by URL without checking out its code. It enables auto-merge on
   `opened`/`reopened` where required checks gate the base, squashing on `develop` and merge-committing on
   `main` by the PR's base ref. A base whose rules require no status check is handled differently. The task
-  waits for at most twenty minutes for every other check run and commit status on the pinned head. It then
-  merges directly. A failed check, a moved head, or the bound fails the job. A head on which nothing but the
+  waits for every other check run and commit status on the pinned head to pass. It then merges directly. A
+  failed check or a moved head fails the job. So does a head still unsettled after twenty minutes, though a
+  check set that settles on a later poll can still merge. A head on which nothing but the
   merge-bot has posted never counts as passing. Both rulesets here require the aggregator, so that path is
   not reached. It disables
   auto-merge when a maintainer pushes to a bot branch. The caller also triggers on `auto_merge_disabled`.
