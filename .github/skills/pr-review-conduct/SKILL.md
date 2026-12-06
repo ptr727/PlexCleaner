@@ -156,7 +156,8 @@ visible comments, routinely still carries a finding nobody has answered. Treatin
    - `coverage=none` is the only reason `pr_review.py` does not report the promotion ready, read
      from the digest's lines. A `VERDICT WITH NO COUNTED FINDING` headline, exit `50`, is a second
      reason until it is answered under item 3, and not after. A `shapes=HELD` hold is another
-     until its acknowledgment posts under item 4.
+     until its acknowledgment posts under item 4. A `title=HELD` hold is another until the
+     title is corrected, and not after.
 
    The merge then runs with `--match-head-commit` set to the head those were checked on. The
    evidence names each constituent pull request and how its coverage was stated. A
@@ -181,10 +182,11 @@ visible comments, routinely still carries a finding nobody has answered. Treatin
    reading the finding, spot-verify against `gh pr diff` rather than trusting it outright.
    That badge is the only thing that closes a Qodo finding on Qodo's side, and `qodo_open`
    counts the findings without it. Resolving a thread Qodo opened for the finding, or answering
-   it in the conversation, adds no badge. Qodo marks a fixed finding `Resolved` itself, and a
-   disproved one `Dismissed` only when asked. So answer a disproved one with a comment that
-   mentions the Qodo login the digest's remedy line names. It asks Qodo to dismiss that finding
-   by the number the remedy line gives, with the reason.
+   it in the conversation, adds no badge. Qodo marks a fixed finding `Resolved` itself. Whether
+   it marks a disproved one `Dismissed` when asked has not been measured. So answer a disproved
+   one with a comment that mentions the Qodo login the digest's remedy line names. It asks Qodo
+   to dismiss that finding by its title and file location, with the reason, since Qodo cannot
+   map the finding's number.
    Posted as the `--ack` comment "Answering a suppressed finding" states, the one write also
    answers `merge`.
    A Copilot round states its own count of open findings, which the digest reads as

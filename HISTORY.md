@@ -26,6 +26,10 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
     - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
     - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
+  - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
+    - A tool it ends at startup is no longer reported as not found.
+    - A file it interrupts is kept as `Cancelled` rather than as a tool error.
+    - A tool run ended by a cancel is logged as cancelled at warning level, rather than as a failed execution at error level.
 - Version 3.23:
   - Added a minimum version for every media tool, and PlexCleaner exits with an error at startup when an installed tool is older.
     - The minimums are FFmpeg 8.0, HandBrake 1.10.0, MediaInfo 25.07, MKVToolNix 94.0, and 7-Zip 25.01.
@@ -248,13 +252,13 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Utilizing some new capabilities, e.g. `GeneratedRegex` and `LibraryImport`.
   - Added additional architectures to the published releases, including `win-x64`, `linux-x64`, `linux-musl-x64`, `linux-arm`, `linux-arm64`, and `osx-x64`.
   - Added support for custom FFmpeg and HandBrake command line arguments.
-    - See the [Custom FFmpeg and HandBrake CLI Parameters](./README.md#custom-ffmpeg-and-handbrake-cli-parameters) section for usage details.
+    - See the [Custom FFmpeg and HandBrake CLI Parameters](./README.md#custom-ffmpeg-and-handbrake-encoding-settings) section for usage details.
     - Custom options allows for e.g. AV1 video codec, Intel QuickSync encoding, NVidia NVENC encoding, custom profiles, etc.
     - Removed the `ConvertOptions:EnableH265Encoder`, `ConvertOptions:VideoEncodeQuality` and `ConvertOptions:AudioEncodeCodec` options.
     - Replaced with `ConvertOptions:FfMpegOptions` and `ConvertOptions:HandBrakeOptions` options.
     - On v3 schema upgrade old `ConvertOptions` settings will be upgrade to equivalent settings.
   - Added support for [IETF / RFC 5646 / BCP 47][ietf-language-tag-link] language tag formats.
-    - See the [Language Matching](./README.md#language-matching) section usage for details.
+    - See the [Language Matching](./README.md#ietf-language-matching) section usage for details.
     - IETF language tags allows for greater flexibility in Matroska player [language matching][mkvtoolnix-languages-link].
       - E.g. `pt-BR` for Brazilian Portuguese vs. `por` for Portuguese.
       - E.g. `zh-Hans` for simplified Chinese vs. `chi` for Chinese.
