@@ -235,7 +235,7 @@ flowchart TD
     FI -- "yes" --> I["Integration coverage job<br/>image built with --load, test.sh under dotnet-coverage<br/>results checked, Codecov flag integration"]
     subgraph VT ["hub validate-task.yml @pin (checks out github.sha)"]
         U["Unit test job (.NET 10.0)<br/>dotnet test under MTP + coverage, Codecov upload"]
-        UP["Unit test job (Python)<br/>RegressionTests unittest under coverage"]
+        UP["Unit test job (Python X.Y)<br/>RegressionTests unittest under coverage"]
         L["Lint sources job<br/>CSharpier, dotnet format, markdownlint, cspell,<br/>actionlint, editorconfig-checker, shellcheck, shfmt,<br/>ruff, mypy, prose gate, repo gate"]
     end
     V --> VT
