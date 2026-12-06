@@ -234,7 +234,8 @@ flowchart TD
     FI -- "no" --> ISK(["integration skipped<br/>passes the aggregator"]):::stop
     FI -- "yes" --> I["Integration coverage job<br/>image built with --load, test.sh under dotnet-coverage<br/>results checked, Codecov flag integration"]
     subgraph VT ["hub validate-task.yml @pin (checks out github.sha)"]
-        U["Unit test job<br/>dotnet test under MTP + coverage, Codecov upload<br/>RegressionTests unittest under coverage"]
+        U["Unit test job (.NET 10.0)<br/>dotnet test under MTP + coverage, Codecov upload"]
+        UP["Unit test job (Python X.Y)<br/>RegressionTests unittest under coverage"]
         L["Lint sources job<br/>CSharpier, dotnet format, markdownlint, cspell,<br/>actionlint, editorconfig-checker, shellcheck, shfmt,<br/>ruff, mypy, prose gate, repo gate"]
     end
     V --> VT
@@ -388,7 +389,7 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   Its workflow triggers on `pull_request`, since a gate with no such trigger never runs the validator's
   pull-request-only steps, the prose gate among them.
   *Prevents a defect merging unverified, and a filter error letting a release change merge unbuilt.*
-- **D1.6 Unit tests run under coverage.** Output: the validator's `unit-test` job runs `dotnet test`, built
+- **D1.6 Unit tests run under coverage.** Output: the validator's `unit-test-dotnet` job runs `dotnet test`, built
   with `TreatWarningsAsErrors` from `Directory.Build.props`, so analyzer and style warnings fail here. The step
   fails when the run writes no non-empty Cobertura report. [`global.json`](./global.json) opts the run
   into Microsoft.Testing.Platform, which the .NET 10 SDK requires of a test project carrying
@@ -408,6 +409,11 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   reporting full coverage, so only the non-zero exit says the run reported nothing. Second, the floor is
   the first release where every test project writes into the one shared `--results-directory` the
   invocation names. The rename loop's glob depends on that, rather than on a path resolved per project.
+  The validator runs one `Unit test job (.NET 10.0)` leg per declared .NET line. Each leg runs
+  `--framework` and `--project` over every tracked `*Tests*.csproj` declaring that line, whatever the root
+  holds. A leg where no test project declares its line fails, so a declared line never passes by running
+  nothing. This repo passes no `dotnet-versions` input, so the line comes from `global.json`. The test
+  project declares it by inheriting `net10.0` from `Directory.Build.props`.
 - **D1.7 The image's test commands run under coverage, and their results are checked.** Input: a pull
   request whose `integration` filter entry matched, a `workflow_dispatch` of CI, or a publish run. Output: the
   `integration` job calls the repo's own `.github/actions/integration-coverage` action. It builds the image
@@ -543,7 +549,13 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D8.1 Merge-bot.** Output: `merge-bot-pull-request.yml` is a thin caller of the hub's `merge-bot-task`,
   running on `pull_request_target`. The caller grants `permissions: {}`, since every write in the task uses
   the App token. The task merges the PR by URL without checking out its code. It enables auto-merge on
-  `opened`/`reopened`, squashing on `develop` and merge-committing on `main` by the PR's base ref. It disables
+  `opened`/`reopened` where required checks gate the base, squashing on `develop` and merge-committing on
+  `main` by the PR's base ref. A base whose rules require no status check is handled differently. The task
+  waits for every other check run and commit status on the pinned head to pass. It then merges directly. A
+  failed check or a moved head fails the job. So does a head whose checks have not passed and held for a
+  minute by the first poll at or after twenty minutes. A head on which nothing but the
+  merge-bot has posted never counts as passing. Both rulesets here require the aggregator, so that path is
+  not reached. It disables
   auto-merge when a maintainer pushes to a bot branch. The caller also triggers on `auto_merge_disabled`.
   The task re-arms a disable GitHub records under the App on a pull request the merge-bot armed. It re-arms
   once, pinned to the head it read, after the base branch settles. It re-arms only a head the bot itself
@@ -708,7 +720,8 @@ the configuration is part of "operational" (D10; audit 5D).
   token from. Required in **both** the Actions and Dependabot secret stores (a Dependabot-triggered run gets
   the Dependabot store, not Actions secrets). The App must be installed on the repo with `contents: write` and
   `pull_requests: write`.
-- `CODECOV_TOKEN` - authenticates the coverage upload to Codecov from the `validate` job's `unit-test` step.
+- `CODECOV_TOKEN` authenticates the coverage uploads to Codecov from the `validate` job's unit-test legs
+  and from the `integration` job.
   Report-only and non-gating (the upload sets `fail_ci_if_error: false`, so a Codecov outage or an absent token
   never fails CI). Required in **both** the Actions and Dependabot secret stores. A Dependabot pull
   request runs CI whose `validate` job uploads coverage, and that run gets the Dependabot store.
