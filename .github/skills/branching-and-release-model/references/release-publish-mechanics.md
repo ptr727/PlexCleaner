@@ -45,10 +45,12 @@ project-path inputs among them.
 Pick by where each artifact *goes*, not by language:
 
 - **Files attached to the GitHub Release** (zips, binaries, packaged libraries): a dotnet-publish
-  hook or a build-nuget hook per output, each uploading `release-asset-<branch>-<target>`. This is where the
-  .NET `dotnet publish` or `dotnet build` lives, though a package push does not. The hub default takes an explicit
-  project path, and a project needing different build behavior replaces the hook. A data-only
-  repo's own output (e.g. a symbol library) is a file target, which the `build-release-asset` hook
+  hook or a build-nuget hook per output, each uploading `release-asset-<branch>-<target>`.
+  The default PyPI leaf uploads one too.
+  The .NET `dotnet publish` lives in the dotnet-publish hook and `dotnet build` in the build-nuget hook, though a package push lives in neither.
+  The hub default takes an explicit project path.
+  A project needing different build behavior replaces the hook.
+  A data-only repo's own output (e.g. a symbol library) is a file target, which the `build-release-asset` hook
   builds when the caller sets `enable_release_asset: true`. The hook has no hub default, so the caller provides
   `.github/actions/build-release-asset/action.yml` and the task fails without it.
 - **Package-registry pushes** (NuGet.org, PyPI): each is split, and the push never sits in the
@@ -61,11 +63,12 @@ Pick by where each artifact *goes*, not by language:
   build-nuget hook uploads a `nuget-build-<branch>` artifact for a separate `publish-nuget` job in
   the caller's own `publish-release.yml`. That job authenticates through `NuGet/login` and therefore
   carries `id-token: write` (plus `actions: write` to delete the artifact it consumed). The hook
-  *also* uploads a `release-asset-*` (.7z) for the GitHub release. PyPI is the same shape: the build-pypi hook only builds and uploads the
-  `pypi-build-<branch>` artifact. The separate `publish-pypi` job in the caller's own
-  `publish-release.yml` does the OIDC Trusted-Publishing upload, behind an `environment: pypi`
-  gate and with `skip-existing: true`. The `id-token: write` permission is granted only at that
-  one entry point. PyPI contributes **no** `release-asset-*`.
+  *also* uploads a `release-asset-*` (.7z) for the GitHub release.
+  PyPI is the same shape.
+  The hub default leaf uploads the `pypi-build-<branch>` artifact and a `release-asset-<branch>-pypi` carrying the wheel and sdist.
+  The separate `publish-pypi` job in the caller's own `publish-release.yml` does the OIDC Trusted-Publishing upload.
+  It runs behind an `environment: pypi` gate and with `skip-existing: true`.
+  The `id-token: write` permission is granted only at that one entry point.
 - **Image-registry pushes** (Docker Hub): `build-docker-task.yml`, hub-hosted like
   `build-release-task.yml`, pushes the default branch multi-arch (amd64+arm64) and any other
   branch `amd64`-only, and contributes **no** `release-asset-*`. The image set comes from a docker-prepare hook (the hub default emits the

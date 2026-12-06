@@ -92,6 +92,21 @@ its strict flags. Pylance's pyright diagnostics are then advisory, since CI neve
 pyright-only repo is the lightest and is inherently consistent, since the editor and CI run one
 engine.
 
+**The Python line comes from the root `.python-version`.** It names `X.Y`, and uv, setup-python,
+and pyenv each read it, so uv fetches that interpreter on a developer host. The line is the
+repository's own choice, per `CODESTYLE.md` "Toolchain Versions", so a repository may lead or lag
+the hub's fallback line. The hub's validator runs its legs and its lint job on that line, unless the
+caller's `python-versions` input names others. That input then names this line first, or the lint
+job refuses it. The hub's PyPI build runs on the line too, and lets uv choose where the repository
+carries none. A caller
+carrying no `.python-version` gets the hub's fallback line and a warning. A file naming no `X.Y`
+line fails the validator rather than fall back. A directory whose `pyproject.toml` has a `[project]` table sets its `requires-python` floor to
+that line. It leaves ruff `target-version`, mypy `python_version`, and pyright `pythonVersion`
+unset. Then ruff reads its target from `requires-python`, and each checker reads its target from
+the interpreter it runs under. A directory with no `[project]` table has nothing to read, so it
+sets each of the three it configures to that line. A move edits `.python-version`, those settings, the devcontainer image tag, and any
+explicit `python-versions` entry together.
+
 ## Local development loop
 
 From inside a **build**-profile Python project directory in its uv form. A pip-form directory runs
@@ -118,8 +133,8 @@ The flags keep ruff from reporting or rewriting the helper, which stays byte-ide
 
 The **build**-profile Python clean-compile, in its uv form, is `uv run ruff format` +
 `uv run ruff check` + the repo's type checker. That checker is `uv run pyright`, or `uv run mypy`
-where mypy is the CI checker, or both where the repo runs both (see Toolchain above). Where the
-config sits in the project directory, CI passes the checker no path, so the config's own target
+where mypy is the CI checker, or both where the repo enforces pyright beside mypy (see Toolchain
+above). Where the config sits in the project directory, CI passes the checker no path, so the config's own target
 settings decide what is checked. mypy left with no target that way exits with an error. A declared
 subdirectory with no config of its own uses the repository root's instead. CI then runs the checker
 from the root with the directory as its path, `uv run --project "<dir>" "<checker>" "<dir>"`, so run it
@@ -167,8 +182,9 @@ form that the fleet baseline expects. Its header names the pip-form and lint-onl
 `dependsOn`-only. Neither chains with `&&`, so the mirror runs the same on any task shell.
 
 CI runs these same commands as the authoritative backstop in every directory the hub validator's
-`python-directories` input declares. Its `uvx` ruff runs at the version the hub's `python-tool-pins`
-action pins rather than at `@latest`. So a ruff release can make a local run and CI disagree until
+`python-directories` input declares. It runs one type checker there, mypy where both are configured.
+A repo enforcing pyright beside mypy backstops pyright from its own validate hook, per Toolchain above.
+CI's `uvx` ruff runs at the version the hub's `python-tool-pins` action pins rather than at `@latest`. So a ruff release can make a local run and CI disagree until
 the caller's hub pin moves to a release carrying the new version. A repo declaring none has its root gated only where it tracks
 a root `pyproject.toml`, per `WORKFLOW.md` D1.2. That undeclared root is gated more loosely. CI
 reads its type-checker configuration only from the `[tool.mypy]` or `[tool.pyright]` section of its
@@ -191,7 +207,8 @@ what the hook must cover, its audit treatment, and the per-clone enablement step
 
 A restricted executor gives each task a cache directory under a writable temporary root. Point
 `UV_CACHE_DIR`, `RUFF_CACHE_DIR`, `MYPY_CACHE_DIR`, and `COVERAGE_FILE` into that directory before
-running the applicable tools. This keeps their generated state outside both the home directory
+running the applicable tools. The exception is `UV_CACHE_DIR`, a download cache uv locks for
+concurrent use, which a session's tasks and subagents share. This keeps their generated state outside both the home directory
 and the checkout. Do not change `HOME` or an agent configuration directory. A denied network
 request means the tool did not run, so preserve the denial and rerun through the executor's scoped
 approval mechanism.
@@ -302,13 +319,13 @@ A command-line script is one a person or an agent runs by name. A hook its host 
 
 <!-- include: CODESTYLE.md > Interrupts -->
 
-This applies to every shell and Python script. `CODESTYLE.md` "Interrupts in Python" and "Interrupts in Shell" state each language's mechanics.
+This applies to every shell and Python script and to every .NET console app, which the bullets below also call a script. `CODESTYLE.md` "Interrupts in Python", "Interrupts in Shell", and "Interrupts in .NET" state each language's mechanics.
 
 - **On SIGINT or SIGTERM, a script releases what it holds before it exits.** It removes the temporary paths it created, releases the locks it took, and stops the child processes it started. A path, lock, or child left behind can stop the next run from starting, or feed it a half-written input. A script started with SIGINT ignored keeps it ignored, so a stop meant to reach it sends SIGTERM. A non-interactive shell starts a background child that way.
 - **A write to persistent state goes to a temporary path beside the target, then is renamed over it.** An interrupt then leaves the old content or the new, never a mix of both. A store with transactions of its own, such as an SQLite database, is written through those instead. A rename over an open database can corrupt it.
 - **An interrupted script prints one line naming the signal, with no traceback, and ends by re-raising the signal.** The signal then ends the process, so a shell reports 130 for SIGINT or 143 for SIGTERM, 128 plus the signal number. At Ctrl-C, a calling shell's loop then stops rather than starting its next iteration. A script calling `exit 130` has not died by the signal, so that loop reads an ordinary non-zero exit and runs on. A launcher between them, such as `uv run`, exits with the status rather than dying by the signal, so that loop runs on there too.
 - **A script takes this rule when it is created or next edited.** An existing script is not edited for this rule alone.
-- **A script that holds a lock, temporary state, or a child process owes a test that signals it mid-run.** The test sends SIGINT or SIGTERM, then asserts that the script died by that signal and that nothing it held remains. It starts the script with its interpreter directly, since a launcher such as `uv run` hides the signal death. It is skipped on Windows, which cannot deliver either signal for a script to handle. A script holding none of these owes no such test.
+- **A script that holds a lock, temporary state, or a child process owes a test that signals it mid-run.** The test sends SIGINT or SIGTERM, then asserts that the script died by that signal and that nothing it held remains. It starts the script with its interpreter directly, since a launcher such as `uv run` hides the signal death. It is skipped on Windows, where a test has no way to send SIGINT or SIGTERM to the process it started. A script holding none of these owes no such test.
 - **A script that ends by `exec`-ing its long-running process owes no interrupt handling for that process.** The `exec` replaces the script, so a signal reaches the process directly. A background child the script starts to outlive the `exec` is handed across it, and the script neither stops it nor waits for it. Such a child is handed across only where something else stops it, such as a container's teardown of its whole process tree. Anything else the script holds is released before the `exec`. A script that holds nothing else at any point before the `exec` owes no trap and no signal test. As PID 1, such as a container's entrypoint, it ignores a SIGTERM that arrives before the `exec`, so a stop waits for its timeout.
 
 <!-- /include -->
@@ -317,9 +334,9 @@ This applies to every shell and Python script. `CODESTYLE.md` "Interrupts in Pyt
 
 <!-- include: CODESTYLE.md > Interrupts in Python -->
 
-- **SIGINT and SIGTERM take one path.** The entry point installs one handler with `signal.signal` for both signals. The handler records the first signal and raises `KeyboardInterrupt`, and returns at once on any later one. A later signal would cut the cleanup short, such as the SIGTERM that `uv run` forwards to a process group a Ctrl-C already reached. The handler takes SIGINT only where `signal.getsignal(signal.SIGINT)` is still `signal.default_int_handler`, so a SIGINT inherited as ignored stays ignored.
+- **SIGINT and SIGTERM take one path.** The entry point installs one handler with `signal.signal` for both signals. The handler records the first signal and raises `KeyboardInterrupt`, and returns at once on any later one. A later signal would cut the cleanup short, such as the SIGTERM that `uv run` forwards to a process group a Ctrl-C already reached. Python can run the later signal's handler at the first instruction of the first one's, before it records anything. So the handler also returns at once when the frame it interrupted is its own: `if received or (frame is not None and frame.f_code is on_signal.__code__): return`. A test of the handler calls it from a `sys.setprofile` hook inside its own first call, and expects the first signal recorded. The handler takes SIGINT only where `signal.getsignal(signal.SIGINT)` is still `signal.default_int_handler`, so a SIGINT inherited as ignored stays ignored.
 - **The entry point catches `KeyboardInterrupt` once, and any handler below it that catches the exception re-raises it.** It prints the line `CODESTYLE.md` "Interrupts" requires, then re-raises the signal the handler recorded. To re-raise, it flushes standard output and standard error inside `contextlib.suppress(OSError)`, restores the default handler with `signal.signal(signum, signal.SIG_DFL)`, then re-sends the signal with `os.kill(os.getpid(), signum)`. The suppression covers a pipe whose reader the same Ctrl-C ended. The default action ends the process without Python's own exit handling. So the flush comes first, and no cleanup on this path relies on an `atexit` handler or a finalizer. The re-raise runs outside every `with` block and `finally` clause, such as at the `__main__` call site, since none of them runs after it. A process the re-sent signal does not end, such as PID 1 in a container, then exits 128 plus the signal number. On Windows, `os.kill` ends the process with the signal number as its status, so there the entry point skips it and exits 130.
-- **What the script holds is released by `with` blocks and `finally` clauses as the exception unwinds.** A `subprocess.Popen` child is stopped in a `finally` clause, since leaving its `with` block does not stop it. The clause calls `terminate()`, then `wait(timeout=...)`, such as 10 seconds. On `subprocess.TimeoutExpired`, it calls `kill()`, then `wait()`. The handler passes over a second Ctrl-C, so a child that ignores SIGTERM would otherwise hold the script. That child runs without `shell=True`, so `terminate()` reaches the command rather than a shell around it.
+- **What the script holds is released by `with` blocks and `finally` clauses as the exception unwinds.** A `subprocess.Popen` child is stopped in a `finally` clause, since leaving its `with` block does not stop it. The clause calls `terminate()`, then `wait(timeout=...)`, such as 10 seconds. On `subprocess.TimeoutExpired`, it calls `kill()`, then `wait()`. The handler passes over a second Ctrl-C, so a child that ignores SIGTERM would otherwise hold the script. That child runs without `shell=True`, so `terminate()` reaches the command rather than a shell around it. Where that child is a launcher, such as `uv run`, `kill()` reaches the launcher alone, so a script it started that outlasts SIGTERM keeps running.
 - **The rename over persistent state uses `os.replace`.** `os.rename` and `Path.rename` fail on Windows when the target exists.
 
 <!-- /include -->
