@@ -19,8 +19,8 @@
          path per project. Do not lower the floor to 18.1.0 on the first reason alone. -->
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="NEbml" Version="1.1.1.10" />
-    <PackageVersion Include="ptr727.LanguageTags" Version="1.5.253" />
-    <PackageVersion Include="ptr727.Utilities" Version="4.2.14" />
+    <PackageVersion Include="ptr727.LanguageTags" Version="1.5.255" />
+    <PackageVersion Include="ptr727.Utilities" Version="4.2.17" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.Enrichers.Thread" Version="4.0.0" />
     <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.1" />
