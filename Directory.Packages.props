@@ -2,8 +2,8 @@
   <ItemGroup>
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <PackageVersion Include="CliWrap" Version="3.10.5" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
     <!-- The MTP-native coverage extension WORKFLOW.md D1.2 requires of an MTP-based test project.
          It replaces coverlet.MTP here, the interim choice made before ptr727/ProjectTemplate#1088
          resolved the fleet on this package. The baseline it displaces further back is the VSTest
@@ -19,7 +19,7 @@
          path per project. Do not lower the floor to 18.1.0 on the first reason alone. -->
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="NEbml" Version="1.1.1.10" />
-    <PackageVersion Include="ptr727.LanguageTags" Version="1.5.255" />
+    <PackageVersion Include="ptr727.LanguageTags" Version="1.5.257" />
     <PackageVersion Include="ptr727.Utilities" Version="4.2.17" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.Enrichers.Thread" Version="4.0.0" />
@@ -27,7 +27,7 @@
     <PackageVersion Include="Serilog.Sinks.Async" Version="2.2.0" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
-    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="Utf8JsonAsyncStreamReader" Version="2.3.0" />
     <PackageVersion Include="xunit.analyzers" Version="2.4.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
