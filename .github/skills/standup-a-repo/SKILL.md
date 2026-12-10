@@ -60,7 +60,8 @@ maintainer can supply what section 0A lists.
 3. **Classify and catalog.** STANDUP.md section 1: resolve the repo's type(s) against `AUDIT.md`
    section 2, then write or repair its `registry/repos.json` entry and confirm it with
    `spec/validate.py`. The entry and its `SHORT_NAME_PINS` pin are hub edits, so they land
-   through a hub pull request into `develop`. Step 6 waits for it to merge, since `scripts/carry.py`
+   through a hub pull request into `develop`. The entry describes the repo as the standup pull
+   request delivers it, so any `driftNote` about content not yet live starts with `Planned:`. Step 6 waits for it to merge, since `scripts/carry.py`
    refuses a repository the fetched hub's registry does not hold.
 
 4. **The instruction set, before authoring anything.** STANDUP.md section 1A. An existing
@@ -97,19 +98,34 @@ maintainer can supply what section 0A lists.
    repo's type, reusing `catalog/snippets/workflows/` as the reference implementation rather than
    inventing a shape.
 
-8. **Settings, rulesets, and secrets.** STANDUP.md section 4: confirm the remote and the GitHub
-   repository agree before running anything else here. Then run
-   `repo-config/configure.sh check "<owner>/<repo>" release` (substitute `operational` for an
-   operational repo) from the hub at `main`. Use the hub at `develop` instead while the repo's
-   registry entry has merged there but not yet reached `main`. A non-zero exit there means drift
-   was found, not a command failure. Review what it reports. Where the repo is public, the first public-interaction limit follows `STANDUP.md` section 4's pilot-first rule. Then run the same command's `apply` subcommand, never from a hand-built or carried copy. It
-   idempotently reconciles the repo to the full committed configuration regardless of what `check`
-   reported.
+8. **Secrets first, then the pull request, then settings and rulesets.** STANDUP.md section 0B
+   step 5 sets this order. First, per STANDUP.md section 4, confirm the remote and the GitHub
+   repository agree, before any `configure.sh` run. Then run
+   `repo-config/configure.sh apply "<owner>/<repo>" release --secrets-only` (substitute
+   `operational` for an operational repo) from the hub at `main`. Use the hub at `develop` instead
+   while the repo's registry entry has merged there but not yet reached `main`. It sets only the
+   secrets, because the pull request's first CI run needs them (a Docker build's credential step
+   exits 1 without them). Then open the standup pull request into `develop`. Wait for its first CI
+   run to report the required check. Then run `repo-config/configure.sh apply "<owner>/<repo>" release`
+   (substitute `operational` for an operational repo) from the same hub checkout. Never run it
+   from a hand-built or carried copy. It idempotently reconciles the repo to the full committed
+   configuration, the secrets included. It runs after that first run so the required check exists
+   before a ruleset binds it. Where the repo is public, the first public-interaction limit follows
+   `STANDUP.md` section 4's pilot-first rule. Then run the same command's `check` subcommand. A
+   non-zero exit there means drift was found, not a command failure. Review what it reports. It
+   reads the agent policy files from `main`. That branch holds only the empty root commit until the
+   first promotion, so it reports them as missing here. Step 9's `check --ref develop` is the one that
+   must pass. The pull request then merges, squashed, and step 9 follows.
 
 9. **Verify with the audit.** STANDUP.md section 5: run `AUDIT.md` end to end. The repo is stood
    up only when it passes for its type, or a hub-committed `reports/<repo>/audit.md`
    plus an issue tracks its residual deltas. `AUDIT.md` section 8 defines `<repo>` there.
-   The report lands through a hub pull request of its own into `develop`.
+   The report lands through a hub pull request of its own into `develop`. That pull request also
+   rewrites each `Planned:` `driftNote` in the entry to the present tense, or removes it. The
+   audit flags `planned` and `yet` there as pending work. Once the standup pull request has merged
+   into `develop` and before the first promotion, verify with `spec/audit.py --branch develop` and
+   `repo-config/configure.sh check "<owner>/<repo>" release --ref develop`. A carried file
+   matching the hub's `develop` but not `main` is an advisory that clears at the next hub promotion.
 
 ## Onboarding a new repo type
 
