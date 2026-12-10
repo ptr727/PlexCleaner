@@ -86,7 +86,7 @@ conversion waits on a re-level of `develop` where an audit `branch:` finding nam
 covers a finding too large to classify and a path changed on both branches. Use the squash pull request `RESYNC.md`
 section 3 describes.
 
-1. **The instruction set first.** `AGENTS.md` and `GOVERNANCE.md` verbatim sections, then `CODESTYLE.md` and `WORKFLOW.md`. Include the `AGENTS.md` skill-dependency pointer paragraph in this same step, as one more verbatim unit and not a separate pass. The paragraph names `scripts/skills_install.py` and where the fleet's Skills live. **Before touching `AGENTS.md`, `GOVERNANCE.md`, `CODESTYLE.md`, or `WORKFLOW.md` in this step, run the `carried-instruction-file-guard` skill's distinctive-phrase probe against the target file, every time, without exception.** **This holds regardless of whether the update is a verbatim re-vendor or an intent-fidelity edit.** This is not advisory language to weigh against how routine the diff looks. A diff that looks routine is exactly the shape the AGENTS.md-overwrite incident took. Do not proceed to the re-vendor until the probe has run and any local addition it finds has a destination. That gate follows that skill's own procedure.
+1. **The instruction set first.** `AGENTS.md` and `GOVERNANCE.md` verbatim sections, then `CODESTYLE.md` and `WORKFLOW.md`. Include the `AGENTS.md` skill-dependency pointer paragraph in this same step, as one more verbatim unit and not a separate pass. The paragraph names `scripts/skills_install.py` and where the fleet's Skills live. **Before touching `AGENTS.md`, `GOVERNANCE.md`, `CODESTYLE.md`, or `WORKFLOW.md` in this step, run the `carried-instruction-file-guard` skill's distinctive-phrase probe against the target file, every time, without exception.** **This holds regardless of whether the update is a verbatim re-vendor or an intent-fidelity edit.** This is not advisory language to weigh against how routine the diff looks. A diff that looks routine is exactly the shape the AGENTS.md-overwrite incident took. Do not proceed to the re-vendor until the probe has run and any local addition it finds has a destination. That gate follows that skill's own procedure. Before this step's commit, restore any region the audit reports as a develop-tip advisory, per step 3.
 2. **Deletions second, before any re-vendor**, other than step 3's re-vendor of the manifest-owned
    trees, which "Ship it" below moves into step 1's pull request. Only a `retire` disposition in
    `spec/divergences.json` authorizes removing a file. A retired `CLAUDE.md` is one, since Claude
@@ -97,6 +97,12 @@ section 3 describes.
 3. **Verbatim re-vendors** for every verbatim finding, the four instruction files only once step 1's
    probe cleared them. A finding classified modified rather than stale gets its diff read before being overwritten.
    The reason is that it may be an improvement the hub should adopt instead of a mistake to erase.
+   A carried copy matching the hub's `develop` tip but not `main` is an advisory rather than drift,
+   so a resync does not re-vendor it. Take the advisory list from `spec/audit.py --branch develop`
+   before step 1, since step 1's section re-vendor can overwrite one too. After each apply and
+   before its commit, restore each advisory path, and for a section advisory only its `##` region.
+   Where `develop` removed the advisory path, delete the file the apply created instead.
+   `RESYNC.md` section 3 step 3 keeps the full rule.
 4. **Interface workflows.** Honor the named contract rather than copying bytes. `AUDIT.md`
    section 0 lists the checks that contract covers.
 5. **Settings, rulesets, and secrets.** Set the first public-interaction limit by hand on one `collaborators` pilot repository, since `apply` sets none until a committed record says a pilot verified one. Verify there that Copilot, CodeRabbit, Qodo, and Dependabot still work under it. Then commit that record, `repo-config/interaction-verification.json`, through a hub pull request carrying the evidence.
