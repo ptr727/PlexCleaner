@@ -113,7 +113,8 @@ Shared MSBuild configuration is centralized at the repository root, never duplic
   the baseline's `rollForward` and `allowPrerelease` and never changes the repository's
   `sdk.version`. The hub's workflows install the line the calling repo's own `global.json`
   selects, through `setup-dotnet`'s `global-json-file`, so CI follows each repo's file. A repo
-  carrying no `sdk` block yet gets `10.x`, the baseline's major, which the hub's tests hold to the
+  carrying no `sdk.version` fails the validate workflow's lint job, since every repo states its
+  line. The other jobs install `10.x`, the baseline's major, which the hub's tests hold to the
   baseline. The hub's host installers install the line the `catalog/snippets/configs/global.json`
   baseline selects, named in each installer and held equal to the baseline by the hub's tests.
   The Linux one adds the newest line the feed carries, and every other line under `--optional`.

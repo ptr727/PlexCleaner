@@ -16,7 +16,7 @@ Most of the evidence is in the workflow files and the composite actions they rea
 
 D1.7 is read in the build job. A step after the default leaf plans the declared frameworks, then the `dotnet-sdk` action installs those runtime lines, then the consume check runs. None of them uploads.
 
-D1.8 is read in the build job. A step after the default leaf runs the consume check. It receives the build's computed version and the `python-versions` list. Empty becomes the one line the root `.python-version` selects, or the hub's fallback line where there is none. It uploads nothing.
+D1.8 is read in the build job. A step after the default leaf runs the consume check. It receives the build's computed version and the `python-versions` list. Empty becomes the one line the root `.python-version` selects. With none the build job fails before it builds. It uploads nothing.
 
 D1.9 is read in the validate task's job list. The `Build test matrix job` outputs one matrix per kind, and each unit-test job's `matrix` reads its output. The .NET job's `dotnet test` carries `--framework` for its matrix line, and the Python job holds no .NET step. Each job's `if:` reads the output that says its kind exists.
 
