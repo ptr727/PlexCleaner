@@ -146,7 +146,12 @@ also opens a rolling App-signed bump PR per branch that the merge-bot auto-merge
 an image plus a companion tool). The build reads each component by key, and the bump PR's
 title/body name only the keys that actually moved. Call it from a scheduled
 entry-point workflow and matrix only the branches that ship the version (a CI-only version uses
-`["develop"]`). A merged bump ships on the **next publish**, not immediately, which is the
-two-phase latency tradeoff. A tracker whose bump needs a human decision instead of auto-merge sets
+`["develop"]`). A merged bump ships on the **next publish**. Where the publisher's `on.push.paths` name the
+state file, as the `scheduled-upstream-pin` publishing model requires, a `main` pin bump is that
+publish. Otherwise it waits for the next scheduled or dispatched publish. A tracker whose bump needs a human decision instead of auto-merge sets
 `auto-merge: false`. That prefixes the head so no merge-bot rule matches it. An example is a
-tracker that snapshots a package list to review rather than a version to adopt outright.
+tracker that snapshots a package list to review rather than a version to adopt outright. A second
+tracker in a repository already running one passes its own `state-file` and `bump-branch-prefix`.
+It also passes a `hook-input` value the shared `resolve-upstream` hook branches on. One that
+auto-merges also needs a merge-bot rule matching its prefix. `docs/reusable-workflows.md`
+"Adopting the Type-Specific Tasks" in the hub gives the full shape.

@@ -68,8 +68,9 @@ deleting it.
 
 ## Checking a repo's copy for drift
 
-1. Fetch the hub (`github.com/ptr727/ProjectTemplate`) `main` branch fresh. A stale local clone
-   answers confidently instead of failing.
+1. Fetch the hub (`github.com/ptr727/ProjectTemplate`) and check out `main`. Fast-forward the
+   checked-out branch with `git pull --ff-only`, since a fetch leaves an existing local branch
+   where it was. A stale local clone answers confidently instead of failing.
 2. Compare the target repo's `.github/copilot-instructions.md` against the hub's, section by
    section, at **intent** fidelity, judged by meaning, not by byte match.
 3. Read the "Disproved Claims" section separately from the rest. Judge its **shape and rules**

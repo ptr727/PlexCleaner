@@ -157,6 +157,9 @@ per-section rule broke several sections earlier. Neither is the rule.
 9. **The metadata block**, which `scripts/handoff.py` writes and no author types.
 
 Sections 7 and 8 are what the chain exists for, and they are also the most likely to be padded.
+Every finding or deferred item the body names cites the issue or the findings ledger line holding
+it, per `pr-review-conduct` outcome 4. One that nothing holds yet is recorded before the handoff
+names it.
 
 A handoff issue outlives the session that wrote it, and is readable by everyone who can read the
 repository. On a public one that is everyone. So it quotes no identifying data observed in the maintainer's

@@ -73,8 +73,9 @@ Use each tool's official casing in task labels, docs, and prose: `.NET` (not `.N
 A restricted executor treats Docker socket access, image fetching, and repository exposure as
 separate permissions. Repository exposure needs explicit maintainer approval even when the mount
 is read-only. Use the hub's `scripts/docker_lint.py` wrapper for the standard lint shape. It
-discovers targets, pulls images in a separate phase, resolves each digest, and announces the
-boundary before repository mounts begin. Each Docker command has a timeout and visible result.
+discovers targets, pulls images in a separate phase, runs each from its digest-pinned reference,
+and announces the boundary before repository mounts begin. Each Docker command has a timeout
+and visible result.
 Lint containers disable networking and mount a read-only snapshot rather than the live checkout.
 The snapshot holds only the tracked and unignored files, so a git-ignored file stays on the host.
 Persist approval only when the executor constrains that whole shape. Never allow an unconstrained
@@ -201,10 +202,11 @@ Locally a `PROSE_ALLOW_COMMENTS` does the same, for as long as it is set to anyt
 spelling. It stands down only the local `comment-added` rule. The `comments` label remains the reviewed gate the merge reads. And `--allow-comments` stands the rule down for one run by hand. The label and the variable are separate deliberately, so a variable
 left exported reaches the commit and never the merge gate.
 
-The facts below about reaching those escapes read as a broken gate until they are known. On a public
-repository the lint job reads the label when it runs, and its log says "Read the pull request's
-labels live". A label added before then applies, and a rerun picks up one added since. In a private
-repository, or where the log lacks that line, the event's snapshot decides. A label given to
+The facts below about reaching those escapes read as a broken gate until they are known. The lint
+job reads the label when it runs, and its log says "Read the pull request's labels live". A label
+added before then applies, and a rerun picks up one added since. A private repository allows that
+read only where its validate caller grants `pull-requests: read` to a lint job declaring that
+scope. Where the log lacks that line, the event's snapshot decides. A label given to
 `gh pr create` usually reaches the opened event, though it is sometimes missed. A label added
 after the create applies from the next push, or from a close and reopen. The label reaches a repository only when the fleet label
 set is applied to it. So a repository that has not had that applied since the label was declared
@@ -397,7 +399,8 @@ procedure the reader runs from a hub checkout.
   short bind words. The bind-word list is exhaustive: a, an, the, and, but, or, of, in, on, at, to,
   by, for, from, with, as, via, into, over, per. A hyphenated
   compound capitalizes both parts unless the second is a short preposition (*Built-in*,
-  *EPA-Corrected*, *24-Hour*).
+  *EPA-Corrected*, *24-Hour*). An identifier, a package name, a target framework, or a repository
+  slug keeps its own casing, as the examples below show.
 
 ```text
 Add Structured Logging Extensions to Library

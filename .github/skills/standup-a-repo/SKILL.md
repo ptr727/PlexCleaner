@@ -106,16 +106,23 @@ maintainer can supply what section 0A lists.
    while the repo's registry entry has merged there but not yet reached `main`. It sets only the
    secrets, because the pull request's first CI run needs them (a Docker build's credential step
    exits 1 without them). Then open the standup pull request into `develop`. Wait for its first CI
-   run to report the required check. Then run `repo-config/configure.sh apply "<owner>/<repo>" release`
+   run to report the required check. Then run
+   `repo-config/configure.sh apply "<owner>/<repo>" release --checkout "<feature-checkout>"`
    (substitute `operational` for an operational repo) from the same hub checkout. Never run it
    from a hand-built or carried copy. It idempotently reconciles the repo to the full committed
    configuration, the secrets included. It runs after that first run so the required check exists
-   before a ruleset binds it. Where the repo is public, the first public-interaction limit follows
+   before a ruleset binds it. The `<feature-checkout>` is the top level of the target repository's
+   checkout holding the standup's feature branch. There `apply` also writes the agent policy
+   files, `.github/agent-policy.json`, `.coderabbit.yaml`, and `.pr_agent.toml`. It never commits
+   them, so commit them to the standup pull request by explicit path and push. Where the repo is public, the first public-interaction limit follows
    `STANDUP.md` section 4's pilot-first rule. Then run the same command's `check` subcommand. A
-   non-zero exit there means drift was found, not a command failure. Review what it reports. It
-   reads the agent policy files from `main`. That branch holds only the empty root commit until the
-   first promotion, so it reports them as missing here. Step 9's `check --ref develop` is the one that
-   must pass. The pull request then merges, squashed, and step 9 follows.
+   non-zero exit there is reported drift or an incomplete check, and the second does not
+   establish drift for what it left unchecked. Its causes include `uv` missing on the host, a
+   transport error, and a file reported unreadable rather than missing. Resolve the cause and
+   rerun `check` until it answers. Then review what it reports. It reads the agent policy files
+   from `main`, which receives the pull request's copies only at a later promotion. So step 9's
+   `check --ref develop` is the policy-file check that must pass, not this one. The
+   pull request then merges, squashed, and step 9 follows.
 
 9. **Verify with the audit.** STANDUP.md section 5: run `AUDIT.md` end to end. The repo is stood
    up only when it passes for its type, or a hub-committed `reports/<repo>/audit.md`
@@ -123,9 +130,14 @@ maintainer can supply what section 0A lists.
    The report lands through a hub pull request of its own into `develop`. That pull request also
    rewrites each `Planned:` `driftNote` in the entry to the present tense, or removes it. The
    audit flags `planned` and `yet` there as pending work. Once the standup pull request has merged
-   into `develop` and before the first promotion, verify with `spec/audit.py --branch develop` and
+   into `develop` and before the promotion that carries it to `main`, verify with
+   `spec/audit.py --branch develop "<repo>"` and
    `repo-config/configure.sh check "<owner>/<repo>" release --ref develop`. A carried file
    matching the hub's `develop` but not `main` is an advisory that clears at the next hub promotion.
+   A copy that also matches a past `main` revision stays stale drift. The standup's first report
+   may come from that `--branch develop` run, per `AUDIT.md` section 8. It quotes the run stamp
+   naming the override and states that a re-audit at `main` is owed. That re-audit, after the
+   promotion, replaces it. An issue tracks the owed re-audit until it lands.
 
 ## Onboarding a new repo type
 
