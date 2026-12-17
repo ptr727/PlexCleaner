@@ -92,16 +92,16 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    request's body, the opening one and each later rewrite, goes in a file named for its
    repository and branch. A shared name such as `pr-body.md` lets a concurrent driver's draft
    land on the wrong pull request. A pass's
-   edit budget can be spent on this push or a later one. Where it is, write each `introduced`
-   finding still open into the pull request's body with its class, per `local-strict-review`
-   "Disposing of Findings". A later push adds its own to any list already there. Step 3 gives
-   each one an outcome under the Merge Gate's item 3. Where the
+   edit budget can be spent on this push or a later one. Where it is, record each `introduced`
+   finding still open under `pr-review-conduct` outcome 4, and link each record from the pull
+   request's body, per `local-strict-review` "Disposing of Findings". Where the
    change writes a code or config comment line, create the PR with `gh pr create --label comments`,
    or the prose gate refuses it. A repository lacking the label can refuse that create, which is
    why the check above comes first. A label added after the create is missing from the
    opened event's payload. Where the lint log lacks "Read the pull request's labels live", that
-   payload decides. A private repository's log always lacks it until the lint job holds
-   `pull-requests: read`. A label given at the create is still missed there now and then, so read
+   payload decides. A private repository's log lacks it unless its validate caller grants
+   `pull-requests: read` to a lint job declaring that scope. A label given at the create is still
+   missed there now and then, so read
    the first lint run. Where a later push first writes a comment line, add the label with
    `gh pr edit` before that push, so the push's event carries it. Where the log reads the labels
    live, a rerun of the failed job picks up a label added late. Otherwise a rerun replays the
@@ -127,15 +127,38 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    promotion in step 6. `wait` sends each request the repository's review policy asks for, so
    the drive never asks whether a reviewer starts on its own.
 4. Run this step's merge and post-merge `cleanup` only on the go-ahead "What Invoking This Skill
-   Authorizes" states. Merge the feature PR into
+   Authorizes" states. Before each `merge` run, read whether a develop -> main promotion is open,
+   with `gh pr list --repo "<owner>/<repo>" --base main --head develop --state open --json number --jq '.[].number'`.
+   A read that fails stops the merge and is reported, never taken as none open.
+   The merge moves such a promotion's head, which restarts its review and makes a ready report
+   on it stale. Where this drive or the seat that dispatched it already drives that promotion,
+   merge as usual. Otherwise, where this seat knows the session driving it and can exchange
+   messages with it directly, ask that session whether to merge now or hold. A comment on a pull
+   request or an issue is not such a channel. Wait for its answer for at most 30 minutes, the bound
+   of the checks watch below. Merge only on "merge now". That answer stands for a rerun while the
+   same promotion is open. Any other answer, or none, ends the drive at the ready feature PR. Report
+   it as held behind that promotion, naming its number and whether the session answered. Where no
+   driving session is both known and reachable, merge as usual. Then say in the merge report that
+   the promotion's head moved, naming its number.
+   Merges into one branch go one at a time. Run `status` on the pull request immediately before
+   each `merge`, and where this seat holds several, after the previous merge into that branch.
+   Each pull request's checks ran against the branch as it stood at that pull request's last push.
+   So two that each meet the gate can still leave the branch failing once both merge, with no file
+   conflict between them. `status` prints `note: BASE_MOVED` where the branch moved after the
+   head's checks ran, naming the range that landed since, and `merge` does not print it. The note
+   decides no exit code and holds no merge, so the seat merges as usual and names that range in
+   its merge report. Where a promotion to `main` follows, a break it lets through still fails that
+   promotion's checks before it reaches `main`. An operational repository's live `develop` has no
+   such backstop.
+   Merge the feature PR into
    develop with `uv run --no-project --script scripts/pr_review.py merge "<number>" --repo "<owner>/<repo>" --cleanup --checkout ~/repos/"<Repo>"`,
    run from a hub checkout outside the task's worktree, `~/repos/<Repo>` being the repository's
    primary clone. That path is the convention layout, and a machine not yet migrated passes its actual primary clone instead. Spell every `scripts/pr_review.py` call this skill prints as `pr-review-conduct`
    "Expected review loop" says. `merge` reads the Merge Gate's mechanically readable items in code, through `wait`'s
    own decision and a fresh read after it. It merges nothing while one reads unmet. The items no
-   code reads stay this seat's per pr-review-conduct's Merge Gate. A finding the pull request's
-   body lists is one. A no-thread finding on an earlier round is one too, since `FINDINGS WITH NO
-   THREAD` reads the head's round alone. Dispose of them before running `merge`. A finding no
+   code reads stay this seat's per pr-review-conduct's Merge Gate. A no-thread finding on an
+   earlier round is one, since `FINDINGS WITH NO THREAD` reads the head's round alone. Dispose of
+   it before running `merge`. A finding no
    thread carries and a part under `REVIEWER OUTPUT NOTED` still refuse it until each carries the
    `--ack` record pr-review-conduct "Answering a suppressed finding" states. A `qodo_open`
    finding refuses it the same way, even where Qodo also opened a thread for it, since resolving
@@ -221,8 +244,9 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    the promotion PR directly, since its head is develop. So land the fix as a fresh pass through
    steps 1 to 4 in its own worktree and branch. Then return here.
    The promotion's head can read `coverage=none` where a Copilot round covers it and none
-   covering it carries a file table. Then run the local strict review at the `frontier` tier from
-   a clean checkout of that head, `main...develop`. Its target is `main` in every command that
+   covering it carries a file table. It reads so too where the newest one's table names only some
+   changed files. Then run the local strict review at the `frontier` tier from a clean checkout
+   of that head, `main...develop`. Its target is `main` in every command that
    skill runs, the `status` and `record` calls included. Then run `pr_review.py attest` from that
    checkout on the promotion pull request. Merge Gate item 2 in
    pr-review-conduct then reads `coverage=local`, on the further terms that item states. Each new
@@ -283,12 +307,16 @@ bullet calls identifying data.
    turn, before moving to other work. A plan to ask later is resolution by silence the moment
    attention moves elsewhere. If the maintainer is not reachable right now, leave the thread open
    and say so, rather than treating the intention to ask as the asking.
-4. **Deferred past this pull request, or on text it did not touch, so record it by its class.**
+4. **Deferred past this pull request, or on text it did not touch, so record it.** Every finding
+   ends in one of three ways. It is fixed under outcome 1, declined under outcome 2 or by the
+   maintainer's answer under outcome 3, or recorded here. Outside the observed-data bullet below, a
+   line in the pull request body is not a record, and dropping a finding is not an outcome.
    An `introduced` finding fixable here and deliberately left as is takes outcome 3 instead.
-   An `introduced` finding leads to an issue only where the last bullet below says so. A spent edit budget hands any other `introduced` finding to this pull request's review loop, never past the
-   pull request. An edge case on code this change wrote is `introduced`. Where `GOVERNANCE.md`
-   "Trust Boundaries and Hardening Effort" lets it earn a fix or an issue, it takes the fix.
-   Otherwise it is declined under outcome 2 with that section's reason.
+   A spent edit budget still ends the review loop, and any other `introduced` finding it leaves
+   open is recorded here, never only listed. An edge case on code this change wrote is
+   `introduced`. Where `GOVERNANCE.md` "Trust Boundaries and Hardening Effort" lets it earn a fix
+   or a record, it takes the fix. Otherwise it is declined under outcome 2 with that section's
+   reason.
    The class is the one `local-strict-review` "Disposing of Findings" defines, and the first
    bullet that fits decides:
    - A finding that committed text holds observed data takes the route `GOVERNANCE.md`
@@ -326,22 +354,55 @@ bullet calls identifying data.
      to the hub.
    - A `pre-existing` finding on a canonical Markdown unit keeps the per-unit tracker
      `pr-review-conduct` "Merge Gate" item 3 describes, since that already costs one link per unit.
-   - A `pre-existing` correctness defect in code that runs, with a stated failure, is filed once
-     as its own issue, labeled `pre-existing`. Such a finding names an input or a state and the
-     wrong output or the crash it produces. Its body line goes under a `Pre-existing findings,
-     filed` heading and links that issue. A thread raising it is answered with that issue's link
-     and resolved. Where its class has other sites, that one issue names each. An open issue for that class takes the new sites instead of a new one, unless a
-     fix for it is already merged or claimed.
-     A near-duplicate with no defect behind it is a consolidation finding, which the dropped
-     bullet below takes.
-   - A `style`, wording, consolidation, or restatement finding on text this change did not touch
-     is dropped. It gets one line under a `Dropped findings` heading and nothing else. It gets no
-     decline text, no issue, and no reply beyond a pointer to that line, which resolves any
-     thread.
-   - Any other `pre-existing` finding, from a local pass or a PR-hosted review, is listed in the
-     pull request body with its location and its class. No issue is filed for it. The body line
-     is its outcome, and a thread raising it is answered with a pointer to that line and resolved.
-   - Nothing else is deferred to an issue. A question for the maintainer takes outcome 3 or
+   - Every other finding is recorded by one test. **Can you name an input or a state, and the
+     wrong result it produces today?** Yes means it breaks, and it is filed once as an issue of
+     its own. No means it works today and could be better, and it takes one line on the
+     repository's findings ledger. The finding states that failure. One whose failure cannot be
+     stated takes the ledger, whatever its tone. The common kinds route this way:
+
+     | Finding | Record |
+     | --- | --- |
+     | A crash, an exception, or an abort | issue |
+     | Wrong logic or wrong output | issue |
+     | A gate or check that passes what it should fail, or fails what it should pass | issue |
+     | A test that cannot fail | issue |
+     | A false statement in a rule, doc, comment, or help text that someone would act on | issue |
+     | A security or secret exposure | issue |
+     | Performance bad enough to time out or fail a run | issue |
+     | A performance improvement | ledger |
+     | Duplication or consolidation | ledger |
+     | Wording, style, or readability | ledger |
+     | A missing test for behavior that is correct today | ledger |
+     | A doc that is incomplete but true | ledger |
+     | A nice-to-have, or a feature idea | ledger |
+
+     Three rules decide the edges. Unsure means an issue, since a wrongly filed issue costs a
+     reclassification and a wrongly filed ledger line hides a break. Reclassify, never delete.
+     Severity does not change the route. Within the issue route a label carries it, `pre-existing`
+     for a defect this change did not introduce. Where an issue's class has other sites, that one
+     issue names each. An open issue for that class takes the new sites instead of a new one,
+     unless a fix for it is already merged or claimed.
+   - The findings ledger is one open issue per repository, labeled `findings-ledger`, which the
+     hub's `STANDUP.md` and `RESYNC.md` create. Where a repository has none yet, a finding bound
+     for it takes an issue of its own instead. Each finding is one comment on that issue, in one form:
+
+     ```text
+     - [ ] <path>: <class>. <one sentence>. From #<PR>.
+     ```
+
+     `From` names `owner/repo#<PR>` where that pull request is in another repository than the
+     ledger. No line goes in the issue's body, and a change to a line edits its own comment alone.
+     So seats writing at once never overwrite each other's lines. An open line is a visible
+     comment that opens with `- [ ]`, from an account with write access. Any other comment there,
+     such as a claim, is not a line. Two seats can still each create a ledger. So a writer adds to
+     the lowest-numbered open one, and a reader reads every open one. A repository with no ledger
+     has zero lines, and a read that failed has not shown that.
+     A line ends in one of three ways, and each turns its `- [ ]` into `- [x]`. It is ticked with the pull request that fixed it. It is struck with
+     `Dropped (<date>): <reason>` by the maintainer or by a triage pass stating its reason. Or it
+     is promoted to an issue of its own that the line links, once it breaks something or needs a
+     decision. An issue found to describe only an improvement becomes a ledger line and closes
+     with a pointer to it.
+   - Nothing else is recorded this way. A question for the maintainer takes outcome 3 or
      "Escalate to the maintainer when", whichever fits. A fix that belongs to another repository
      declines under outcome 2. It is filed there where `GOVERNANCE.md` "Repository Boundaries and
      Write Safety" and the session's own scope both allow that write. It goes to the maintainer
@@ -351,21 +412,28 @@ bullet calls identifying data.
      a blocker filed elsewhere. A deferral noted only in a thread is lost the
      moment the PR merges, so each of these leaves its record where its outcome says.
 
-   The body keeps every other unfiled `pre-existing` line, the "Any other" bullet's, under one
-   heading, `Pre-existing findings, not filed`. Each line under these headings carries its
-   location and its class. The headings stay apart from the open `introduced` findings a spent
-   edit budget puts in the body, per `local-strict-review` "Disposing of Findings". A reviewer's
-   suppressed finding has no thread, so its pointer is an answer per `pr-review-conduct`
-   "Answering a suppressed finding". That answer is `Listed in the body` for a listed or dropped
-   finding, and `Deferred to <issue>` for a filed one. A local-pass finding owes no pointer
-   beyond its body line. A sibling that outcome 1's class sweep leaves unfixed takes the
-   bullet a `pre-existing` finding would take. An issue goes in the repository where
-   the fix has to land. For a finding against carried content, that is the repository authoring
-   the content rather than the one carrying it. An issue filed where nobody may make the fix is
-   a deferral nobody can close. Filing every `pre-existing` finding is the expensive path. From
-   2026-10-16 to 2026-10-23, 108 of 329 non-handoff issues filed across four fleet repositories
-   carried `pre-existing`. Each one costs a lane, a pull request, and a review once worked. A fix
-   inside a pull request already open costs only rounds that pull request already pays for.
+   The seat disposing of a finding records it before the merge. That seat is a local pass's
+   driver, `drive-pr`, or a dispatched worker. The body names each recorded finding under
+   one heading, `Recorded findings`, with its location, its class, and a link to its issue. A
+   ledger line links its own comment by URL. A findings heading is any heading whose text holds `findings`
+   or opens with `Out of scope` or `Held for the maintainer`. One opening with `Fixed`, `Declined`,
+   `Resolved`, or `Disproven` is not, since those end states need no record. Such a subheading
+   inside a findings section ends that part of it. A paragraph reading `None` is not an entry. A ledger line's own
+   `From #<PR>` naming this pull request is not its link. Every entry under one links an
+   issue, and "Merge Gate" item 3 holds one that does not. A thread raising a recorded finding is
+   answered with that link and resolved. A reviewer's suppressed finding has no thread, so its
+   answer is `Deferred to <issue>` per `pr-review-conduct` "Answering a suppressed finding". A
+   local-pass finding owes no pointer beyond its body line. A sibling that outcome 1's class
+   sweep leaves unfixed takes the bullet a `pre-existing` finding would take. An issue or a
+   ledger line goes in the repository where the fix has to land. For a finding against carried
+   content, that is the repository authoring the content rather than the one carrying it. A
+   record filed where nobody may make the fix is a deferral nobody can close. A final report or
+   a handoff cites the issue or the ledger line holding each finding and each deferred item it
+   names. An item it cannot cite is a defect in the report. The ledger exists because filing
+   every finding as an issue of its own is the expensive path. From 2026-10-16 to 2026-10-23, 108
+   of 329 non-handoff issues filed across four fleet repositories carried `pre-existing`. Each
+   one costs a lane, a pull request, and a review once worked. A fix inside a pull request
+   already open costs only rounds that pull request already pays for.
 5. **Keeps recurring although the class was swept, so the rule is what needs fixing.** A finding
    raised repeatedly against correct code means the code is not communicating something. Add the
    comment, sharpen the name, narrow the interface, or fix the rule if the rule is wrong.

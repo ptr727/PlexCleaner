@@ -124,6 +124,13 @@ concurrency, so they never race. CI tests every pull request and never publishes
 The publisher releases on its own cadence and never runs on push. *Prevents a merge from silently cutting a
 release, and a CI run from racing a publish on the same ref.*
 
+### Release Model
+
+This repo runs the `scheduled` publishing model, which the hub's `WORKFLOW.md` section 3 "Release Model" tables with
+the other models. A bot merge to `main` publishes nothing and ships in the next scheduled run. A dependency bump cannot
+cheaply be told apart as affecting the image or not. So bot merges batch into one weekly build, which also refreshes
+the base image.
+
 ### The publisher builds one branch: the trigger ref
 
 A publish builds exactly **one** branch - the run's trigger ref. The **schedule** always runs on the default
@@ -554,7 +561,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   waits for every other check run and commit status on the pinned head to pass. It then merges directly. A
   failed check or a moved head fails the job. So does a head whose checks have not passed and held for a
   minute by the first poll at or after twenty minutes. A head on which nothing but the
-  merge-bot has posted never counts as passing. Both rulesets here require the aggregator, so that path is
+  merge-bot has posted never counts as passing. The merge-bot never repeats a failed wait by itself, and the
+  `branching-and-release-model` Skill states the recovery. Both rulesets here require the aggregator, so that path is
   not reached. It disables
   auto-merge when a maintainer pushes to a bot branch. The caller also triggers on `auto_merge_disabled`.
   The task re-arms a disable GitHub records under the App on a pull request the merge-bot armed. It re-arms

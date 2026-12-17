@@ -107,6 +107,9 @@ skill covers all of it, scoped down by what the maintainer actually asks for.
    Run that read on its own and stop the merge on a non-zero exit, since a failed read is not a
    range with no closure. Then run that bullet's `grep` over `<file>`. Stop and report any closure
    it prints that the promotion body does not state, rather than merging.
+   `status` checks the other direction itself, an issue the range's `Closes on promotion:` lines
+   name that the body leaves out. The gate is not met while it prints
+   `status=CLOSING_KEYWORDS_MISSING` or `status=CLOSING_SET_UNREAD`, whatever its exit.
 3. `gh pr merge "<number>" --merge --match-head-commit "<sha>" --repo owner/repo`, where `<sha>` is
    the head the go-ahead covers. Attended, that is the head `drive-pr`'s ready report named, or
    the moved head the maintainer approved after step 2's re-ask. Under an away-mode grant, or
