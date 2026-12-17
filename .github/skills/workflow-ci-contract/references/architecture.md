@@ -72,12 +72,12 @@ Workflow artifacts are an **intra-run handoff** only. Durable copies live on the
 
 ### Fast PR Feedback
 
-PRs validate fast and never publish: a paths-filter smoke-builds only changed targets. A validation job always runs. Smoke builds compile/lint/test but upload nothing and push nothing. One required aggregator gates the merge. See D1.
+PRs validate fast and never publish: a paths-filter smoke-builds only changed targets. A validation job always runs. Smoke builds compile/lint/test but upload nothing and push nothing. One aggregator gates the merge wherever a ruleset requires it. See D1.
 
 ```mermaid
 flowchart TD
   pr[pull request] --> ch[changes paths-filter]
-  ch -->|target changed| sb[smoke-build changed targets]
+  ch -->|target changed| sb["smoke-build changed targets, a Docker image linux/amd64 only"]
   ch -->|workflow-only or docs| skip[smoke-build skipped]
   val[validation job] --> agg["Check pull request workflow status job (D1)"]
   sb --> agg
@@ -87,11 +87,35 @@ flowchart TD
 
 ### Release Model
 
-Each publish builds a **single branch**, the trigger ref (`main` a release, `develop` a prerelease). So there is no branch matrix, and `github.ref` always names the built branch. A **human merge never auto-publishes**. A `plan` job (`publish-plan-task.yml`) decides once, and a job downstream of it either gates on its outputs or inherits the skip through `needs:`. A run publishes on a **code-affecting bot push to `main`**. The App merges every Dependabot/codegen PR, so `github.actor` gates that push. The publisher's own `on.push.paths` list also drops a non-substantive change like an Actions bump. A run also publishes on a **manual dispatch** of `main`/`develop`, or on a **main-only weekly schedule** (Docker, to refresh the base image). The `push` is main-only, so a develop bot merge publishes nothing (its prerelease comes via dispatch). A **source-only** repo publishes on **dispatch only**. **Every repository whose registry `status` is `cataloged` releases**, whatever its types. Every release is a tag on the built commit plus a source archive, README, and LICENSE. Targets amend it with `release-asset-*` files. A registry push contributes none, and is made by the Docker leaf for an image and by the separate `publish-<target>` job for a package. An unchanged version cuts no second release on a schedule or push trigger, while a dispatch refreshes it (D4.4). Docker re-pushes by design.
+Each publish builds a **single branch**, the trigger ref (`main` a release, `develop` a prerelease). So there is no branch matrix, and `github.ref` always names the built branch. The following invariants hold under every publishing model. A **human merge never auto-publishes**. A **manual dispatch** of `main` or `develop` publishes. Each run builds one branch. An unchanged version cuts no second release on a schedule or push trigger, while a dispatch refreshes it (D4.4). A `plan` job (`publish-plan-task.yml`) decides once, and a job downstream of it either gates on its outputs or inherits the skip through `needs:`. The App merges every Dependabot/codegen PR, so `github.actor` gates a `push`, and a push by anyone else publishes nothing. The `push` is main-only, so a develop bot merge publishes nothing (its prerelease comes via dispatch). **Every repository whose registry `status` is `cataloged` releases**, whatever its types. Every release is a tag on the built commit plus a source archive, README, and LICENSE. Targets amend it with `release-asset-*` files. A registry push contributes none, and is made by the Docker leaf for an image and by the separate `publish-<target>` job for a package. Docker re-pushes by design.
+
+Each repository runs one publishing model. Its registry `releaseTrigger` declares the model, and the first comment line of its `publish-release.yml` names it as `# Publishing model: <token>.`, followed by a line giving the reason. The audit reads both against the publisher's `on:` keys.
+
+| Model (`releaseTrigger`) | Triggers | A bot merge to `main` | The weekly `main` schedule | Why |
+| --- | --- | --- | --- | --- |
+| `dispatch-only` | `workflow_dispatch`, optionally a weekly `schedule` | Publishes nothing | Retests the shipped `main` and publishes nothing, since each job calling `build-release-task.yml` gates on a dispatch (D4.1) | Nothing downstream pulls automatically, or the consumer pulls on its own schedule, so the maintainer ships on demand. |
+| `scheduled` | `workflow_dispatch` and a weekly `schedule` | Publishes nothing, and ships in the next scheduled run | Publishes | A dependency bump cannot cheaply be told apart as affecting the image or not. So bot merges batch into one weekly build, which also refreshes the base image. |
+| `scheduled-upstream-pin` | The `scheduled` set, plus a `push` to `main` whose `paths` name only the upstream pin file | Publishes when it moves the pin, and otherwise ships in the next scheduled run | Publishes | A new upstream version ships at once, while every other change still batches. A bot merge moves the pin, from the D8.3 tracker or from codegen (D8.2). A pin a human merges, as a tracker with `auto-merge: false` needs, ships on the next publish (D4.1). |
+| `bot-push` | `workflow_dispatch` and a `push` to `main` whose `paths` name the shipped inputs | Publishes when it touches a shipped input | None | A registry version cannot be re-pushed, and a dependency bump republishes to keep the package's declared dependencies current. |
+
+Choose a model by asking these questions in order, and take the first that answers yes. Where none does, choose `dispatch-only`:
+
+1. Does it wrap an upstream product whose new version should ship at once? Choose `scheduled-upstream-pin`.
+2. Is it an image whose dependency bumps can wait for a weekly rebuild? Choose `scheduled`.
+3. Does every code or dependency change to its shipped inputs have to ship, as for a package or a library asset consumers take by version? Choose `bot-push`.
+
+`dispatch-only` is then the model of a project that ships only on demand. A source-only repository declaring no build-target type, a Home Assistant integration, and every operational repository take it.
+
+A `bot-push` publisher decides what is code-affecting through its `on.push.paths` list. The list is inclusion-only, and a path joins it when it starts affecting the shipped output. So an Actions bump matches no path and publishes nothing. One imprecision is an open question rather than a requirement. `Directory.Packages.props` and `uv.lock` also pin test-only dependencies, so a test-only bump republishes.
 
 ```mermaid
 flowchart TD
-  trig[main-only schedule / dispatch / paths-filtered push] --> one[build the one trigger branch]
+  disp["dispatch of main or develop: every model"] --> one["build the one trigger branch"]
+  sched["weekly main schedule: scheduled, scheduled-upstream-pin"] --> one
+  push["paths-filtered push to main: bot-push, scheduled-upstream-pin"] --> actor{"plan: pushed by the App or Dependabot?"}
+  actor -->|yes| one
+  actor -->|"no, a human merge"| none["no publish"]
+  retest["weekly main schedule: dispatch-only"] -->|"retest, publish jobs gate on dispatch (D4.1)"| none
   one -->|main| vmain["version X.Y.Z stable (D3)"]
   one -->|develop| vdev["version X.Y.Z-g-sha prerelease (D3)"]
   vmain --> relm["github-release + registries: latest (D4)"]

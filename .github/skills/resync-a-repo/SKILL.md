@@ -43,7 +43,9 @@ anything else. The finding kind names the procedure the repo is owed.
 
 Fetch a hub checkout of your own immediately before reading it, since a stale clone
 answers confidently instead of failing. Check out `main`, or `develop` while the target's registry entry has
-merged there but not yet reached `main`. This follows section 1 of the hub-only `RESYNC.md`.
+merged there but not yet reached `main`.
+Fast-forward the checked-out branch with `git pull --ff-only`, since a fetch leaves an existing local branch where it was.
+This follows section 1 of the hub-only `RESYNC.md`.
 That file is fetched with the hub rather than present in a carrier. Never do the resync's own work in a checkout another task
 may be using, the maintainer's own primary checkout included, even one that looks current. For the
 hub and for the target repo alike, create a worktree of your own off that base clone and work
@@ -98,7 +100,8 @@ section 3 describes.
    probe cleared them. A finding classified modified rather than stale gets its diff read before being overwritten.
    The reason is that it may be an improvement the hub should adopt instead of a mistake to erase.
    A carried copy matching the hub's `develop` tip but not `main` is an advisory rather than drift,
-   so a resync does not re-vendor it. Take the advisory list from `spec/audit.py --branch develop`
+   so a resync does not re-vendor it. A copy that also matches a past `main` revision stays stale
+   drift and is re-vendored. Take the advisory list from `spec/audit.py --branch develop`
    before step 1, since step 1's section re-vendor can overwrite one too. After each apply and
    before its commit, restore each advisory path, and for a section advisory only its `##` region.
    Where `develop` removed the advisory path, delete the file the apply created instead.

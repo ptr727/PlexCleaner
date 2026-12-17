@@ -109,16 +109,25 @@ Shared MSBuild configuration is centralized at the repository root, never duplic
   `net11.0`), and such a project's fixed `LangVersion` moves with them. The line is the
   repository's own choice, per `CODESTYLE.md` "Toolchain Versions", so a repository may lead or
   lag the hub's baseline. Its move edits `global.json`, the TFM, its devcontainer image tag, and
-  any analyzer project's fixed `LangVersion` together, in that repository alone. A resync carries
-  the baseline's `rollForward` and `allowPrerelease` and never changes the repository's
-  `sdk.version`. The hub's workflows install the line the calling repo's own `global.json`
+  any analyzer project's fixed `LangVersion` together, in that repository alone. A move that drops
+  a multi-targeted project's lowest .NET target framework also moves its `netstandard`-conditioned
+  `LangVersion` to the new lowest's C# version. It re-checks the suppressions the dropped framework
+  needed, per the paragraph on them below.
+  Every line move also edits the repository's local .NET tool manifest where a tool lags the line.
+  An entry with `"rollForward": false` runs its tool only on a runtime the tool was built for. So
+  a tool whose newest release ships no build for the repository's line fails on a host holding
+  only that line's runtime. Husky.Net and dotnet-outdated-tool have each lagged a .NET line this
+  way. Such an entry sets `"rollForward": true`, and every other entry keeps its value. A resync
+  carries the `global.json` baseline's `sdk` `rollForward` and `allowPrerelease` and never changes
+  the repository's `sdk.version`. The hub's workflows install the line the calling repo's own `global.json`
   selects, through `setup-dotnet`'s `global-json-file`, so CI follows each repo's file. A repo
   carrying no `sdk.version` fails the validate workflow's lint job, since every repo states its
   line. The other jobs install `10.x`, the baseline's major, which the hub's tests hold to the
   baseline. The hub's host installers install the line the `catalog/snippets/configs/global.json`
   baseline selects, named in each installer and held equal to the baseline by the hub's tests.
-  The Linux one adds the newest line the feed carries, and every other line under `--optional`.
-  The Windows one adds the two majors below it under `-Optional`. A fleet-wide move is a hub change to that
+  The Linux one adds the newest line the feed carries, and every other line under `--optional`
+  with `dotnet` named. The Windows one adds the two majors below it under `-Optional` with
+  `dotnet` named. A fleet-wide move is a hub change to that
   baseline, the installers, that fallback, and the devcontainer snippet's image tag. A repository
   not yet moved keeps building on its own line.
 
@@ -130,26 +139,76 @@ Shared MSBuild configuration is centralized at the repository root, never duplic
   own runtime. So the repository passes the hub's `validate-task.yml` a `dotnet-versions` input
   naming every line, the `global.json` line first, such as `'["11.0", "10.0"]'`. Each line then
   runs as its own unit-test leg, with every line installed beside the selected one. An entry
-  leading with another line fails the run.
+  leading with another line fails the run. The project leaves `LangVersion` unset, outside a
+  `netstandard` target's own group. On its higher target frameworks alone, it suppresses what the
+  lowest cannot compile, per the multi-targeted `LangVersion` paragraph below.
+
+  A restore-time target that installs the hooks also runs once per target framework in such a
+  project, since `CollectPackageReferences` does. A target running `dotnet husky install` before
+  `Restore` and `CollectPackageReferences` is one. Two installs then write `core.hooksPath` at once
+  and can collide on git's config lock. So its condition adds
+  `And ('$(TargetFrameworks)' == '' Or '$(TargetFramework)' == '')`. That runs it in the outer
+  build only, as often as a single-targeted project runs it. The condition holds in both shapes, so
+  it stays correct when a project drops to one target framework. `'$(TargetFramework)' == ''` alone is never true in a
+  single-targeted project, so there the install would silently stop running.
 
   A developer host now needs a release SDK on the repository's line, 10.0.x for the fleet default
   today. A host holding only another major, or only a 10.0 preview, fails with a clear error. It
   reads "A compatible .NET SDK was not found" rather than silently drifting. The hub's host
   installers install the fleet default line's SDK by default. A host building a repository on
   another line adds that line's SDK. The Linux `--optional` set, the Windows `-Optional` set for
-  an older major, or a direct install provides it. On Linux, a package feed carrying no package for the default line is named in a
+  an older major, each with `dotnet` named, or a direct install provides it. On Linux, a package feed carrying no package for the default line is named in a
   warning and in the report.
 
 **`LangVersion` is left unset** in every `.props` or `.targets` file the repo holds and every
-project targeting a .NET TFM. The SDK's own targets derive it, which is the point. The C# version then follows the TFM (`net10.0` gives C# 14 under any SDK). Never set it
+project targeting a .NET TFM. A `netstandard` target's own group in a multi-targeted project is
+an exception, stated below. The SDK's own targets derive it, which is the point. The C# version then follows the TFM (`net10.0` gives C# 14 under any SDK). Never set it
 anywhere to `latest`, `latestMajor`, or `preview`, and never set `EnablePreviewFeatures`, which
 reaches `preview` through the SDK. Those float with the installed SDK's compiler. A newer
 SDK then has IDE0028 suggest a syntax the older SDK cannot compile (CS8652), so no single source
 text passes `dotnet format style --verify-no-changes --severity=info` on both. A `netstandard`
-analyzer or source-generator project is the one exception to leaving it unset. Unset, it compiles
+analyzer or source-generator project is one exception to leaving it unset. Unset, it compiles
 at C# 7.3, which `Nullable` `enable` refuses (CS8630). So it sets a fixed number in its own
-`.csproj`, the TFM's C# version (`14` beside `net10.0`), which does not float. `AnalysisLevel` stays
-`latest-all` with `AnalysisMode` `All`, since it is not what floats the syntax. The `sdk` block
+`.csproj`, the TFM's C# version (`14` beside `net10.0`), which does not float.
+
+A multi-targeted project leaves `LangVersion` unset too. Each target framework then compiles at its
+own default C# version, C# 14 for `net10.0` and C# 15 for `net11.0`. A `netstandard` target in
+such a project is the exception. Its default C# version, 7.3 or 8.0, cannot compile source
+written for the lowest .NET target framework's C# version. It sets
+`LangVersion` in a `PropertyGroup` conditioned on that framework alone, in the project's own
+`.csproj` like the suppressions below. The number is the C# version
+of the project's lowest .NET target framework (`14` for `netstandard2.0` beside `net10.0`). Shared
+source is written for the project's lowest target framework, a `netstandard` one included, since
+that build compiles all of it. An analyzer can then ask a higher build for a fix the lowest cannot compile. That is newer
+syntax, or an API the lowest framework lacks. IDE0028 asks the `net11.0` build for C# 15's
+collection form, such as `[with(StringComparer.OrdinalIgnoreCase)]`, which C# 14 cannot parse.
+Such a rule is suppressed on each higher target framework alone. A `NoWarn` in a `PropertyGroup`
+conditioned on that framework does it, with a comment saying why. The group sits in each
+multi-targeted project's own `.csproj`, never in a `Directory.Build.props`, which also reaches
+single-targeted projects:
+
+```xml
+<!-- IDE0028's C# 15 collection form does not compile on net10.0. net10.0 enforces the rule on shared source; code only net11.0 compiles goes unchecked. -->
+<PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+  <NoWarn>$(NoWarn);IDE0028</NoWarn>
+</PropertyGroup>
+```
+
+It is suppressed nowhere else: not with `[SuppressMessage]`, not in an `.editorconfig`, not on the
+lowest target framework, and never with `#pragma`. Each of those either silences the lowest build
+too or hides the suppression from the drift rule below. The
+lowest build keeps enforcing a syntax rule over the source it compiles. Code only a higher target
+compiles, such as an `#if NET11_0_OR_GREATER` block, goes unchecked by the rule. So does a rule about
+an API the lowest framework lacks, which the lowest build never reports. The comment states that
+cost. When the lowest
+target framework is dropped, each conditioned suppression is re-checked against the new lowest.
+One whose fix the new lowest compiles is removed, and the same change applies that fix, such as
+IDE0028's newer form. So the code is written for the line it now builds on. A condition naming one
+framework, such as `== 'net11.0'`, would otherwise keep suppressing after `net10.0` is dropped. The
+drift rule below catches a leftover on the new lowest target framework, or in a project left with
+one. A suppression still on a higher framework is re-checked by hand.
+
+`AnalysisLevel` stays `latest-all` with `AnalysisMode` `All`, since it is not what floats the syntax. The `sdk` block
 and an unset `LangVersion` together guarantee the same SDK major and C# version locally and in CI.
 Analyzer output can still differ between feature bands on one line, such as a distro-packaged
 1xx SDK against CI's latest band.
@@ -161,7 +220,9 @@ the rule above does not allow is drifted too. So is an `sdk` block whose `versio
 the TFM major's `.0.100` (`10.0.100`). So is one whose `rollForward` is not `latestFeature` or whose
 `allowPrerelease` is not `false`. Any later version is a higher floor, such as the `10.0.404` that
 `dotnet new globaljson` writes on a newer host. It refuses a host whose newest SDK on the line is
-older, such as a lagging distro-packaged one.
+older, such as a lagging distro-packaged one. A `TargetFramework`-conditioned `NoWarn` is drifted
+in a project targeting one framework, and wherever its condition names the project's lowest target
+framework.
 
 ### Build tasks
 
@@ -221,6 +282,11 @@ The .NET mechanics, narrowest first:
   )]
   ```
 
+- **Framework-scoped**, in a multi-targeted project only: a `NoWarn` in a `PropertyGroup`
+  conditioned on a target framework other than the project's lowest. It is for an analyzer whose
+  fix the lowest target framework cannot compile, and "Central build and package configuration"
+  states the rule. It is the only rung for such a rule. Every other rung either silences the lowest
+  build too, which must keep enforcing it, or hides the suppression from the drift rule.
 - **Project-scoped** (e.g. a test project): a `dotnet_diagnostic.<RULE>.severity` entry in that
   project's own `.editorconfig`, with a comment explaining why.
 - **Repo-wide**: a `dotnet_diagnostic.<RULE>.severity` entry in the root `.editorconfig`, only
@@ -271,15 +337,21 @@ owns formatting and IDE0055 stays `none`.
    ```
 
 5. **Exceptions**: do not swallow exceptions. Either log and rethrow them or translate them.
-   Translate a fault into a domain-specific exception. A library lets a cancellation of its
+   Translate a failure into a domain-specific exception. A library lets a cancellation of its
    caller's token propagate as `OperationCanceledException` and never translates it. Application
    code lets it propagate too, except at a boundary that returns an outcome, such as the child-tool
    runner. That boundary catches it only `when` a stop or kill token from the lifetime owner is
    cancelled. It returns a domain result such as a cancelled outcome. A cancellation the filter does
-   not match still propagates. A catch at the last frame an exception can reach logs or reports it
-   and does not rethrow, since nothing above it can. Such frames are the entry point's catches, a
-   signal handler, and the unhandled-exception handler's guards. A callback reporting a fault is
-   one too. See "Interrupts in .NET" and "Unhandled Exceptions in .NET".
+   not match still propagates. A caller of such a boundary stops on a cancelled outcome or checks
+   the stop token before its next call. A stop then starts no further work. A catch at the last
+   frame an exception can reach logs or reports a failure and does not rethrow. Each such frame has
+   its own reason. The entry point's catches turn an exception into the error exit status. A signal
+   handler's catch-all keeps an exception from ending the process. The unhandled-exception
+   handler's guard keeps a failed kill from skipping the log flush. A callback off the main flow
+   reports a fault, since an exception escaping it aborts the process before cleanup. A stop's
+   cancellation is not a failure, so the callback catches an `OperationCanceledException` `when` the
+   stop token is cancelled and returns quietly. See "Interrupts in .NET", "Unhandled Exceptions in .NET", and the skeleton in
+   `references/console-lifetime.md`, which shows or describes each frame.
 
 ## Code patterns
 
@@ -333,17 +405,17 @@ This applies to every shell and Python script and to every .NET console app, whi
 
 <!-- include: CODESTYLE.md > Interrupts in .NET -->
 
-- **One lifetime owner handles every stop, and an asynchronous `Main` creates it before it parses arguments or creates the logger.** The owner registers `PosixSignalRegistration` for SIGINT, SIGTERM, and SIGHUP. A signal that lands before then takes its default action, and no summary is logged. SIGQUIT stays unhandled, so it remains the immediate exit. The owner holds a graceful stop token, a forceful kill token, and the recorded stop reason. Its token sources are never disposed, since a handler can still run after its registration is disposed.
+- **One lifetime owner handles every stop, and an asynchronous `Main` creates it before it parses arguments or creates the logger.** The owner registers `PosixSignalRegistration` for SIGINT, SIGTERM, and SIGHUP. A signal that lands before then takes its default action, and no summary is logged. A signal that lands between creating the owner and creating the logger is still handled, so the stop and the re-raise run. Only the line naming that signal is lost. SIGQUIT stays unhandled, so it remains the immediate exit. The owner holds a graceful stop token, a forceful kill token, and the recorded stop reason. Its token sources are never disposed, since a handler can still run after its registration is disposed.
 - **Stop requests escalate.** The first records the signal and sets `context.Cancel`. It cancels the stop token with `CancelAsync()` and arms the kill token with `CancelAfter` at the kill bound. The second cancels the kill token and sets `context.Cancel` too, so cleanup and the log flush still run. The third cancels the kill token synchronously and leaves `context.Cancel` unset, so the signal's default action ends the process. The handler does nothing else but log one line, and its body sits inside a catch-all. `Cancel()` runs a token's callbacks on the calling thread, which here is the signal thread. An exception that escapes a signal handler ends the process.
 - **The kill bound sits below the container stop grace, at a value such as 5 seconds.** That grace is 10 seconds by default. A bound below it leaves time for cleanup and the log flush before the container is killed.
 - **On Windows, the console close and shutdown handlers wait for cleanup, since the process ends when each handler returns.** A console close reaches the app as SIGHUP, and a system shutdown reaches it as SIGTERM. The SIGHUP handler and the SIGTERM handler there each cancel the stop token and the kill token. Each then waits, for less than 5 seconds, until `Main` signals that cleanup finished.
 - **System.CommandLine handles neither signals nor exceptions.** The app sets `ProcessTerminationTimeout` to null and `EnableDefaultExceptionHandler` to false. Each action takes `(ParseResult, CancellationToken)`, and `InvokeAsync` receives the stop token. `Main` holds one `try`, and its `finally` flushes the log. The library's own handler exists only for an asynchronous action. It returns after its timeout while the action still runs, and it reports a cooperative cancel as exit 1.
 - **Cancellation is a parameter end to end.** Every call that can wait takes the token it honors as a parameter. No static accessor reads a token, and no call blocks on a task. A static accessor hides which token a call honors, and a blocked thread cannot see the stop.
-- **A fault is its own stop reason.** A callback off the main flow, such as a file watcher or a timer, catches its exception and reports a fault to the owner. An exception that escapes such a callback is unhandled, so the process aborts instead of cleaning up. Any stop, a fault included, arms the kill bound once, and a later stop does not move it. The exit follows the recorded reason: a fault first, then a signal, then the result. A fault exits with the app's error status, never 0 and never a signal status.
+- **A fault is its own stop reason.** A callback off the main flow, such as a file watcher or a timer, catches its exception and reports a fault to the owner. It ends quietly instead on a cancellation caught `when` the owner's stop token is cancelled. Reported as a fault, that cancellation would end a signal stop with the error status rather than the signal. An exception that escapes such a callback is unhandled, so the process aborts instead of cleaning up. Any stop, a fault included, arms the kill bound once, and a later stop does not move it. The exit follows the recorded reason: a fault first, then a signal, then the result. A fault exits with the app's error status, never 0 and never a signal status.
 - **One function runs every child tool.** On Unix it starts the child in a session of its own with `ProcessStartInfo.StartDetached`, and every standard stream is redirected. A terminal's signal then reaches only the app, which stops the child once. A child left in the app's process group receives the signal twice, the terminal's and the app's. `KillOnParentExit` is set where the platform supports it, so a child does not outlive an app that is killed. The stop token is the graceful stop, and the kill token is the forceful one. Where a stop was requested, the tool run is cancelled, and any other signal death is a tool failure. These start options need the .NET 11 line, so an app that runs child tools selects that line or a later one. On Windows `StartDetached` stays unset, since the graceful stop attaches to the child's console.
 - **What a child starts and leaves behind, such as a container, is named and removed in the stop path.** Stopping the child does not stop what it started outside its own process tree. The removal runs under a short bound of its own and takes neither token. It runs after the tools stop, so its bound and the kill bound together fit inside the container stop grace. With a 10-second grace and a 5-second kill bound, a removal bound such as 3 seconds fits. A stop can cancel the stop token and the kill token before the removal starts. A third stop or a kill of the app abandons the removal.
 - **A child inherits an ignored SIGINT, so the kill bound is what ends it there.** A non-interactive shell starts a background job with SIGINT ignored, and the app's children inherit that. The app's SIGINT registration then never fires, and a SIGTERM still stops the app.
-- **One exit decision ends the app, and a signal stop ends it by re-sending the signal.** This is the .NET form of the re-raise in `CODESTYLE.md` "Interrupts". After the log is flushed, the app disposes its registrations and restores the signal's default action with libc `signal`. It then re-sends the signal to itself with libc `kill`, so a calling shell loop stops. Where that cannot end the process, as PID 1 in a container or on Windows, `Main` returns 128 plus the signal number. Nothing relies on `ProcessExit` or a finalizer, since the default action ends the process without running either.
+- **One exit decision ends the app, and a signal stop ends it by re-sending the signal.** This is the .NET form of the re-raise in `CODESTYLE.md` "Interrupts". After the log is flushed, the app disposes its registrations and restores the signal's default action with libc `signal`. It then re-sends the signal to itself with libc `kill`, so a calling shell loop stops. Where that cannot end the process, as PID 1 in a container or on Windows, `Main` returns 128 plus the signal number. Nothing relies on `ProcessExit` or a finalizer, since the default action ends the process without running either. Once the exit decision finds no fault and no signal recorded, a later signal is not cancelled, so it takes its default action.
 - **The rename over persistent state uses `File.Move` with overwrite.** The temporary file sits beside the target and is flushed to disk with `Flush(true)` before the move replaces the target. A rename of content that was never flushed can survive a power loss as an empty file.
 - **For an app that holds a lock or temporary state or runs children, the signal test in `CODESTYLE.md` "Interrupts" signals the built app mid-run.** It starts the app with default signal dispositions, as `env --default-signal=INT,QUIT` does. It signals the app alone and asserts death by the signal and that nothing the app held remains. An app that runs children is also signaled on its process group, and its test asserts that no child remains. A calling shell loop that stops after SIGINT to its process group proves death by SIGINT, since an exit status alone cannot. An app that ships a container image runs the PID 1 path in that image. The test asserts the logged line naming the signal, which `CODESTYLE.md` "Interrupts" requires. It is skipped on Windows.
 
@@ -357,6 +429,23 @@ This applies to every shell and Python script and to every .NET console app, whi
 - **`TaskScheduler.UnobservedTaskException` is logged as an error.** A faulted task that nothing awaited raises it only when the task is collected, so the log is the one place its exception shows.
 - **A fatal runtime error is not a managed exception and reaches no handler, so a crash dump is its only capture.** The `DOTNET_DbgEnableMiniDump` setting enables that dump.
 - **As PID 1 the abort surfaces as another status, so after a logged unhandled exception a caller reads any status above 128 as the abort.** Outside PID 1 on Linux the process dies by SIGABRT. The kernel drops the abort signal's default action for PID 1, and the status measured there on x86-64 is 139.
+
+<!-- /include -->
+
+## Per-Item State and Parallel Work in .NET
+
+<!-- include: CODESTYLE.md > Per-Item State and Parallel Work in .NET -->
+
+This applies to an app that runs the same steps over many items, such as files.
+
+- **A per-item state object has one owner.** One logical flow touches it at a time, and nothing shares it between concurrent items. An `await` keeps that flow sequential, so the object needs no lock.
+- **State is only what a later step reads.** A value its caller uses at once is a return value, as a tuple or a small record. It is never a field and never an `out` parameter. A field that only one call needs can be read before that call sets it.
+- **The per-item driver returns one immutable result record.** The driver is the method that runs one item through its steps. The run summary and the exit status come from those records, not from flags read off the state afterward.
+- **An ambient value that follows one flow, such as a per-item log level, lives in an `AsyncLocal`, never in thread-local storage.** A continuation can resume on another thread, where a thread-local reads another item's value with no error.
+- **The group of related items is the unit of parallel work.** Items are related when they share a group key, such as a file's path without its extension. The parallel loop receives the group, and its members run in sequence. The order inside a group is stated and sorted, not left to enumeration order.
+- **Rework is single-pass or run to a fixed point.** In a single pass, the same flow continues on the changed item. In a fixed-point run, a step that changes what the item is ends the pass. The item then runs again from the top with a fresh state object, until a pass changes nothing. The fixed-point run keeps each pass simple, and it makes an interrupted run safe to resume.
+- **A fixed-point loop is bounded.** Each item carries a pass count outside its state object, and reaching the bound is reported as a failure.
+- **An output name outside the group's key is reserved for the run before it is used.** The move into that name is a `File.Move` without overwrite, and it is the final arbiter. It differs from the rename over persistent state in `CODESTYLE.md` "Interrupts in .NET", which replaces its target.
 
 <!-- /include -->
 

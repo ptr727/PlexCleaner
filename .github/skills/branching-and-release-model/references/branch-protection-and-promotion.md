@@ -10,7 +10,9 @@ feature-branch PR, which the SKILL.md summary covers.
 
 From a hub checkout at `main`, create **exactly two rulesets named `develop` and `main`** from the
 hub's `repo-config/*.json` payloads. Use a hub checkout at `develop` instead
-while the repository's registry entry has merged there but not yet reached `main`. Run
+while the repository's registry entry has merged there but not yet reached `main`.
+Fast-forward the checked-out branch with `git pull --ff-only`, since a fetch leaves an existing
+local branch where it was. Run
 `repo-config/configure.sh apply "<owner>/<repo>" release` (substitute `operational` for an operational repo) from that checkout. The names
 are load-bearing because governance content and workflows reference them. The registry
 `workflowModel` selects the `develop` payload for a registered repository. `apply` refuses a
@@ -27,7 +29,7 @@ These traps were learned the hard way:
   exactly this reason) deletes `develop` itself. Merge a promotion
   with a plain `gh pr merge --merge`, no `--delete-branch`. If `develop` is ever lost this way,
   restore it to the merged PR's head SHA. That SHA is still reachable as the merge commit's second parent:
-  `gh api -X POST "repos/<owner>/<repo>/git/refs" -f ref=refs/heads/develop -f sha="$(gh pr view "<n>" --json headRefOid --jq .headRefOid)"`.
+  `gh api -X POST "repos/<owner>/<repo>/git/refs" -f ref=refs/heads/develop -f sha="$(gh pr view "<n>" --repo "<owner>/<repo>" --json headRefOid --jq .headRefOid)"`.
 - **Spurious EOL-only conflicts resolve by taking `develop`.** When `develop`'s `.editorconfig`
   line-ending default has changed while `main` hasn't caught up yet, `develop -> main` conflicts
   *whole-file* on every renormalized path. An example of that default changing is the fleet-wide CRLF-to-LF flip.
@@ -79,32 +81,45 @@ workflow runs as a matrix over both branches with branch names `codegen-main` an
 `codegen-develop`. Each branch absorbs its own bot PRs independently, so neither falls behind.
 The forward-only rule still holds: nothing is back-merged from `main` to `develop`, and both branches
 receive their updates directly. The merge-bot (`.github/workflows/merge-bot-pull-request.yml`)
-dispatches `--squash` or `--merge` from each PR's base ref via a `case` statement so the form
+dispatches `--squash` or `--merge` from each PR's base ref so the form
 matches the ruleset on either base. Dependabot **security** PRs (CVE-driven) always open against
-the repo default branch (`main`) regardless of `target-branch`, and the same `case` statement
+the repo default branch (`main`) regardless of `target-branch`, and the same mapping
 covers them. The merge-bot auto-merges **every** Dependabot tier including semver-major (no
-ecosystem or update-type guard). The required CI checks are the gate, not the bump magnitude, so a
-major that breaks the build fails its checks and never merges.
+ecosystem or update-type guard). The gate is the base's required checks, or every check on the head
+where the base requires none, never the bump magnitude. So a major that breaks the build fails its
+checks and never merges.
 
 **Why parallel dual-target rather than develop-only with eventual flow-through:**
 Push-distribution channels consume `main` directly.
-Examples include HACS for Home Assistant integrations, Linux distros that vendor from `main`, and others. A develop-only model would leave `main` running stale code
+Examples include the Home Assistant Marketplace (HACS) for Home Assistant integrations, Linux distros that vendor from `main`, and others. A develop-only model would leave `main` running stale code
 during long-running develop features. Codegen content can also be production-critical
 (live API-derived data, language lists, build catalogs) rather than just sample/demo content.
 So both branches need fresh codegen on their own cadence.
 
 **Maintainer-pushed commits on a bot PR auto-disable auto-merge.** The merge-bot's
-`merge-dependabot` and `merge-app` jobs arm auto-merge only on `opened`/`reopened` events. Its
+`merge-dependabot` and `merge-app` jobs merge or arm auto-merge only on `opened`/`reopened` events.
+They arm it where the base's rules require status checks, and otherwise wait for the head's checks
+and merge directly, per WORKFLOW.md D8.1. Its
 `rearm-auto-merge` job leaves the disable below in place, since the head is then not the bot's own push. A maintainer may push commits to a bot's branch. Such a push is a `synchronize`
 event with an actor that isn't the same bot. When it happens, the merge-bot's
 `disable-auto-merge-on-maintainer-push` job fires and calls `gh pr merge --disable-auto`. The
-maintainer's commits stay in the PR but won't auto-merge with the bot's content. Re-enable
-auto-merge manually (`gh pr merge --auto "<PR>"` or the GitHub UI) when ready.
+maintainer's commits stay in the PR but won't auto-merge with the bot's content. Where the base
+requires status checks, re-enable auto-merge manually when ready, in the GitHub UI or with
+`gh pr merge --auto "<method>" "<PR>" --repo "<owner>/<repo>"`. The `<method>` is `--squash` into
+`develop` and `--merge` into `main`. Where the base requires none, that command merges at once with
+checks still pending. So recover there as the next paragraph states.
+
+**A failed wait on a base requiring no status checks is recovered by hand.** A moved head, a failed
+check, or the time limit fails the merge-bot's job there, and the merge-bot never repeats the wait
+by itself. Merge by hand once every check on the head but the merge-bot's own is green. Where the
+head has not moved, re-running the failed job also works. It repeats the wait and reads the newest
+check results.
 
 **A disable GitHub makes is re-armed once, then fails visibly.** GitHub can disable an armed
 auto-merge with every check green. It does so for a merge that would write workflow content the
 App may not write. The caller stub triggers on `auto_merge_disabled`, so the merge-bot's
 `rearm-auto-merge` job answers such a disable. It re-arms once the base branch has settled. Where
+the base's rules no longer require status checks, it fails instead of re-arming. Where
 every check is green, `gh` merges at once instead, so a refused merge fails the job. That makes the
 stall visible rather than recovering it. WORKFLOW.md D8.1 is the contract.
 

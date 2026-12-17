@@ -15,7 +15,7 @@ The repository selects the .NET 11 line, since `ProcessStartInfo.StartDetached` 
 
 ## The Lifetime Owner
 
-`Exit` is the one exit decision. `Main` calls it last, after the log is flushed, and it also tells a waiting Windows close or shutdown handler that cleanup finished. The Windows console close and shutdown handlers wait for cleanup even when another stop came first, and the kill bound is armed once. The token sources are never disposed, which is what the CA1001 suppression records.
+`Exit` is the one exit decision. `Main` calls it last, after the log is flushed, and it also tells a waiting Windows close or shutdown handler that cleanup finished. Once `Exit` finds no fault and no signal recorded, a later signal is not cancelled, so it takes its default action. After a fault, a later signal is recorded and the fault still decides the exit. The Windows console close and shutdown handlers wait for cleanup even when another stop came first, and the kill bound is armed once. The token sources are never disposed, which is what the CA1001 suppression records.
 
 ```csharp
 using System.Runtime.InteropServices;
@@ -31,6 +31,9 @@ namespace ConsoleApp;
 internal sealed partial class Lifetime
 {
     public const int ErrorExitCode = 1;
+
+    // Exit stores this when it finds no fault or signal, so a later signal keeps its default action.
+    private const int ExitDecided = -1;
 
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _kill = new();
@@ -80,7 +83,7 @@ internal sealed partial class Lifetime
         {
             return ErrorExitCode;
         }
-        int number = Volatile.Read(ref _signalNumber);
+        int number = Interlocked.CompareExchange(ref _signalNumber, ExitDecided, 0);
         if (number == 0)
         {
             return exitCode;
@@ -128,14 +131,21 @@ internal sealed partial class Lifetime
                 _kill.Cancel();
                 return;
             }
-            context.Cancel = true;
             if (count == 2)
             {
+                context.Cancel = true;
                 Log.Warning("{Signal} received again, killing tools", context.Signal);
                 _ = _kill.CancelAsync();
                 return;
             }
-            _ = Interlocked.CompareExchange(ref _signalNumber, SignalNumber(context.Signal), 0);
+            if (
+                Interlocked.CompareExchange(ref _signalNumber, SignalNumber(context.Signal), 0)
+                == ExitDecided
+            )
+            {
+                return;
+            }
+            context.Cancel = true;
             Log.Warning("{Signal} received, stopping", context.Signal);
             RequestStop();
         }
@@ -201,7 +211,7 @@ internal sealed partial class Lifetime
 
 ## The Entry Point
 
-The logger is created after the lifetime owner, so a signal before then logs to Serilog's silent default rather than failing. A callback off the main flow, such as a `FileSystemWatcher` event handler, wraps its body in a catch-all that calls `lifetime.Fault(exception)`.
+The logger is created after the lifetime owner, so a signal before then logs to Serilog's silent default rather than failing. The skeleton keeps `Program.Main` rather than top-level statements, because the CA1031 `SuppressMessage` attribute needs `Main` as its target. IDE0210 then reports nothing on it. A callback off the main flow, such as a `FileSystemWatcher` event handler, wraps its body in a catch-all that calls `lifetime.Fault(exception)`. Ahead of it, `catch (OperationCanceledException) when (lifetime.StopRequested)` returns quietly. A stop then ends the callback without recording a fault, which `Exit` would put ahead of the signal.
 
 ```csharp
 using System.CommandLine;
@@ -258,6 +268,7 @@ internal static class Program
             Description = "The files to run the tool on",
             Arity = ArgumentArity.OneOrMore,
         };
+        // The with(...) collection expression argument needs C# 15, which a net11.0 target selects on the .NET 11 SDK.
         RootCommand root = [with("Runs a tool on each file"), tool, files];
         root.SetAction(
             (parseResult, cancellationToken) =>

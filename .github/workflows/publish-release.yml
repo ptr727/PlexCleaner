@@ -1,5 +1,7 @@
 name: Publish project release action
 
+# Publishing model: scheduled.
+# Bot merges batch into one weekly build, since a dependency bump cannot cheaply be told apart as affecting the image or not.
 # Scheduled + on-demand publisher, one run = one branch (the trigger ref). The weekly schedule rebuilds
 # `main` only (native binaries + multi-arch Docker image + GitHub release; refreshes the `latest` image and
 # its `ubuntu:rolling` base for CVEs). A manual dispatch publishes the branch it is started from (main =>
@@ -35,7 +37,7 @@ jobs:
   # rather than resolving publish == false, so a mistyped release attempt is visible instead of a silent no-op.
   plan:
     name: Plan release job
-    uses: ptr727/ProjectTemplate/.github/workflows/publish-plan-task.yml@f30e41081927241ce3a01011c323db23ae5f1cb1 # 2.0.1752
+    uses: ptr727/ProjectTemplate/.github/workflows/publish-plan-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
     with:
       event_name: ${{ github.event_name }}
       actor: ${{ github.actor }}
@@ -46,9 +48,10 @@ jobs:
     name: Validate job
     needs: [plan]
     if: ${{ needs.plan.outputs.publish == 'true' }}
-    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@f30e41081927241ce3a01011c323db23ae5f1cb1 # 2.0.1752
+    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
     permissions:
       contents: read
+      pull-requests: read
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
@@ -85,7 +88,7 @@ jobs:
     if: >-
       ${{ needs.plan.outputs.publish == 'true' && needs.validate.result == 'success'
       && needs.integration.result == 'success' }}
-    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@f30e41081927241ce3a01011c323db23ae5f1cb1 # 2.0.1752
+    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
     secrets:
       DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
       DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
@@ -116,7 +119,7 @@ jobs:
       ${{ needs.plan.outputs.publish == 'true' && needs.publish.result == 'success' }}
     permissions:
       contents: read
-    uses: ptr727/ProjectTemplate/.github/workflows/publish-docker-readme-task.yml@f30e41081927241ce3a01011c323db23ae5f1cb1 # 2.0.1752
+    uses: ptr727/ProjectTemplate/.github/workflows/publish-docker-readme-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
     with:
       ref: ${{ github.sha }}
       branch: ${{ github.ref_name }}
