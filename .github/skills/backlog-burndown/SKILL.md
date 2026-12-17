@@ -242,6 +242,21 @@ keywords. So ranking it again dispatches a second fix for finished work. Read th
 reported, as it stops the assembly.
 The round's report names each such issue as awaiting promotion.
 
+The repository's findings ledger, which `pr-review-conduct` outcome 4 defines, is not
+ranked. Each ranking reads its open lines. The first command below lists every open ledger, and
+the second runs once for each number it prints:
+
+```sh
+gh issue list --repo "<owner>/<repo>" --label findings-ledger --state open --limit 100 --json number --jq '.[].number'
+gh issue view "<number>" --repo "<owner>/<repo>" --json comments --jq '.comments[] | select((.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")) and (.isMinimized | not) and (.body | startswith("- [ ]"))) | "\(.url) \(.body)"'
+```
+
+A list that exits `0` and prints nothing is zero lines. A read that fails stops the ranking and is
+reported. A group whose predicted file set holds a path an open line names carries that line and
+its comment URL in its brief. Three or more open lines on one file may form a group of their own,
+claimed on the lowest-numbered open ledger. The round's report gives the count of open lines
+beside the backlog count.
+
 ## Grouping and File Claims
 
 Group so that **no file is claimed by two live groups at once.** This is the rule the skill exists
@@ -410,7 +425,8 @@ own bound stated in the worker's brief.
   A `pre-existing` correctness defect elsewhere in a file the change touches is in reach too. It
   is in reach where `pr-review-conduct` "Every finding ends in a listed outcome" fixes it, under
   outcome 1's class sweep or outcome 4's local-pass fix bullet.
-  Rewording a unit that only reads less well now stays out of the diff and is not filed either.
+  Rewording a unit that only reads less well now stays out of the diff. A review finding asking
+  for one takes its ledger line under `pr-review-conduct` outcome 4.
   Every unit the diff grows into is read again by every later round, so a wider edit lengthens the
   loop it was meant to close.
 - **Deleting a claim beats qualifying it.** Where a review disproves something a rule leaned on,
@@ -464,7 +480,7 @@ Brief on `AGENTS.md` "Context and Delegation Discipline"'s subagent shape.
   on spelling a `scripts/pr_review.py` call. A worker that writes the call another way, adding a
   cache variable for one, sends its merge to the auto-mode classifier. That classifier refuses a merge no
   human has approved.
-- **A worker that cannot dispatch a subagent hands back its worktree path, target, and digest.**
+- **A worker that cannot dispatch a subagent in the foreground hands back its worktree path, target, and digest.**
   The brief says so per `local-strict-review` "Running It", and says the orchestrator can continue the same worker after recording.
 - **The brief names the branch the worker will use**, which is what lets the claim comment record
   it before dispatch. The worker still creates its own worktree, on that named branch rather than
@@ -473,12 +489,12 @@ Brief on `AGENTS.md` "Context and Delegation Discipline"'s subagent shape.
   A branch a claim comment names for the first time is one no pull request on the repository has
   used as its head. That is checked with `gh pr list --head "<name>" --state all` before the
   comment is written.
-- **The brief quotes `pr-review-conduct` outcome 4 whole and adds no instruction of its own to
-  file a review finding.** A worker reads its brief as the more specific instruction. So a brief saying "file a
-  follow-up" overrides that outcome for every finding it drops or lists. The run then turns its
-  own review loop into backlog. Quote outcome 4 whole: its opening lines, every bullet, and the
-  paragraph after them. Take them from the copy this run reads its skills from, per the bullet on
-  develop's copy below. A `pre-existing`
+- **The brief quotes `pr-review-conduct` outcome 4 whole, the rule recording every finding a
+  worker leaves unfixed.** A worker reads its brief as the more specific instruction. So a brief
+  restating that route in its own words replaces the outcome for every finding it covers. Quote
+  outcome 4 whole: its opening lines, every bullet, and the paragraph after them. Take them from the copy this run reads its skills from, per the bullet on
+  develop's copy below. The brief also carries each open ledger line the ranking found in reach,
+  with its comment URL. So the fix rides in this pull request and the worker ticks that comment. A `pre-existing`
   sibling in a file another group holds takes outcome 4 like any other. Where that outcome
   requires an edit, as a private repository's observed-data replacement does, the worker reports
   it for adjudication under "Grouping and File Claims". There, losing that file parks the group
@@ -486,8 +502,8 @@ Brief on `AGENTS.md` "Context and Delegation Discipline"'s subagent shape.
 - **The brief requires the `Closes on promotion:` line** in the pull request body, listing exactly
   the issues this group fixes. A worker never reads this skill, and `drive-pr` does not ask for the
   line. So a brief that omits it produces a pull request nothing can derive a closing set from.
-  On an operational-model repository the brief also requires a `Reopens on promotion:` line where
-  the group undoes a fix already in the range. Without it the promotion closes an issue whose fix
+  The brief also requires a `Reopens on promotion:` line where the group undoes a fix already in
+  the range. Without it the promotion closes an issue whose fix
   the range no longer holds.
   It also has the worker draft that body, and each rewrite of it, in a file named for its branch.
   Workers sharing a scratch directory and one file name each publish the other's draft.
@@ -821,10 +837,9 @@ gh api "repos/<owner>/<repo>/commits/<sha>/pulls" --jq '.[] | select(.merged_at 
 Then read each pull request it prints for its `Closes on promotion:` line. That is the line
 "Grouping and File Claims" requires every feature pull request to carry and every worker brief to
 ask for. A commit it prints nothing for is a direct push. Read that commit's own message for its
-line instead. On an operational-model repository, also read the same places for a
-`Reopens on promotion:` line, which a change undoing a fix carries there per `GOVERNANCE.md`
-"Operational Repositories". Leave out each issue such a line names, unless a later change in the
-range names it on a `Closes on promotion:` line again. A read that exits non-zero stops the
+line instead. Also read the same places for a `Reopens on promotion:` line, which a change
+undoing a fix carries there per `GOVERNANCE.md` "Branching Model". Leave out each issue when the
+latest change in the range naming it on either line uses such a line. A read that exits non-zero stops the
 assembly and is reported.
 
 **That line exists because the set has to be stated rather than inferred**, distinct from any
@@ -845,10 +860,10 @@ from a read of the body made immediately before the write, keeping every line th
 Then read the body again, and repeat the amendment where it lacks a `Fixes` line a freshly fetched
 range calls for. Checking the whole set rather than only this amendment's own lines is what
 restores a line another session's write dropped.
-On an operational-model repository, a `Reopens on promotion:` line can land in the range during the
-freeze. Where it names an issue the body holds a `Fixes` line for, put that line to the maintainer
+A `Reopens on promotion:` line can land in the range during the freeze. Where it names an issue the body holds a `Fixes` line for, put that line to the maintainer
 rather than editing it. A seat cannot tell that line from one added by hand for a change that left
-its own line out.
+its own line out. An away run puts it as a `decision` issue per "Parking Instead of Asking", which
+holds the promotion per "Promoting".
 
 **Before the promotion pull request opens, hold every owed action in that range.** Read the
 `## Owed actions` heading of each pull request the range read above printed. Where no
@@ -857,6 +872,11 @@ whose step it is, any promotion or release it waits on, and each step's command 
 catches a worker that merged after the run stopped collecting it. That worker's own `Closes on promotion:`
 line closes the source issue, and the new issue is the independent holder, so nothing else would then hold the action.
 Run it again whenever the range changes after the pull request opens, a freeze fix included.
+
+**Before the pull request opens, harvest every unrecorded finding in that range** as a backstop to
+the gate. Read the findings headings `pr-review-conduct` outcome 4 names in each pull request the
+range read printed. Record each entry linking no issue under that outcome. The gate holds such an
+entry at its own merge, so this set is empty unless a merge passed the gate.
 
 Run the mechanical closing-set check that `branching-and-release-model` states in its
 negated-keyword bullet, at each point that bullet names. A body naming a deferral issue
@@ -1206,7 +1226,8 @@ The run ends at one of the points below, and they are different endings.
   continuing.
 
 Report at every round boundary and at each ending. Say what merged to develop, what the promotion
-pull request carries, and what was newly filed. List each owed action with the issue holding it,
+pull request carries, and what was newly filed. Every finding and deferred item the report names
+cites the issue or the findings ledger line holding it, per `pr-review-conduct` outcome 4. List each owed action with the issue holding it,
 open or closed. Give the net-flow counts "The Round" step 8
 measures. Say what is stopped and on which question, what was
 held back and on which blocker, and what the next round would pick.
@@ -1229,9 +1250,9 @@ A rule, a Skill, or a brief names a model tier, never a model. A model release i
 | --- | --- | --- | --- | --- |
 | Claude Code | `fable` | `opus` | `sonnet` | `haiku` |
 
-Each cell is the name that tool's subagent dispatch takes, which follows the latest model of its family. A dispatch on a tool with no row here, or on one that cannot name a model per subagent, names no model.
+Each cell is the name that tool's subagent dispatch takes, which follows the latest model of its family. A dispatch on a tool with no row here, or on one that cannot name a model per subagent, names no model. Where the maintainer has given such a tool an agent definition for the tier the work calls for, the session dispatches to it. Otherwise a session launched on the tool's most capable model works inline, unless the maintainer allowed its subagents that model at launch. Every other session there may let its workers inherit its model, so a missing tier is no reason to work inline. A dispatch still keeps the work's file context out of the seat holding the judgment.
 
-- **A tier resolves only through this table.** A word such as "frontier", "strongest", or "most capable" never resolves to `highest`. The industry's "frontier model" is the opposite of what this tier means here. A session that cannot see this table names no model rather than guessing one.
+- **A tier resolves only through this table.** A word such as "frontier", "strongest", or "most capable" never resolves to `highest`. The industry's "frontier model" is the opposite of what this tier means here. A session that cannot see this table names no model rather than guessing one. A tool with no row here is the one exception, where that tool's most capable model is `highest` by the tier's own definition. There the maintainer's launch instruction is the allowance the `highest` bullet names.
 - **An orchestrating seat runs at `frontier`, or at `highest` where the maintainer chose that for the session, and names a tier on every dispatch.** It defaults a subagent to `frontier`, and picks `standard` or `bulk` deliberately for execution or mechanical work.
 
 <!-- /include -->

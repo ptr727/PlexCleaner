@@ -92,7 +92,7 @@ of its own.
 1. **Read the open issues** with `gh issue list --repo "<owner>/<repo>" --state open --limit 500
    --json number,title,labels,updatedAt`. A read returning as many rows as its limit may be
    truncated, so raise the limit and read again until one returns fewer. Leave out every issue
-   carrying `handoff` or `canonical-sweep`. Set aside every `deferred` issue for step 2's re-check
+   carrying `handoff`, `canonical-sweep`, or `findings-ledger`. Set aside every `deferred` issue for step 2's re-check
    rather than classifying it. Mark the open `decision` issues as questions already queued.
 2. **Classify the rest** in batches, one `standard` classifier per batch, at most four running at
    once. Before dispatching, the triaging session runs `git fetch origin main develop` once, and
@@ -255,9 +255,9 @@ A rule, a Skill, or a brief names a model tier, never a model. A model release i
 | --- | --- | --- | --- | --- |
 | Claude Code | `fable` | `opus` | `sonnet` | `haiku` |
 
-Each cell is the name that tool's subagent dispatch takes, which follows the latest model of its family. A dispatch on a tool with no row here, or on one that cannot name a model per subagent, names no model.
+Each cell is the name that tool's subagent dispatch takes, which follows the latest model of its family. A dispatch on a tool with no row here, or on one that cannot name a model per subagent, names no model. Where the maintainer has given such a tool an agent definition for the tier the work calls for, the session dispatches to it. Otherwise a session launched on the tool's most capable model works inline, unless the maintainer allowed its subagents that model at launch. Every other session there may let its workers inherit its model, so a missing tier is no reason to work inline. A dispatch still keeps the work's file context out of the seat holding the judgment.
 
-- **A tier resolves only through this table.** A word such as "frontier", "strongest", or "most capable" never resolves to `highest`. The industry's "frontier model" is the opposite of what this tier means here. A session that cannot see this table names no model rather than guessing one.
+- **A tier resolves only through this table.** A word such as "frontier", "strongest", or "most capable" never resolves to `highest`. The industry's "frontier model" is the opposite of what this tier means here. A session that cannot see this table names no model rather than guessing one. A tool with no row here is the one exception, where that tool's most capable model is `highest` by the tier's own definition. There the maintainer's launch instruction is the allowance the `highest` bullet names.
 - **An orchestrating seat runs at `frontier`, or at `highest` where the maintainer chose that for the session, and names a tier on every dispatch.** It defaults a subagent to `frontier`, and picks `standard` or `bulk` deliberately for execution or mechanical work.
 
 <!-- /include -->
