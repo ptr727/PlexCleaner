@@ -124,9 +124,12 @@ concurrency, so they never race. CI tests every pull request and never publishes
 The publisher releases on its own cadence and never runs on push. *Prevents a merge from silently cutting a
 release, and a CI run from racing a publish on the same ref.*
 
-This repo runs the `scheduled` publishing model, and the first comment line of `publish-release.yml` names it. A bot
-merge to `main` publishes nothing and ships in the next scheduled run. A dependency bump cannot cheaply be told apart
-as affecting the image or not. So bot merges batch into one weekly build, which also refreshes the base image.
+### Release Model
+
+This repo runs the `scheduled` publishing model, which the hub's `WORKFLOW.md` section 3 "Release Model" tables with
+the other models. A bot merge to `main` publishes nothing and ships in the next scheduled run. A dependency bump cannot
+cheaply be told apart as affecting the image or not. So bot merges batch into one weekly build, which also refreshes
+the base image.
 
 ### The publisher builds one branch: the trigger ref
 
