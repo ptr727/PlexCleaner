@@ -22,9 +22,7 @@ public sealed class MonitorWriteFailureTests : IDisposable
     public MonitorWriteFailureTests()
     {
         _ = Directory.CreateDirectory(_directory);
-        Program.Config.ProcessOptions.FileIgnoreList = new HashSet<string>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        Program.Config.ProcessOptions.FileIgnoreList = [with(StringComparer.OrdinalIgnoreCase)];
         Program.Config.ProcessOptions.DeleteEmptyFolders = true;
         Program.Config.VerifyOptions.RegisterInvalidFiles = true;
         Program.Options.ThreadCount = 1;
