@@ -28,7 +28,7 @@ public static partial class KeepAwake
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "An exception escaping a timer callback aborts the process before cleanup."
+        Justification = "A failure of the keep-awake call is reported as a fault, so the run ends with the error status."
     )]
     public static void OnTimedEvent(object? sender, ElapsedEventArgs e)
     {

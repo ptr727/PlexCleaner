@@ -43,7 +43,7 @@ public static class Program
             // Wait for debugger to attach
             if (args.Any(arg => arg == "--debug"))
             {
-                WaitForDebugger();
+                WaitForDebugger(lifetime.StopToken);
                 // Continue
             }
 
@@ -64,6 +64,10 @@ public static class Program
         }
         catch (Exception e)
         {
+            if (!s_loggerCreated)
+            {
+                await Console.Error.WriteLineAsync($"Run failed: {e}").ConfigureAwait(false);
+            }
             Log.Error(e, "Run failed");
             exitCode = Lifetime.ErrorExitCode;
         }
@@ -182,12 +186,13 @@ public static class Program
         }
     }
 
-    private static void WaitForDebugger()
+    private static void WaitForDebugger(CancellationToken stopToken)
     {
         // Wait for a debugger to be attached
         Console.WriteLine("Waiting for debugger to attach...");
         while (!Debugger.IsAttached)
         {
+            stopToken.ThrowIfCancellationRequested();
             // Wait a bit and try again
             Thread.Sleep(100);
         }

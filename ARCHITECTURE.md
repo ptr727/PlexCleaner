@@ -1039,7 +1039,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Faults: a watcher error, a watcher callback exception, and a keep-awake timer exception report a fault to the owner. The fault stops the run with exit code 1. A cancellation caught while the stop token is cancelled ends the callback quietly.
 - Unhandled exceptions: the owner writes the exception to standard error, cancels the kill token, and flushes the log for up to 3 seconds. The runtime then aborts. A faulted unobserved task is logged as an error.
 - Exit decision: the exit follows the recorded reason, a fault first, then a signal, then the command result. After the log is flushed a signal stop restores the default action and re-sends the signal. As PID 1 and on Windows `Main()` returns 128 plus the signal number.
-- Command line: `System.CommandLine` signal and exception handling is off, every action is asynchronous, and `InvokeAsync` receives the stop token.
+- Command line: `System.CommandLine` signal and exception handling is off, every PlexCleaner action is asynchronous, and `InvokeAsync` receives the stop token.
 - Token access: `Program.CancelToken()` and `Program.IsCancelled()` read the owner's stop token, and the tool runner is passed the stop token only.
 - Graceful cleanup: Logs cancellation messages, disables file watchers
 
