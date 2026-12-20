@@ -930,7 +930,7 @@ For formatter, EditorConfig, pre-commit hooks, line endings, and charset details
 - Tool execution: Synchronous wrappers around CliWrap async operations
 - Parallel processing: PLINQ with `AsParallel()`, `WithDegreeOfParallelism()`
 - Lock-based synchronization: `Lock` instances for collection access
-- Cancellation: Global `CancellationTokenSource` accessed via `Program.CancelToken()`
+- Cancellation: the lifetime owner's stop token accessed via `Program.CancelToken()`
 
 ## Logging Conventions
 
