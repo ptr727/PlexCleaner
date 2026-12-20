@@ -165,7 +165,7 @@ PlexCleaner is optimized for processing large media libraries efficiently. Key p
 - Re-multiplexing is an IO intensive operation and re-encoding is a CPU intensive operation.
 - Parallel processing, using the `--parallel` option, is useful when a single instance of FFmpeg or HandBrake does not saturate all the available CPU resources.
 - Processing can be interrupted using `Ctrl-C` (SIGINT), SIGTERM, or SIGHUP, each a request to stop. If using sidecar files restarting will skip previously verified files.
-- A first stop signals each running tool once and ends a tool that ignores it after 5 seconds. A second `Ctrl-C` ends running tools at once, and a third ends the process at once without flushing the log. SIGQUIT is not handled and ends the process at once.
+- A first stop signals each running tool once, and ends any tool still running 5 seconds later. A second `Ctrl-C` ends running tools at once, and a third ends the process at once without flushing the log. SIGQUIT is not handled and ends the process at once.
 - An interrupted run logs the summary and ends by the signal. A calling shell sees 130 for SIGINT, 143 for SIGTERM, or 129 for SIGHUP.
 - As PID 1, such as in a container, and on Windows, the exit status is 128 plus the signal number.
 
@@ -257,7 +257,7 @@ services:
       - /data/media:/media  # Map host path /data/media to container /media (read/write)
 ```
 
-On stop (`docker stop`, or Compose shutdown), PlexCleaner handles the termination signal and stops processing gracefully. It logs the run summary and exit code, then exits with 128 plus the signal number as PID 1. The first stop arms a 5 second kill bound, which sits under the default 10 second container stop grace. A running tool that ignores the stop is ended when the bound passes. A tool that stops on the signal ends sooner, so allow enough grace for a long re-encode to unwind. Set `stop_grace_period` (Compose), or `--stop-timeout` or `docker stop --time 30` (Docker run). Without enough grace the container is force-killed (`SIGKILL`) and the summary is lost.
+On stop (`docker stop`, or Compose shutdown), PlexCleaner handles the termination signal and stops processing gracefully. It logs the run summary and exit code, then exits with 128 plus the signal number as PID 1. The first stop arms a 5 second kill bound, which sits under the default 10 second container stop grace. A tool still running when the bound passes is ended, so a long re-encode is stopped within seconds. The default grace is enough for this. Without enough grace the container is force-killed (`SIGKILL`) and the summary is lost.
 
 #### Docker Run Examples
 
@@ -901,7 +901,7 @@ public interface IProcessPlugin
 }
 ```
 
-`Initialize` receives an `IPluginHost` with the deterministic `PluginApiVersion`, the application and OS versions, and a `Serilog.ILogger` to log through. `ProcessFileAsync` reuses the public processing API, for example `new ProcessFile(fileName)` then `RepairMatroskaStructure(...)`, and passes the two tokens to each call. The stop token asks the plugin to stop, and the kill token ends running tools at once. The plugin contract is version 2, and `Initialize` refuses a plugin built for another version, so rebuild a version 1 plugin against this release. Two examples are included:
+`Initialize` receives an `IPluginHost` with the deterministic `PluginApiVersion`, the application and OS versions, and a `Serilog.ILogger` to log through. `ProcessFileAsync` reuses the public processing API, for example `new ProcessFile(fileName)` then `RepairMatroskaStructure(...)`, and passes the two tokens to each call. The stop token asks the plugin to stop, and the kill token ends running tools at once. The plugin contract is version 2, and a plugin built against version 1 fails to load, so rebuild it against this release. Two examples are included:
 
 - [`MatroskaHeaderCleanup`](./Plugins/MatroskaHeaderCleanup/) re-checks and repairs the Matroska seek-index structure on already-verified files.
 - [`DtsTimestampRepair`](./Plugins/DtsTimestampRepair/) revisits files that an older version marked `RepairFailed`, re-verifies them, and losslessly repairs the timestamps (`setts`) when the non-monotonic DTS is demux-visible, clearing the flag on success; a detected DTS it cannot repair stays reported.

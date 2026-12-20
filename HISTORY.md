@@ -11,9 +11,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - An interrupted run logs the summary and ends by the signal, or exits with 128 plus the signal number as PID 1 or on Windows.
     - The stop and kill tokens are passed as parameters from each command down to the tool run, and no static accessor exposes a token.
     - Every child tool runs through one function. Outside Windows a tool starts in a session of its own, so a terminal's signal reaches only PlexCleaner, which stops the tool once. On Linux and Windows a tool does not outlive a killed PlexCleaner.
-    - A tool that ignores the stop is ended 5 seconds after the first stop, and a second stop ends running tools at once.
+    - A tool still running 5 seconds after the first stop is ended, and a second stop ends running tools at once.
     - A requested stop marks a tool run cancelled, and any other signal death or non-zero exit is a tool failure. The fixed 100 ms wait that classified a tool the same Ctrl-C ended is removed.
-    - The plugin contract moved to version 2. `IProcessPlugin.ProcessFile` became `ProcessFileAsync(fileName, killToken, stopToken)`, so a plugin built against version 1 is refused at `Initialize` and must be rebuilt.
+    - The plugin contract moved to version 2. `IProcessPlugin.ProcessFile` became `ProcessFileAsync(fileName, killToken, stopToken)`, so a plugin built against version 1 fails to load and must be rebuilt.
     - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
   - Removed code that nothing called, as the first step toward broader test coverage, with no change in processing behavior.
     - The MediaInfo XML parser that built typed XML schema objects, and those schema types. The sidecar v4 to v5 upgrade keeps its generic XML to JSON conversion.

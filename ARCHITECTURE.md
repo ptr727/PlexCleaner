@@ -1043,7 +1043,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Token access: no static accessor exposes a token. Each action receives the kill token from the owner and the stop token from `InvokeAsync`, and passes both down as parameters.
 - Token parameters: code that only checks for a stop takes `stopToken`. Code that runs a child tool takes `killToken, stopToken`, as does every caller on the path to it.
 - Tool runs: `MediaTool.RunTool()` is the one function that starts a child tool. It passes the kill token to CliWrap as the forceful token and the stop token as the graceful one.
-- Tool stop: a stop sends the tool one signal. The kill token ends a tool that ignores it, 5 seconds after the first stop or at once on the second stop.
+- Tool stop: a stop sends the tool one signal. The kill token ends a tool still running 5 seconds after the first stop, or at once on the second stop. On Windows a console close or shutdown cancels both tokens together.
 - Tool sessions: outside Windows the child starts in a session of its own (`StartDetached`). A terminal's signal then reaches only PlexCleaner, which stops the tool once.
 - Tool lifetime: `KillOnParentExit` is set on Linux and Windows, so a tool does not outlive a killed PlexCleaner.
 - Tool outcome: when a stop was requested the tool run is cancelled. Any other signal death or non-zero exit is a tool failure that the tool class classifies.
