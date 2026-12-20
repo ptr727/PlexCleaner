@@ -235,6 +235,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             .Should()
             .BeTrue();
         _ = File.ReadAllLines(ffMpeg + ".step").Should().HaveCount(2);
+        _ = processFile.Modified.Should().BeFalse();
         _ = nextRun.Modified.Should().BeFalse();
     }
 

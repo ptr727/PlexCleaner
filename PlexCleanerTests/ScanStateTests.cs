@@ -100,6 +100,7 @@ public sealed class ScanStateTests : IDisposable
             .Should()
             .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = nextRun.Modified.Should().BeFalse();
     }
 
@@ -135,6 +136,7 @@ public sealed class ScanStateTests : IDisposable
             .Should()
             .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = nextRun.Modified.Should().BeFalse();
     }
 
