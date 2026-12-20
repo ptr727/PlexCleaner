@@ -5,6 +5,11 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 ## Release History
 
 - Version 3.24:
+  - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
+    - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.
+    - A second signal escalates the stop, and a third ends the process at once without flushing the log.
+    - An interrupted run logs the summary and ends by the signal, or exits with 128 plus the signal number as PID 1 or on Windows.
+    - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
   - Removed code that nothing called, as the first step toward broader test coverage, with no change in processing behavior.
     - The MediaInfo XML parser that built typed XML schema objects, and those schema types. The sidecar v4 to v5 upgrade keeps its generic XML to JSON conversion.
     - An unused tool execution path that streamed standard output, and unused tool command-line builder options.

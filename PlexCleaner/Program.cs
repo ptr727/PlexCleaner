@@ -6,11 +6,11 @@ namespace PlexCleaner;
 
 public static class Program
 {
-    // Never disposed, so signal handlers can safely call Cancel() for the process lifetime
-    private static readonly CancellationTokenSource s_cancelSource = new();
+    // The lifetime owner, created first in Main; null outside Main, as in unit tests
+    private static Lifetime? s_lifetime;
 
-    // Exit code for an OS-signal interruption (128 + signal number), else 0; set only by PosixSignalHandler
-    private static volatile int s_signalExitCode;
+    // Set once the logger is created, so a bypassed run logs no exit summary
+    private static bool s_loggerCreated;
 
     // Serilog to Microsoft.Extensions.Logging bridge shared with library loggers
     private static Microsoft.Extensions.Logging.ILoggerFactory? s_libraryLoggerFactory;
@@ -27,27 +27,75 @@ public static class Program
     private static int MakeExitCode(bool success) =>
         success ? (int)ExitCode.Success : (int)ExitCode.Error;
 
-    private static int Main(string[] args)
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "The entry point turns any failure into the error exit status."
+    )]
+    private static async Task<int> Main(string[] args)
     {
-        // Wait for debugger to attach
-        if (args.Any(arg => arg == "--debug"))
+        // The owner comes first so every stop is handled, the help and version path included
+        Lifetime lifetime = new();
+        s_lifetime = lifetime;
+        int exitCode = Lifetime.ErrorExitCode;
+        try
         {
-            WaitForDebugger();
-            // Continue
+            // Wait for debugger to attach
+            if (args.Any(arg => arg == "--debug"))
+            {
+                WaitForDebugger(lifetime.StopToken);
+                // Continue
+            }
+
+            // Parse commandline options
+            CommandLineParser commandLineParser = new(args);
+            commandLineParser.Result.InvocationConfiguration.EnableDefaultExceptionHandler = false;
+            commandLineParser.Result.InvocationConfiguration.ProcessTerminationTimeout = null;
+            exitCode = commandLineParser.BypassStartup
+                ? await commandLineParser
+                    .Result.InvokeAsync(cancellationToken: lifetime.StopToken)
+                    .ConfigureAwait(false)
+                : await RunAsync(commandLineParser, lifetime).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (lifetime.StopRequested)
+        {
+            Log.Information("Stopped before the run finished");
+            exitCode = Lifetime.ErrorExitCode;
+        }
+        catch (Exception e)
+        {
+            if (!s_loggerCreated)
+            {
+                await Console.Error.WriteLineAsync($"Run failed: {e}").ConfigureAwait(false);
+            }
+            Log.Error(e, "Run failed");
+            exitCode = Lifetime.ErrorExitCode;
+        }
+        finally
+        {
+            // Cleanup
+            if (s_loggerCreated)
+            {
+                Log.Logger.LogOverrideContext()
+                    .Information("Exit Code : {ExitCode}", lifetime.GetExitCode(exitCode));
+            }
+            await Log.CloseAndFlushAsync().ConfigureAwait(false);
+            s_libraryLoggerFactory?.Dispose();
+            Metrics.Dispose();
         }
 
-        // Parse commandline options
-        CommandLineParser commandLineParser = new(args);
-        if (commandLineParser.BypassStartup)
-        {
-            return commandLineParser.Result.Invoke();
-        }
+        // The one exit decision, after the log is flushed
+        return lifetime.Exit(exitCode);
+    }
 
+    private static async Task<int> RunAsync(CommandLineParser commandLineParser, Lifetime lifetime)
+    {
         // Bind all commandline options
         Options = commandLineParser.Bind();
 
         // Create the logger from the bound options
         Log.Logger = LoggerFactory.Create(LoggerFactory.FromCommandLine(Options));
+        s_loggerCreated = true;
 
         // Propagate the logger to the libraries so their output shares the same sinks; both take a
         // Microsoft.Extensions.Logging factory bridged from the Serilog logger
@@ -72,55 +120,31 @@ public static class Program
                 );
         }
 
-        // Handle termination signals to cancel gracefully and still log the summary before exit
-        PosixSignalRegistration sigIntRegistration = PosixSignalRegistration.Create(
-            PosixSignal.SIGINT,
-            PosixSignalHandler
-        );
-        PosixSignalRegistration sigTermRegistration = PosixSignalRegistration.Create(
-            PosixSignal.SIGTERM,
-            PosixSignalHandler
-        );
-        PosixSignalRegistration sigQuitRegistration = PosixSignalRegistration.Create(
-            PosixSignal.SIGQUIT,
-            PosixSignalHandler
-        );
-
         // Keep the system from going to sleep
         KeepAwake.PreventSleep();
         using System.Timers.Timer keepAwakeTimer = new(30 * 1000);
         keepAwakeTimer.Elapsed += KeepAwake.OnTimedEvent;
         keepAwakeTimer.AutoReset = true;
         keepAwakeTimer.Start();
-
-        // Invoke command
-        int exitCode = commandLineParser.Result.Invoke();
-
-        // A signal reports its own exit code, and a failure first waits for a handler that a tool the signal ended can outrun
-        if (exitCode != MakeExitCode(ExitCode.Success))
+        try
         {
-            _ = IsCancelledError();
+            // Invoke command
+            int exitCode = await commandLineParser
+                .Result.InvokeAsync(cancellationToken: lifetime.StopToken)
+                .ConfigureAwait(false);
+
+            // A failure first waits for a handler that a tool the signal ended can outrun
+            if (exitCode != MakeExitCode(ExitCode.Success))
+            {
+                _ = IsCancelledError();
+            }
+            return exitCode;
         }
-        if (s_signalExitCode != 0)
+        finally
         {
-            exitCode = s_signalExitCode;
+            keepAwakeTimer.Stop();
+            KeepAwake.AllowSleep();
         }
-
-        // Cleanup
-        Cancel();
-        // Unhook signals before flushing so a second signal reverts to default OS termination
-        sigIntRegistration.Dispose();
-        sigTermRegistration.Dispose();
-        sigQuitRegistration.Dispose();
-        keepAwakeTimer.Stop();
-        KeepAwake.AllowSleep();
-
-        Log.Logger.LogOverrideContext().Information("Exit Code : {ExitCode}", exitCode);
-        Log.CloseAndFlush();
-        s_libraryLoggerFactory?.Dispose();
-        Metrics.Dispose();
-
-        return exitCode;
     }
 
     public static void VerifyLatestVersion()
@@ -162,28 +186,13 @@ public static class Program
         }
     }
 
-    private static void PosixSignalHandler(PosixSignalContext context)
-    {
-        Log.Warning("Operation interrupted : {Signal}", context.Signal);
-
-        // Report 128 + signal number (PosixSignal enum values are abstract, so map explicitly); any other signal defaults to 128
-        s_signalExitCode =
-            context.Signal == PosixSignal.SIGINT ? 130
-            : context.Signal == PosixSignal.SIGQUIT ? 131
-            : context.Signal == PosixSignal.SIGTERM ? 143
-            : 128;
-
-        // Keep running and do a graceful exit so the summary and exit code are logged
-        context.Cancel = true;
-        Cancel();
-    }
-
-    private static void WaitForDebugger()
+    private static void WaitForDebugger(CancellationToken stopToken)
     {
         // Wait for a debugger to be attached
         Console.WriteLine("Waiting for debugger to attach...");
         while (!Debugger.IsAttached)
         {
+            stopToken.ThrowIfCancellationRequested();
             // Wait a bit and try again
             Thread.Sleep(100);
         }
@@ -546,7 +555,7 @@ public static class Program
     public static bool IsCancelledError()
     {
         // Test immediately
-        if (s_cancelSource.IsCancellationRequested)
+        if (IsCancelled())
         {
             return true;
         }
@@ -556,15 +565,23 @@ public static class Program
     }
 
     public static bool WaitForCancel(int millisecond) =>
-        s_cancelSource.Token.WaitHandle.WaitOne(millisecond);
+        CancelToken().WaitHandle.WaitOne(millisecond);
 
-    public static bool IsCancelled() => s_cancelSource.IsCancellationRequested;
+    public static bool IsCancelled() => CancelToken().IsCancellationRequested;
 
-    public static void Cancel() =>
-        // Signal cancel
-        s_cancelSource.Cancel();
+    public static CancellationToken CancelToken() =>
+        s_lifetime?.StopToken ?? CancellationToken.None;
 
-    public static CancellationToken CancelToken() => s_cancelSource.Token;
+    // Report a failure from a callback off the main flow, so the run stops with the error status
+    public static void Fault(Exception exception)
+    {
+        if (s_lifetime is null)
+        {
+            Log.Error(exception, "Fault");
+            return;
+        }
+        s_lifetime.Fault(exception);
+    }
 
     private enum ExitCode
     {

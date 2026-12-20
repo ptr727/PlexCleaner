@@ -164,7 +164,10 @@ PlexCleaner is optimized for processing large media libraries efficiently. Key p
 
 - Re-multiplexing is an IO intensive operation and re-encoding is a CPU intensive operation.
 - Parallel processing, using the `--parallel` option, is useful when a single instance of FFmpeg or HandBrake does not saturate all the available CPU resources.
-- Processing can be interrupted using `Ctrl-Break`, if using sidecar files restarting will skip previously verified files.
+- Processing can be interrupted using `Ctrl-C` (SIGINT), SIGTERM, or SIGHUP, each a request to stop. If using sidecar files restarting will skip previously verified files.
+- A second `Ctrl-C` escalates the stop, and a third ends the process at once without flushing the log. SIGQUIT is not handled and ends the process at once.
+- An interrupted run logs the summary and ends by the signal. A calling shell sees 130 for SIGINT, 143 for SIGTERM, or 129 for SIGHUP.
+- As PID 1, such as in a container, and on Windows, the exit status is 128 plus the signal number.
 
 **Temporary Files:**
 
@@ -254,7 +257,7 @@ services:
       - /data/media:/media  # Map host path /data/media to container /media (read/write)
 ```
 
-On stop (`docker stop`, or Compose shutdown), PlexCleaner handles the termination signal, stops processing gracefully, and logs the run summary and exit code before exiting. Because it aborts the in-flight file rather than killing it mid-write, allow enough grace for a long re-encode to unwind: set `stop_grace_period` (Compose) or `--stop-timeout` / `docker stop --time 30` (Docker run). Without enough grace the container is force-killed (`SIGKILL`) and the summary is lost.
+On stop (`docker stop`, or Compose shutdown), PlexCleaner handles the termination signal and stops processing gracefully. It logs the run summary and exit code, then exits with 128 plus the signal number as PID 1. The first stop arms a 5 second kill bound, which sits under the default 10 second container stop grace. Because it aborts the in-flight file rather than killing it mid-write, allow enough grace for a long re-encode to unwind. Set `stop_grace_period` (Compose), or `--stop-timeout` or `docker stop --time 30` (Docker run). Without enough grace the container is force-killed (`SIGKILL`) and the summary is lost.
 
 #### Docker Run Examples
 

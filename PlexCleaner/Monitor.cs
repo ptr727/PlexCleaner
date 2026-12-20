@@ -70,11 +70,11 @@ public class Monitor
                 | NotifyFilters.Size;
             watch.Filter = "*.*";
             watch.IncludeSubdirectories = true;
-            watch.Changed += (_, e) => OnChanged(e);
-            watch.Created += (_, e) => OnChanged(e);
-            watch.Deleted += (_, e) => OnChanged(e);
-            watch.Renamed += (_, e) => OnRenamed(e);
-            watch.Error += (_, e) => OnError(e);
+            watch.Changed += (_, e) => RunCallback(() => OnChanged(e));
+            watch.Created += (_, e) => RunCallback(() => OnChanged(e));
+            watch.Deleted += (_, e) => RunCallback(() => OnChanged(e));
+            watch.Renamed += (_, e) => RunCallback(() => OnRenamed(e));
+            watch.Error += (_, e) => RunCallback(() => OnError(e));
         }
 
         // Enable event watching
@@ -277,12 +277,31 @@ public class Monitor
         }
     }
 
-    private static void OnError(ErrorEventArgs e)
+    // An exception escaping a watcher callback aborts the process before cleanup, so report it as a fault
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "An exception escaping a watcher callback aborts the process before cleanup."
+    )]
+    private static void RunCallback(Action callback)
     {
-        // Cancel in case of error
-        Log.Error(e.GetException(), "OnError()");
-        Program.Cancel();
+        try
+        {
+            callback();
+        }
+        catch (OperationCanceledException) when (Program.IsCancelled())
+        {
+            // A stop ends the callback quietly
+        }
+        catch (Exception exception)
+        {
+            Program.Fault(exception);
+        }
     }
+
+    private static void OnError(ErrorEventArgs e) =>
+        // A watcher error is a fault, not a signal
+        Program.Fault(e.GetException());
 
     private void OnChanged(string pathname)
     {

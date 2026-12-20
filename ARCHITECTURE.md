@@ -225,10 +225,10 @@ Conventions used in every diagram:
 
 ```mermaid
 flowchart TD
-  A["Main(): parse the command line"] --> A1{"Help, version, or parse error?"}
-  A1 -->|yes| AX(["Exit with the parser result"])
-  A1 -->|no| A2["PosixSignalHandler(): hooked for SIGINT, SIGTERM and SIGQUIT"]
-  A2 --> B["ProcessCommand()"]
+  A0["Main(): create the lifetime owner, hooked for SIGINT, SIGTERM and SIGHUP"] --> A["Main(): parse the command line"]
+  A --> A1{"Help, version, or parse error?"}
+  A1 -->|yes| AX["Invoke the parser result"]
+  A1 -->|no| B["ProcessCommand()"]
   B --> C["Program.Create(): LoadSettings(), log versions, set thread count"]
   C --> C1{"ToolsOptions.AutoUpdate on?"}
   C1 -->|yes| C2["Tools.CheckForNewTools(): a failure is logged and ignored"]
@@ -247,15 +247,17 @@ flowchart TD
   G -->|"process command"| W{"A settings or results file write failed?"}
   W -->|yes| R1
   W -->|no| R0["Return 0, also when single files failed"]
-  R0 --> S{"Signal received?"}
+  R0 --> S{"Fault or signal recorded?"}
   R1 --> S
-  S -->|yes| ES(["Exit 130 for SIGINT, 131 for SIGQUIT, 143 for SIGTERM"])
-  S -->|no| EN(["Exit with the returned code"])
+  AX --> S
+  S -->|fault| EF(["Exit 1"])
+  S -->|signal| ES(["Exit by the signal, or 128 plus its number as PID 1 or on Windows"])
+  S -->|neither| EN(["Exit with the returned code"])
 ```
 
 `Process.ProcessFiles()` logs a failed write of the settings file or the results file as an error and carries on. The `process` command still runs `DeleteEmptyFolders()`, then returns 1.
 
-`Monitor.ProcessChanges()` runs the same `GetFiles()`, `ProcessFiles()` and `DeleteEmptyFolders()` sequence for each batch of folders that have been quiet for the settle time. A successful batch returns to the monitor loop, also after a failed settings or results write. A failure ends the loop, and the monitor command then exits with 1, or with the signal's code after a cancel.
+`Monitor.ProcessChanges()` runs the same `GetFiles()`, `ProcessFiles()` and `DeleteEmptyFolders()` sequence for each batch of folders that have been quiet for the settle time. A successful batch returns to the monitor loop, also after a failed settings or results write. A failure ends the loop, and the monitor command then exits with 1. A watcher error or an exception in a watcher callback is a fault and exits with 1. A signal ends the loop and the command exits by the signal.
 
 ### Dispatch and Results
 
@@ -928,7 +930,7 @@ For formatter, EditorConfig, pre-commit hooks, line endings, and charset details
 - Tool execution: Synchronous wrappers around CliWrap async operations
 - Parallel processing: PLINQ with `AsParallel()`, `WithDegreeOfParallelism()`
 - Lock-based synchronization: `Lock` instances for collection access
-- Cancellation: Global `CancellationTokenSource` accessed via `Program.CancelToken()`
+- Cancellation: the lifetime owner's stop token accessed via `Program.CancelToken()`
 
 ## Logging Conventions
 
@@ -1030,9 +1032,15 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 
 ### Cancellation Handling
 
-- Global token source: `Program.s_cancelSource`
-- Signal handlers: SIGINT, SIGTERM and SIGQUIT cancel the run and set exit codes 130, 143 and 131
-- Tool execution: All CliWrap calls use `Program.CancelToken()`
+- Lifetime owner: `Lifetime` is created first in `Main()`, before parsing and logger creation, so the help and version path is covered. It holds the stop token, the kill token, and the recorded reason, and its token sources are never disposed.
+- Stop requests: SIGINT, SIGTERM and SIGHUP each stop the run, and SIGQUIT is unhandled so it remains the immediate exit.
+- Escalation: the first stop sets `context.Cancel`, cancels the stop token, and arms the 5 second kill bound once. The second cancels the kill token. The third cancels the kill token and leaves `context.Cancel` unset, so the default action ends the process.
+- Windows: the SIGHUP and SIGTERM handlers cancel both tokens and wait for up to 4 seconds until `Main()` signals that cleanup finished.
+- Faults: a watcher error, a watcher callback exception, and a keep-awake timer exception report a fault to the owner. The fault stops the run with exit code 1. A cancellation caught while the stop token is cancelled ends the callback quietly.
+- Unhandled exceptions: the owner writes the exception to standard error, cancels the kill token, and flushes the log for up to 3 seconds. The runtime then aborts. A faulted unobserved task is logged as an error.
+- Exit decision: the exit follows the recorded reason, a fault first, then a signal, then the command result. After the log is flushed a signal stop restores the default action and re-sends the signal. As PID 1 and on Windows `Main()` returns 128 plus the signal number.
+- Command line: `System.CommandLine` signal and exception handling is off, every PlexCleaner action is asynchronous, and `InvokeAsync` receives the stop token.
+- Token access: `Program.CancelToken()` and `Program.IsCancelled()` read the owner's stop token, and the tool runner is passed the stop token only.
 - Graceful cleanup: Logs cancellation messages, disables file watchers
 
 ## Testing
