@@ -59,7 +59,14 @@ public sealed class MonitorWriteFailureTests : IDisposable
     [Fact]
     public void ProcessChanges_SettingsWriteFails_MonitoringContinues()
     {
-        _ = PlexCleaner.Monitor.ProcessChanges([_directory]).Should().BeTrue();
+        _ = PlexCleaner
+            .Monitor.ProcessChanges(
+                [_directory],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = Process.s_ignoreListWritePending.Should().BeTrue();
     }
 
@@ -69,7 +76,10 @@ public sealed class MonitorWriteFailureTests : IDisposable
         string empty = Path.Combine(_directory, "empty");
         _ = Directory.CreateDirectory(empty);
 
-        _ = Program.RunProcess([_directory]).Should().NotBe(0);
+        _ = Program
+            .RunProcess([_directory], CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .NotBe(0);
         _ = Directory.Exists(empty).Should().BeFalse();
     }
 }

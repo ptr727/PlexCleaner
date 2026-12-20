@@ -62,7 +62,14 @@ public sealed class VerifyToolErrorTests : IDisposable
 
     [Fact]
     public void VerifyMedia_ToolDoesNotRun_IsToolError() =>
-        _ = Tools.FfMpeg.VerifyMedia(CreateFile("name.mkv")).Should().Be(VerifyResult.ToolError);
+        _ = Tools
+            .FfMpeg.VerifyMedia(
+                CreateFile("name.mkv"),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .Be(VerifyResult.ToolError);
 
     [Theory]
     [InlineData("KILL")]
@@ -74,7 +81,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), $"kill -{signal} $$\n", true);
 
-        _ = Tools.FfMpeg.VerifyMedia(CreateFile("name.mkv")).Should().Be(VerifyResult.DecodeError);
+        _ = Tools
+            .FfMpeg.VerifyMedia(
+                CreateFile("name.mkv"),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .Be(VerifyResult.DecodeError);
         _ = ToolErrorScope.SignalCount.Should().Be(1);
         _ = ToolErrorScope.Count.Should().Be(0);
     }
@@ -89,7 +103,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), $"exit {exitCode}\n", true);
 
-        _ = Tools.FfMpeg.VerifyMedia(CreateFile("name.mkv")).Should().Be(VerifyResult.DecodeError);
+        _ = Tools
+            .FfMpeg.VerifyMedia(
+                CreateFile("name.mkv"),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .Be(VerifyResult.DecodeError);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
     }
 
@@ -150,7 +171,10 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), "exit 2\n", true);
         FakeTools.WriteScript(Tools.HandBrake.GetToolPath(), "exit 1\n", true);
@@ -168,11 +192,25 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = ToolErrorScope.SignalCount.Should().Be(deleted ? 0 : 1);
         _ = ToolErrorScope.Count.Should().Be(0);
         _ = processFile.State.Should().Be(state);
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().Be(deleted);
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .Be(deleted);
         _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be(autoRepair ? "2" : "1");
 
         _ = modified.Should().BeFalse();
@@ -196,7 +234,10 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), mkvMerge, true);
         FakeTools.WriteScript(Tools.HandBrake.GetToolPath(), handBrake, true);
@@ -214,11 +255,25 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = ToolErrorScope.Count.Should().Be(1);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("2");
 
         _ = modified.Should().BeFalse();
@@ -234,7 +289,10 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n", true);
         FakeTools.WriteScript(
@@ -260,11 +318,25 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = ToolErrorScope.SignalCount.Should().Be(1);
         _ = ToolErrorScope.Count.Should().Be(0);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -279,7 +351,10 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "kill -9 $$\n", true);
         FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), "exit 2\n", true);
@@ -298,11 +373,25 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = ToolErrorScope.Count.Should().BeGreaterThan(0);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -317,7 +406,10 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "echo '{\"packets\":[]}'\n", true);
         FakeTools.WriteScript(
@@ -340,7 +432,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = ToolErrorScope.Count.Should().Be(0);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
         _ = processFile
@@ -352,7 +451,11 @@ public sealed class VerifyToolErrorTests : IDisposable
             );
         bool deleted = true;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            deleted = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair))
+            deleted = processFile.HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
         );
         _ = deleted.Should().BeFalse();
         _ = processFile.InvalidReason.Should().BeNull();
@@ -365,9 +468,19 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("2");
 
         ProcessFile nextRun = new(mediaFile);
-        _ = nextRun.GetMediaProps(true).Should().BeFalse();
+        _ = nextRun
+            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeFalse();
         _ = nextRun.State.Should().HaveFlag(SidecarFile.StatesType.ProcessFailed);
-        _ = nextRun.HandleFailedFile(nameof(ProcessFile.GetMediaProps)).Should().BeFalse();
+        _ = nextRun
+            .HandleFailedFile(
+                nameof(ProcessFile.GetMediaProps),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("2");
 
         _ = modified.Should().BeFalse();
@@ -387,16 +500,29 @@ public sealed class VerifyToolErrorTests : IDisposable
                 | SidecarFile.StatesType.PostDecodeTimestamps
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n", true);
 
         bool modified = false;
-        _ = processFile.RepairTimestamps(ref modified).Should().BeTrue();
+        _ = processFile
+            .RepairTimestamps(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.Verified);
 
         ProcessFile nextRun = new(mediaFile);
-        _ = nextRun.GetMediaProps().Should().BeTrue();
+        _ = nextRun
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.Verified);
     }
 
@@ -416,12 +542,22 @@ public sealed class VerifyToolErrorTests : IDisposable
             SidecarFile.StatesType.PostDecodeTimestamps
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n", true);
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeTrue();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(state);
         _ = modified.Should().BeFalse();
     }
@@ -435,14 +571,28 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 183\n", true);
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         bool deleted = true;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            deleted = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair))
+            deleted = processFile.HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
         );
 
         _ = deleted.Should().BeFalse();
@@ -466,14 +616,31 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 183\n", true);
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = processFile.InvalidReason.Should().Be("Verify failed");
         ToolErrorScope.Record();
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = processFile.InvalidReason.Should().BeNull();
         _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.ProcessFailed);
@@ -495,11 +662,18 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps(true).Should().BeFalse();
+        _ = processFile
+            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeFalse();
         _ = processFile.InvalidReason.Should().Be("Media tools rejected the file");
         bool deleted = true;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            deleted = processFile.HandleFailedFile(nameof(ProcessFile.GetMediaProps))
+            deleted = processFile.HandleFailedFile(
+                nameof(ProcessFile.GetMediaProps),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
         );
 
         _ = deleted.Should().BeFalse();
@@ -520,14 +694,27 @@ public sealed class VerifyToolErrorTests : IDisposable
                 | SidecarFile.StatesType.ProcessFailed
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n", true);
 
         bool modified = false;
-        _ = processFile.RepairTimestamps(ref modified).Should().BeTrue();
+        _ = processFile
+            .RepairTimestamps(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
 
         _ = processFile.State.Should().Be(SidecarFile.StatesType.Verified);
-        _ = new ProcessFile(mediaFile).GetMediaProps(true).Should().BeTrue();
+        _ = new ProcessFile(mediaFile)
+            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
     }
 
     [Fact]
@@ -541,14 +728,31 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "touch \"$0.ran\"\nexit 1\n");
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = processFile.InvalidReason.Should().BeNull();
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         SidecarFile.StatesType expected =
             SidecarFile.StatesType.VerifyFailed | SidecarFile.StatesType.ProcessFailed;
@@ -556,8 +760,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = FakeTools.ReadSidecarState(sidecarFile).Should().Be((int)expected);
         _ = File.Exists(ffMpeg + ".ran").Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
-        _ = new ProcessFile(mediaFile).GetMediaProps(true).Should().BeFalse();
-        _ = new ProcessFile(mediaFile).GetMediaProps().Should().BeTrue();
+        _ = new ProcessFile(mediaFile)
+            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeFalse();
+        _ = new ProcessFile(mediaFile)
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
     }
 
     [Fact]
@@ -571,19 +781,32 @@ public sealed class VerifyToolErrorTests : IDisposable
             SidecarFile.StatesType.VerifyFailed
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "touch \"$0.ran\"\nexit 1\n");
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeTrue();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.VerifyFailed);
         _ = File.Exists(ffMpeg + ".ran").Should().BeFalse();
         _ = modified.Should().BeFalse();
 
         ProcessFile nextRun = new(mediaFile);
-        _ = nextRun.GetMediaProps().Should().BeTrue();
+        _ = nextRun
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.VerifyFailed);
     }
 
@@ -599,10 +822,22 @@ public sealed class VerifyToolErrorTests : IDisposable
                 | SidecarFile.StatesType.PostDecodeTimestamps
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n", true);
-        _ = processFile.GetPacketAnalysis(false, out _, out _).Should().BeFalse();
+        _ = processFile
+            .GetPacketAnalysis(
+                false,
+                out _,
+                out _,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         FakeTools.WriteScript(
             Tools.MkvMerge.GetToolPath(),
             "for a; do out=$a; done\n: > \"$out\"\n",
@@ -624,7 +859,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.RepairTimestamps(ref modified).Should().BeFalse();
+        _ = processFile
+            .RepairTimestamps(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = ToolErrorScope.Count.Should().Be(0);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
         _ = processFile
@@ -635,7 +877,14 @@ public sealed class VerifyToolErrorTests : IDisposable
                     | SidecarFile.StatesType.PostDecodeTimestamps
             );
         _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("3");
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -649,12 +898,29 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -670,8 +936,22 @@ public sealed class VerifyToolErrorTests : IDisposable
         ProcessFile processFile = new(mediaFile);
 
         bool modified = false;
-        _ = processFile.RepairTimestamps(ref modified).Should().BeFalse();
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .RepairTimestamps(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = File.Exists(mediaFile).Should().BeTrue();
         _ = File.Exists(sidecarFile).Should().BeTrue();
@@ -684,7 +964,17 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = CreateFile("name.mkv");
 
         _ = Process
-            .ProcessFile(mediaFile, out _, out _, out _, out _, out string? failedOperation, out _)
+            .ProcessFile(
+                mediaFile,
+                out _,
+                out _,
+                out _,
+                out _,
+                out string? failedOperation,
+                out _,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeFalse();
 
@@ -700,17 +990,34 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         // The first verify reads a decode error, then every repair tool fails to launch
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "rm -f \"$0\"\nexit 1\n", true);
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = File.Exists(ffMpeg).Should().BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile.HandleFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -724,7 +1031,10 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         // The remux tier's MkvMerge fails to launch, then the re-encode tier makes it executable
         string mkvMerge = Tools.MkvMerge.GetToolPath();
@@ -751,7 +1061,11 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified);
+        _ = processFile.VerifyAndRepair(
+            ref modified,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
         _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("3");
         // The remux tier's MkvMerge, then the post-repair refresh's MediaInfo, fail to launch
         _ = ToolErrorScope.Count.Should().Be(2);

@@ -19,7 +19,9 @@ public static class Process
         out SidecarFile.StatesType state,
         out string processName,
         out string? failedOperation,
-        out string? invalidReason
+        out string? invalidReason,
+        CancellationToken killToken,
+        CancellationToken stopToken
     )
     {
         // Init
@@ -108,7 +110,10 @@ public static class Process
                 // ReMux non-MKV containers matched by extension
                 // Conditional on ReMux option
                 operation = nameof(processFile.RemuxByExtension);
-                if (!processFile.RemuxByExtension(true, ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RemuxByExtension(true, ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -145,7 +150,7 @@ public static class Process
                 // Make sure the file extension is lowercase for case sensitive filesystems
                 // Always changes extension to lowercase
                 operation = nameof(processFile.MakeExtensionLowercase);
-                if (!processFile.MakeExtensionLowercase(ref modified))
+                if (!processFile.MakeExtensionLowercase(ref modified, killToken, stopToken))
                 {
                     // Error
                     result = false;
@@ -154,7 +159,10 @@ public static class Process
 
                 // Read the media info
                 operation = nameof(processFile.GetMediaProps);
-                if (!processFile.GetMediaProps(true) || Program.IsCancelled())
+                if (
+                    !processFile.GetMediaProps(true, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -164,7 +172,10 @@ public static class Process
                 // ReMux non-MKV containers using MKV file extensions
                 // Conditional on ReMux option, fails if not Matroska and ReMux is not enabled
                 operation = nameof(processFile.RemuxNonMkvContainer);
-                if (!processFile.RemuxNonMkvContainer(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RemuxNonMkvContainer(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -174,7 +185,10 @@ public static class Process
                 // ReMux to remove extra video tracks
                 // Conditional on ReMux option, fails if more than one video track and ReMux not enabled
                 operation = nameof(processFile.RemuxRemoveExtraVideoTracks);
-                if (!processFile.RemuxRemoveExtraVideoTracks(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RemuxRemoveExtraVideoTracks(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -184,7 +198,7 @@ public static class Process
                 // Verify track counts are supported
                 // No more than one video track, audio or video track
                 operation = nameof(processFile.VerifyTrackCounts);
-                if (!processFile.VerifyTrackCounts() || Program.IsCancelled())
+                if (!processFile.VerifyTrackCounts() || stopToken.IsCancellationRequested)
                 {
                     // Error
                     result = false;
@@ -197,7 +211,10 @@ public static class Process
                 // Remove all cover art attachments or video tracks that interfere with processing logic
                 // Conditional on ReMux option, fails if cover art is present and ReMux not enabled
                 operation = nameof(processFile.RemoveCoverArt);
-                if (!processFile.RemoveCoverArt(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RemoveCoverArt(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -207,7 +224,10 @@ public static class Process
                 // Remove tags, titles, and attachments
                 // Conditional on RemoveTags option
                 operation = nameof(processFile.RemoveTags);
-                if (!processFile.RemoveTags(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RemoveTags(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -226,7 +246,10 @@ public static class Process
                 // Repair tracks with metadata errors
                 // Conditional on AutoRepair option
                 operation = nameof(processFile.RepairMetadataErrors);
-                if (!processFile.RepairMetadataErrors(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RepairMetadataErrors(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -236,7 +259,10 @@ public static class Process
                 // Repair Matroska container structure that cannot be Direct Played
                 // Conditional on Verify option
                 operation = nameof(processFile.RepairMatroskaStructure);
-                if (!processFile.RepairMatroskaStructure(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RepairMatroskaStructure(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -246,7 +272,10 @@ public static class Process
                 // Remove EIA-EIA-608 and CTA-708 Closed Captions from the video stream
                 // Conditional on RemoveClosedCaptions option
                 operation = nameof(processFile.RemoveClosedCaptions);
-                if (!processFile.RemoveClosedCaptions(true, ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RemoveClosedCaptions(true, ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -256,7 +285,10 @@ public static class Process
                 // DeInterlace interlaced content
                 // Conditional on DeInterlace option
                 operation = nameof(processFile.DeInterlace);
-                if (!processFile.DeInterlace(true, ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.DeInterlace(true, ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -266,7 +298,10 @@ public static class Process
                 // Change all tracks with an unknown language to the default language
                 // Conditional on SetUnknownLanguage option
                 operation = nameof(processFile.SetUnknownLanguageTracks);
-                if (!processFile.SetUnknownLanguageTracks(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.SetUnknownLanguageTracks(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -277,7 +312,8 @@ public static class Process
                 // Conditional on RemoveUnwantedLanguageTracks option
                 operation = nameof(processFile.RemoveUnwantedLanguageTracks);
                 if (
-                    !processFile.RemoveUnwantedLanguageTracks(ref modified) || Program.IsCancelled()
+                    !processFile.RemoveUnwantedLanguageTracks(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
                 )
                 {
                     // Error
@@ -291,7 +327,10 @@ public static class Process
                 // Remove all the duplicate tracks
                 // Conditional on RemoveDuplicateTracks option
                 operation = nameof(processFile.RemoveDuplicateTracks);
-                if (!processFile.RemoveDuplicateTracks(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RemoveDuplicateTracks(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -301,7 +340,10 @@ public static class Process
                 // Clear redundant Default track flags
                 // Conditional on SetTrackFlags option
                 operation = nameof(processFile.RepairDefaultFlags);
-                if (!processFile.RepairDefaultFlags(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.RepairDefaultFlags(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -311,7 +353,10 @@ public static class Process
                 // Re-Encode formats that cannot be direct-played
                 // Conditional on ReEncode option
                 operation = nameof(processFile.ReEncode);
-                if (!processFile.ReEncode(true, ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.ReEncode(true, ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -321,7 +366,10 @@ public static class Process
                 // Verify media streams, and repair if possible
                 // Conditional on Verify and AutoRepair options
                 operation = nameof(processFile.VerifyAndRepair);
-                if (!processFile.VerifyAndRepair(ref modified) || Program.IsCancelled())
+                if (
+                    !processFile.VerifyAndRepair(ref modified, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -333,39 +381,54 @@ public static class Process
                 if (modified)
                 {
                     operation = nameof(processFile.DeInterlaceAfterRepair);
-                    if (!processFile.DeInterlaceAfterRepair(ref modified) || Program.IsCancelled())
+                    if (
+                        !processFile.DeInterlaceAfterRepair(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
+                    )
                     {
                         result = false;
                         break;
                     }
                     operation = nameof(processFile.RemoveCoverArt);
-                    if (!processFile.RemoveCoverArt(ref modified) || Program.IsCancelled())
+                    if (
+                        !processFile.RemoveCoverArt(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
+                    )
                     {
                         result = false;
                         break;
                     }
                     operation = nameof(processFile.RemoveTags);
-                    if (!processFile.RemoveTags(ref modified) || Program.IsCancelled())
+                    if (
+                        !processFile.RemoveTags(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
+                    )
                     {
                         result = false;
                         break;
                     }
                     operation = nameof(processFile.RepairMetadataErrors);
-                    if (!processFile.RepairMetadataErrors(ref modified) || Program.IsCancelled())
+                    if (
+                        !processFile.RepairMetadataErrors(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
+                    )
                     {
                         result = false;
                         break;
                     }
                     operation = nameof(processFile.RepairMatroskaStructure);
-                    if (!processFile.RepairMatroskaStructure(ref modified) || Program.IsCancelled())
+                    if (
+                        !processFile.RepairMatroskaStructure(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
+                    )
                     {
                         result = false;
                         break;
                     }
                     operation = nameof(processFile.RemoveClosedCaptions);
                     if (
-                        !processFile.RemoveClosedCaptions(true, ref modified)
-                        || Program.IsCancelled()
+                        !processFile.RemoveClosedCaptions(true, ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
@@ -373,7 +436,8 @@ public static class Process
                     }
                     operation = nameof(processFile.SetUnknownLanguageTracks);
                     if (
-                        !processFile.SetUnknownLanguageTracks(ref modified) || Program.IsCancelled()
+                        !processFile.SetUnknownLanguageTracks(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
@@ -381,21 +445,30 @@ public static class Process
                     }
                     operation = nameof(processFile.RemoveUnwantedLanguageTracks);
                     if (
-                        !processFile.RemoveUnwantedLanguageTracks(ref modified)
-                        || Program.IsCancelled()
+                        !processFile.RemoveUnwantedLanguageTracks(
+                            ref modified,
+                            killToken,
+                            stopToken
+                        ) || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
                     operation = nameof(processFile.RemoveDuplicateTracks);
-                    if (!processFile.RemoveDuplicateTracks(ref modified) || Program.IsCancelled())
+                    if (
+                        !processFile.RemoveDuplicateTracks(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
+                    )
                     {
                         result = false;
                         break;
                     }
                     operation = nameof(processFile.RepairDefaultFlags);
-                    if (!processFile.RepairDefaultFlags(ref modified) || Program.IsCancelled())
+                    if (
+                        !processFile.RepairDefaultFlags(ref modified, killToken, stopToken)
+                        || stopToken.IsCancellationRequested
+                    )
                     {
                         result = false;
                         break;
@@ -404,7 +477,10 @@ public static class Process
 
                 // Restore the file timestamp
                 operation = nameof(processFile.SetLastWriteTimeUtc);
-                if (!processFile.SetLastWriteTimeUtc(lastWriteTime) || Program.IsCancelled())
+                if (
+                    !processFile.SetLastWriteTimeUtc(lastWriteTime, killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
                 {
                     // Error
                     result = false;
@@ -425,7 +501,7 @@ public static class Process
                 break;
             }
         }
-        catch (Exception e) when (!Program.IsCancelled() && Log.Logger.LogAndHandle(e))
+        catch (Exception e) when (!stopToken.IsCancellationRequested && Log.Logger.LogAndHandle(e))
         {
             // An exception says nothing about the media, so fail the file without deleting it
             result = false;
@@ -444,7 +520,11 @@ public static class Process
             // Delete, register, or mark a failed file so it is not processed again
             if (!result && !skipped)
             {
-                _ = processFile.HandleFailedFile(operation ?? nameof(ProcessFile));
+                _ = processFile.HandleFailedFile(
+                    operation ?? nameof(ProcessFile),
+                    killToken,
+                    stopToken
+                );
                 invalidReason = processFile.InvalidReason;
             }
 
@@ -455,7 +535,10 @@ public static class Process
         return result;
     }
 
-    public static bool DeleteEmptyFolders(IEnumerable<string> folderList)
+    public static bool DeleteEmptyFolders(
+        IEnumerable<string> folderList,
+        CancellationToken stopToken
+    )
     {
         // Conditional
         if (!Program.Config.ProcessOptions.DeleteEmptyFolders)
@@ -474,11 +557,11 @@ public static class Process
             folderList
                 .AsParallel()
                 .WithDegreeOfParallelism(Program.Options.ThreadCount)
-                .WithCancellation(Program.CancelToken())
+                .WithCancellation(stopToken)
                 .ForAll(folder =>
                 {
                     // Handle cancel request
-                    Program.CancelToken().ThrowIfCancellationRequested();
+                    stopToken.ThrowIfCancellationRequested();
 
                     // Delete empty folders
                     int deleted = 0;
@@ -542,7 +625,12 @@ public static class Process
         }
     }
 
-    public static bool ProcessFiles(List<string> fileList, out bool writeFailed)
+    public static bool ProcessFiles(
+        List<string> fileList,
+        out bool writeFailed,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Log active options
         Log.Logger.LogOverrideContext()
@@ -558,61 +646,69 @@ public static class Process
         // Process all the files
         ProcessResultJsonSchema resultsJson = new();
         Lock resultLock = new();
-        bool ret = ProcessDriver.ProcessFiles(fileList, nameof(ProcessFiles), false, fileName =>
-        {
-            // Process the file
-            bool processResult = ProcessFile(
-                fileName,
-                out bool modified,
-                out bool ignored,
-                out SidecarFile.StatesType state,
-                out string processName,
-                out string? failedOperation,
-                out string? invalidReason
-            );
-
-            // Cancelled
-            if (Program.IsCancelled())
+        bool ret = ProcessDriver.ProcessFiles(
+            fileList,
+            nameof(ProcessFiles),
+            false,
+            fileName =>
             {
-                return false;
-            }
-
-            // Ignored do not add to results
-            if (ignored)
-            {
-                return processResult;
-            }
-
-            // Per-outcome metrics: this is the only place the State flags are known
-            Metrics.RecordStates(state);
-            if (modified)
-            {
-                Metrics.RecordModified();
-            }
-            if ((state & SidecarFile.StatesType.VerifyFailed) != 0)
-            {
-                Metrics.RecordVerifyFailed();
-            }
-
-            // Save result
-            lock (resultLock)
-            {
-                resultsJson.Results.Results.Add(
-                    new()
-                    {
-                        Result = processResult,
-                        OriginalFileName = fileName,
-                        NewFileName = processName,
-                        Modified = modified,
-                        State = state,
-                        FailedOperation = failedOperation,
-                        InvalidReason = invalidReason,
-                    }
+                // Process the file
+                bool processResult = ProcessFile(
+                    fileName,
+                    out bool modified,
+                    out bool ignored,
+                    out SidecarFile.StatesType state,
+                    out string processName,
+                    out string? failedOperation,
+                    out string? invalidReason,
+                    killToken,
+                    stopToken
                 );
-            }
 
-            return processResult;
-        });
+                // Cancelled
+                if (stopToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+
+                // Ignored do not add to results
+                if (ignored)
+                {
+                    return processResult;
+                }
+
+                // Per-outcome metrics: this is the only place the State flags are known
+                Metrics.RecordStates(state);
+                if (modified)
+                {
+                    Metrics.RecordModified();
+                }
+                if ((state & SidecarFile.StatesType.VerifyFailed) != 0)
+                {
+                    Metrics.RecordVerifyFailed();
+                }
+
+                // Save result
+                lock (resultLock)
+                {
+                    resultsJson.Results.Results.Add(
+                        new()
+                        {
+                            Result = processResult,
+                            OriginalFileName = fileName,
+                            NewFileName = processName,
+                            Modified = modified,
+                            State = state,
+                            FailedOperation = failedOperation,
+                            InvalidReason = invalidReason,
+                        }
+                    );
+                }
+
+                return processResult;
+            },
+            stopToken
+        );
 
         writeFailed = !FinishProcessing(resultsJson);
         return ret;

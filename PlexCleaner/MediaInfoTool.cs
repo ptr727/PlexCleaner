@@ -29,12 +29,16 @@ public partial class MediaInfo
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(out MediaToolInfo mediaToolInfo)
+        public override bool GetInstalledVersion(
+            out MediaToolInfo mediaToolInfo,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Get version info
             mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result)
+            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
                 && result.ExitCode == 0
                 && GetVersion(result.StandardOutput, mediaToolInfo);
         }
@@ -93,14 +97,24 @@ public partial class MediaInfo
             return true;
         }
 
-        public bool GetMediaProps(string fileName, out MediaProps mediaProps)
+        public bool GetMediaProps(
+            string fileName,
+            out MediaProps mediaProps,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             mediaProps = null!;
-            return GetMediaPropsJson(fileName, out string json)
+            return GetMediaPropsJson(fileName, out string json, killToken, stopToken)
                 && GetMediaPropsFromJson(json, fileName, out mediaProps);
         }
 
-        public bool GetMediaPropsJson(string fileName, out string json)
+        public bool GetMediaPropsJson(
+            string fileName,
+            out string json,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Build command line
             json = string.Empty;
@@ -110,13 +124,22 @@ public partial class MediaInfo
                 .Build();
 
             // Execute command
-            if (!Execute(command, false, true, out BufferedCommandResult result))
+            if (
+                !Execute(
+                    command,
+                    false,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                )
+            )
             {
                 return false;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName);
+                return LogFailedResult(result, fileName, stopToken);
             }
             string warning = CleanForLog(result.StandardError.Trim());
             if (!string.IsNullOrEmpty(warning))

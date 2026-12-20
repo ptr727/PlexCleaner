@@ -159,9 +159,27 @@ public sealed class InterlaceRescanTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
-        _ = processFile.DeInterlace(true, ref modified).Should().BeTrue();
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         SidecarFile.StatesType saved = (SidecarFile.StatesType)FakeTools.ReadSidecarState(sidecar);
         _ = saved.HasFlag(SidecarFile.StatesType.Verified).Should().Be(!skipped);
         if (reEncode)
@@ -171,7 +189,14 @@ public sealed class InterlaceRescanTests : IDisposable
             _ = measured.HasFlag(SidecarFile.StatesType.Repaired).Should().BeTrue();
             _ = measured.HasFlag(SidecarFile.StatesType.Verified).Should().Be(!skipped);
         }
-        _ = processFile.DeInterlaceAfterRepair(ref modified).Should().BeTrue();
+        _ = processFile
+            .DeInterlaceAfterRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
 
         bool deInterlaced = skipped && rescanInterlaced;
         _ = File.ReadAllText(ffMpeg + ".step")
@@ -211,13 +236,42 @@ public sealed class InterlaceRescanTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
-        _ = processFile.DeInterlace(true, ref modified).Should().BeTrue();
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeTrue();
-        _ = processFile.DeInterlaceAfterRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .DeInterlaceAfterRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = processFile
-            .HandleFailedFile(nameof(ProcessFile.DeInterlaceAfterRepair))
+            .HandleFailedFile(
+                nameof(ProcessFile.DeInterlaceAfterRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -244,12 +298,41 @@ public sealed class InterlaceRescanTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
-        _ = processFile.DeInterlace(true, ref modified).Should().BeTrue();
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeTrue();
-        _ = processFile.DeInterlaceAfterRepair(ref modified).Should().BeFalse();
         _ = processFile
-            .HandleFailedFile(nameof(ProcessFile.DeInterlaceAfterRepair))
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .DeInterlaceAfterRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
+        _ = processFile
+            .HandleFailedFile(
+                nameof(ProcessFile.DeInterlaceAfterRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeFalse();
 
@@ -259,7 +342,10 @@ public sealed class InterlaceRescanTests : IDisposable
         _ = saved.HasFlag(SidecarFile.StatesType.Repaired).Should().BeTrue();
         _ = saved.HasFlag(SidecarFile.StatesType.Verified).Should().BeFalse();
         _ = saved.HasFlag(SidecarFile.StatesType.ProcessFailed).Should().BeTrue();
-        _ = new ProcessFile(mediaFile).GetMediaProps(true).Should().BeFalse();
+        _ = new ProcessFile(mediaFile)
+            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeFalse();
     }
 
     [Theory]
@@ -303,16 +389,49 @@ public sealed class InterlaceRescanTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
-        _ = processFile.DeInterlace(true, ref modified).Should().BeTrue();
-        _ = processFile.ReEncode(false, ref modified).Should().BeTrue();
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .ReEncode(
+                false,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = ((SidecarFile.StatesType)FakeTools.ReadSidecarState(sidecar))
             .HasFlag(SidecarFile.StatesType.Verified)
             .Should()
             .BeFalse();
 
-        _ = processFile.DeInterlaceAfterRepair(ref modified).Should().Be(!rescanSkipped);
+        _ = processFile
+            .DeInterlaceAfterRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .Be(!rescanSkipped);
         _ = File.ReadAllText(ffMpeg + ".idet").Trim().Should().Be("2");
         _ = processFile.State.HasFlag(SidecarFile.StatesType.ReEncoded).Should().BeTrue();
         _ = processFile.State.HasFlag(SidecarFile.StatesType.Verified).Should().Be(!rescanSkipped);

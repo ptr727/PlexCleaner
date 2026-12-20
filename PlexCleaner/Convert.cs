@@ -9,7 +9,9 @@ public static class Convert
         string inputName,
         SelectMediaProps selectMediaProps,
         MediaProps languageProps,
-        out string outputName
+        out string outputName,
+        CancellationToken killToken,
+        CancellationToken stopToken
     )
     {
         // Match the logic in ReMuxToMKV()
@@ -24,20 +26,20 @@ public static class Convert
         // Selected has the ReEncode action
         // NotSelected is copied
         Log.Information("Reencode using FfMpeg : {FileName}", inputName);
-        if (!Tools.FfMpeg.ConvertToMkv(inputName, selectMediaProps, tempName))
+        if (!Tools.FfMpeg.ConvertToMkv(inputName, selectMediaProps, tempName, killToken, stopToken))
         {
             Log.Error("Failed to reencode using FfMpeg : {FileName}", inputName);
             File.Delete(tempName);
             return false;
         }
 
-        if (!ReMux(tempName))
+        if (!ReMux(tempName, killToken, stopToken))
         {
             File.Delete(tempName);
             return false;
         }
 
-        if (!RestoreLanguageTags(tempName, languageProps))
+        if (!RestoreLanguageTags(tempName, languageProps, killToken, stopToken))
         {
             File.Delete(tempName);
             return false;
@@ -50,14 +52,18 @@ public static class Convert
     public static bool ReMuxToMkv(
         string inputName,
         MediaProps? languageProps,
-        out string outputName
-    ) => ReMuxToMkv(inputName, languageProps, out outputName, out _);
+        out string outputName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) => ReMuxToMkv(inputName, languageProps, out outputName, out _, killToken, stopToken);
 
     public static bool ReMuxToMkv(
         string inputName,
         MediaProps? languageProps,
         out string outputName,
-        out bool rejected
+        out bool rejected,
+        CancellationToken killToken,
+        CancellationToken stopToken
     )
     {
         // This function will try both MkvMerge and FfMpeg
@@ -77,13 +83,13 @@ public static class Convert
 
         // Try MKV first
         Log.Information("Remux using MkvMerge : {FileName}", inputName);
-        if (!Tools.MkvMerge.ReMuxToMkv(inputName, tempName))
+        if (!Tools.MkvMerge.ReMuxToMkv(inputName, tempName, killToken, stopToken))
         {
             // Failed, delete temp file
             File.Delete(tempName);
 
             // Cancel requested
-            if (Program.IsCancelledError())
+            if (stopToken.IsCancellationRequested)
             {
                 return false;
             }
@@ -92,13 +98,13 @@ public static class Convert
 
             // Retry using FfMpeg
             Log.Information("Remux using FfMpeg : {FileName}", inputName);
-            if (!Tools.FfMpeg.ReMuxToMkv(inputName, tempName))
+            if (!Tools.FfMpeg.ReMuxToMkv(inputName, tempName, killToken, stopToken))
             {
                 // Failed, delete temp file
                 File.Delete(tempName);
 
                 // Cancel requested
-                if (Program.IsCancelledError())
+                if (stopToken.IsCancellationRequested)
                 {
                     return false;
                 }
@@ -111,7 +117,7 @@ public static class Convert
             }
 
             // ReMux using MkvMerge after FfMpeg or HandBrake encoding
-            if (!ReMux(tempName))
+            if (!ReMux(tempName, killToken, stopToken))
             {
                 File.Delete(tempName);
                 return false;
@@ -121,11 +127,18 @@ public static class Convert
             // An input MkvMerge cannot identify keeps the fallback, but a cancel must not skip the restore
             if (languageProps == null)
             {
-                if (Tools.MkvMerge.GetMediaProps(inputName, out MediaProps props))
+                if (
+                    Tools.MkvMerge.GetMediaProps(
+                        inputName,
+                        out MediaProps props,
+                        killToken,
+                        stopToken
+                    )
+                )
                 {
                     languageProps = props;
                 }
-                else if (Program.IsCancelledError())
+                else if (stopToken.IsCancellationRequested)
                 {
                     File.Delete(tempName);
                     return false;
@@ -135,7 +148,7 @@ public static class Convert
             // Only a Matroska input carries IETF language tags to restore
             if (
                 languageProps?.IsContainerMkv() == true
-                && !RestoreLanguageTags(tempName, languageProps)
+                && !RestoreLanguageTags(tempName, languageProps, killToken, stopToken)
             )
             {
                 File.Delete(tempName);
@@ -150,7 +163,9 @@ public static class Convert
     public static bool ReMuxToMkv(
         string inputName,
         SelectMediaProps selectMediaProps,
-        out string outputName
+        out string outputName,
+        CancellationToken killToken,
+        CancellationToken stopToken
     )
     {
         // This function will only use MkvMerge
@@ -170,7 +185,7 @@ public static class Convert
         // Selected is Keep
         // NotSelected is Remove
         Log.Information("Remux using MkvMerge : {FileName}", inputName);
-        if (!Tools.MkvMerge.ReMuxToMkv(inputName, selectMediaProps, tempName))
+        if (!Tools.MkvMerge.ReMuxToMkv(inputName, selectMediaProps, tempName, killToken, stopToken))
         {
             Log.Error("Failed to remux using MkvMerge : {FileName}", inputName);
             File.Delete(tempName);
@@ -181,7 +196,11 @@ public static class Convert
         return true;
     }
 
-    public static bool ReMux(string fileName)
+    public static bool ReMux(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // This function will only use MkvMerge
         // The file will be replaced with the remuxed file
@@ -192,7 +211,7 @@ public static class Convert
 
         // ReMux
         Log.Information("Remux using MkvMerge : {FileName}", fileName);
-        if (!Tools.MkvMerge.ReMuxToMkv(fileName, tempName))
+        if (!Tools.MkvMerge.ReMuxToMkv(fileName, tempName, killToken, stopToken))
         {
             Log.Error("Failed to remux using MkvMerge : {FileName}", fileName);
             File.Delete(tempName);
@@ -206,10 +225,15 @@ public static class Convert
     }
 
     // FfMpeg and HandBrake discard IETF language tags, restore them from the tracks before the rewrite
-    public static bool RestoreLanguageTags(string fileName, MediaProps languageProps)
+    public static bool RestoreLanguageTags(
+        string fileName,
+        MediaProps languageProps,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         Debug.Assert(languageProps.Parser == MediaTool.ToolType.MkvMerge);
-        if (!Tools.MkvMerge.GetMediaPropsJson(fileName, out string json))
+        if (!Tools.MkvMerge.GetMediaPropsJson(fileName, out string json, killToken, stopToken))
         {
             return false;
         }
@@ -230,7 +254,7 @@ public static class Convert
         {
             return false;
         }
-        return Tools.MkvPropEdit.SetTrackLanguage(fileName, languageProps);
+        return Tools.MkvPropEdit.SetTrackLanguage(fileName, languageProps, killToken, stopToken);
     }
 
     // HandBrake writes the video, then the audio, then the subtitle tracks, so number copies of the tags that way

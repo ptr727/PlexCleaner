@@ -125,7 +125,10 @@ public sealed class CleanupStepRepeatTests : IDisposable
     private static ProcessFile Load(string mediaFile)
     {
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         return processFile;
     }
 
@@ -170,20 +173,41 @@ public sealed class CleanupStepRepeatTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.RemoveCoverArt(ref modified).Should().BeTrue();
+        _ = processFile
+            .RemoveCoverArt(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = modified.Should().BeTrue();
         _ = Calls.Should().Equal("mkvmerge");
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.RemovedCoverArt);
 
         // The cleanup re-run in the same run does not remux again
         modified = false;
-        _ = processFile.RemoveCoverArt(ref modified).Should().BeTrue();
+        _ = processFile
+            .RemoveCoverArt(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = modified.Should().BeFalse();
 
         // A later run does not remux again either, and needs no ReMux option for that
         Program.Config.ProcessOptions.ReMux = false;
         ProcessFile nextRun = Load(processFile.FileInfo.FullName);
-        _ = nextRun.RemoveCoverArt(ref modified).Should().BeTrue();
+        _ = nextRun
+            .RemoveCoverArt(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = modified.Should().BeFalse();
         _ = Calls.Should().Equal("mkvmerge");
     }
@@ -205,7 +229,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.RemoveCoverArt(ref modified).Should().BeTrue();
+        _ = processFile
+            .RemoveCoverArt(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = modified.Should().BeTrue();
         _ = Calls.Should().Equal("mkvpropedit");
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.RemovedAttachments);
@@ -222,19 +253,40 @@ public sealed class CleanupStepRepeatTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.RepairMetadataErrors(ref modified).Should().BeTrue();
+        _ = processFile
+            .RepairMetadataErrors(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = modified.Should().BeTrue();
         _ = Calls.Should().Equal("mkvpropedit");
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.SetFlags);
 
         // The cleanup re-run in the same run does not set them again
         modified = false;
-        _ = processFile.RepairMetadataErrors(ref modified).Should().BeTrue();
+        _ = processFile
+            .RepairMetadataErrors(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = modified.Should().BeFalse();
 
         // A later run does not set them again either
         ProcessFile nextRun = Load(processFile.FileInfo.FullName);
-        _ = nextRun.RepairMetadataErrors(ref modified).Should().BeTrue();
+        _ = nextRun
+            .RepairMetadataErrors(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = modified.Should().BeFalse();
         _ = Calls.Should().Equal("mkvpropedit");
     }
@@ -275,7 +327,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
 
         bool modified = false;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            processFile.RepairMetadataErrors(ref modified).Should().BeTrue()
+            processFile
+                .RepairMetadataErrors(
+                    ref modified,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+                .Should()
+                .BeTrue()
         );
 
         _ = modified.Should().BeFalse();
@@ -310,7 +369,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
 
         bool modified = false;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            processFile.RepairMetadataErrors(ref modified).Should().BeTrue()
+            processFile
+                .RepairMetadataErrors(
+                    ref modified,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+                .Should()
+                .BeTrue()
         );
 
         _ = modified.Should().BeFalse();
@@ -354,7 +420,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
         File.WriteAllText(flagged, mkvMerge.ToJsonString());
 
         bool modified = false;
-        _ = processFile.RepairMetadataErrors(ref modified).Should().BeTrue();
+        _ = processFile
+            .RepairMetadataErrors(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
 
         _ = modified.Should().BeTrue();
         _ = Calls.Should().Equal("mkvmerge", "mkvpropedit");
@@ -391,10 +464,31 @@ public sealed class CleanupStepRepeatTests : IDisposable
         File.WriteAllText(flagged, mkvMerge.ToJsonString());
 
         bool modified = false;
-        _ = processFile.RepairMetadataErrors(ref modified).Should().BeTrue();
-        _ = processFile.RemoveCoverArt(ref modified).Should().BeTrue();
+        _ = processFile
+            .RepairMetadataErrors(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
+        _ = processFile
+            .RemoveCoverArt(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.HasMetadataErrors(TrackProps.ActionsType.SetFlags).Should().BeTrue();
-        _ = processFile.RepairMetadataErrors(ref modified).Should().BeTrue();
+        _ = processFile
+            .RepairMetadataErrors(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
 
         _ = Calls.Should().Equal("mkvmerge", "mkvpropedit");
         _ = processFile.HasMetadataErrors(TrackProps.ActionsType.SetFlags).Should().BeFalse();
@@ -436,7 +530,9 @@ public sealed class CleanupStepRepeatTests : IDisposable
             out _,
             out _,
             out string? failedOperation,
-            out _
+            out _,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
         );
 
         _ = result.Should().BeTrue();

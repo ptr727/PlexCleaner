@@ -55,7 +55,10 @@ public sealed class ScanStateTests : IDisposable
     private static ProcessFile OpenProcessFile(string mediaFile)
     {
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         return processFile;
     }
 
@@ -76,13 +79,29 @@ public sealed class ScanStateTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile.RemoveClosedCaptions(true, ref modified).Should().BeTrue();
+        _ = processFile
+            .RemoveClosedCaptions(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedCaptions);
 
         string marker = WriteFailingTool(ffProbe);
         ProcessFile nextRun = OpenProcessFile(mediaFile);
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.ScannedCaptions);
-        _ = nextRun.RemoveClosedCaptions(true, ref modified).Should().BeTrue();
+        _ = nextRun
+            .RemoveClosedCaptions(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
         _ = modified.Should().BeFalse();
     }
@@ -106,13 +125,29 @@ public sealed class ScanStateTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile.DeInterlace(true, ref modified).Should().BeTrue();
+        _ = processFile
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
 
         string marker = WriteFailingTool(ffMpeg);
         ProcessFile nextRun = OpenProcessFile(mediaFile);
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
-        _ = nextRun.DeInterlace(true, ref modified).Should().BeTrue();
+        _ = nextRun
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
         _ = modified.Should().BeFalse();
     }
@@ -138,7 +173,15 @@ public sealed class ScanStateTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile.DeInterlace(true, ref modified).Should().BeTrue();
+        _ = processFile
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
         _ = File.Exists(handBrakeMarker).Should().BeFalse();
         _ = modified.Should().BeFalse();
@@ -164,7 +207,15 @@ public sealed class ScanStateTests : IDisposable
         Program.Config.ProcessOptions.UseSidecarFiles = false;
 
         bool modified = false;
-        _ = processFile.DeInterlace(true, ref modified).Should().BeTrue();
+        _ = processFile
+            .DeInterlace(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
         _ = File.Exists(marker).Should().BeFalse();
     }
@@ -179,7 +230,15 @@ public sealed class ScanStateTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile.RemoveClosedCaptions(true, ref modified).Should().BeFalse();
+        _ = processFile
+            .RemoveClosedCaptions(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
         _ = OpenProcessFile(mediaFile).State.Should().Be(SidecarFile.StatesType.None);
     }
@@ -198,7 +257,15 @@ public sealed class ScanStateTests : IDisposable
 
         bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile.RemoveClosedCaptions(true, ref modified).Should().BeTrue();
+        _ = processFile
+            .RemoveClosedCaptions(
+                true,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
         _ = OpenProcessFile(mediaFile).State.Should().Be(SidecarFile.StatesType.None);
     }

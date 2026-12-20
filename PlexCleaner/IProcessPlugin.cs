@@ -5,7 +5,7 @@ namespace PlexCleaner;
 public static class PluginApi
 {
     // Bumped when the IProcessPlugin or IPluginHost contract changes in a breaking way
-    public const int Version = 1;
+    public const int Version = 2;
 }
 
 public interface IPluginHost
@@ -37,5 +37,10 @@ public interface IProcessPlugin
     bool Initialize(IPluginHost host);
 
     // Called once per media file, reuse the public processing API, return false on failure
-    bool ProcessFile(string fileName);
+    // The stop token asks the plugin to stop, and the kill token ends running tools at once
+    Task<bool> ProcessFileAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    );
 }

@@ -50,7 +50,11 @@ public abstract partial class MediaTool
     protected abstract string GetToolNameLinux();
 
     // Installed version information retrieved from the tool commandline
-    public abstract bool GetInstalledVersion(out MediaToolInfo mediaToolInfo);
+    public abstract bool GetInstalledVersion(
+        out MediaToolInfo mediaToolInfo,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    );
 
     // Latest downloadable version
     protected abstract bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo);
@@ -153,7 +157,11 @@ public abstract partial class MediaTool
     protected virtual string GetSubFolder() => string.Empty;
 
     // Tools can override the default behavior as needed
-    public virtual bool Update(string updateFile)
+    public virtual bool Update(
+        string updateFile,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Make sure the tool folder exists and is empty
         string toolPath = GetToolFolder();
@@ -165,7 +173,7 @@ public abstract partial class MediaTool
 
         // Extract the update file
         Log.Information("Extracting {UpdateFile} ...", updateFile);
-        return Tools.SevenZip.UnZip(updateFile, toolPath);
+        return Tools.SevenZip.UnZip(updateFile, toolPath, killToken, stopToken);
     }
 
     public string GetToolName() =>
@@ -191,11 +199,41 @@ public abstract partial class MediaTool
         return GitHubRelease.GetLatestRelease(repo, out version);
     }
 
+    // The one function that starts every child tool
+    // The kill token ends the tool at once, the stop token asks it to stop and the kill token follows after the kill bound
+    protected static CommandTask<CommandResult> RunTool(
+        Command command,
+        PipeTarget stdOutTarget,
+        PipeTarget stdErrTarget,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        command
+            .WithStandardOutputPipe(stdOutTarget)
+            .WithStandardErrorPipe(stdErrTarget)
+            .WithValidation(CommandResultValidation.None)
+            .ExecuteAsync(ConfigureStartInfo, null, killToken, stopToken);
+
+    // A child in a session of its own receives a terminal's signal only through this app, and it does not outlive a killed app
+    private static void ConfigureStartInfo(ProcessStartInfo startInfo)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            startInfo.StartDetached = true;
+        }
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsWindows())
+        {
+            startInfo.KillOnParentExit = true;
+        }
+    }
+
     public bool Execute(
         Command command,
         out BufferedCommandResult bufferedCommandResult,
+        CancellationToken killToken,
+        CancellationToken stopToken,
         [CallerMemberName] string operation = ""
-    ) => Execute(command, false, false, out bufferedCommandResult, operation);
+    ) => Execute(command, false, false, out bufferedCommandResult, killToken, stopToken, operation);
 
     // Stream carrying tool error text; stderr by default, stdout for the mkvtoolnix tools
     protected virtual string GetErrorOutput(BufferedCommandResult result) => result.StandardError;
@@ -207,6 +245,7 @@ public abstract partial class MediaTool
     protected bool LogFailedResult(
         BufferedCommandResult result,
         string fileName,
+        CancellationToken stopToken,
         [CallerMemberName] string operation = ""
     )
     {
@@ -227,7 +266,8 @@ public abstract partial class MediaTool
             result.ExitCode,
             CleanForLog(Summarize(error)),
             fileName,
-            operation
+            operation,
+            stopToken
         );
     }
 
@@ -247,10 +287,11 @@ public abstract partial class MediaTool
         int exitCode,
         string summary,
         string fileName,
-        string operation
+        string operation,
+        CancellationToken stopToken
     )
     {
-        if (Program.IsCancelledError())
+        if (stopToken.IsCancellationRequested)
         {
             Log.Warning(
                 "Cancelled execution of {ToolType} : {Operation:l} : ExitCode: {ExitCode} : {FileName}",
@@ -305,6 +346,8 @@ public abstract partial class MediaTool
         bool stdOutSummary,
         bool stdErrSummary,
         out BufferedCommandResult bufferedCommandResult,
+        CancellationToken killToken,
+        CancellationToken stopToken,
         [CallerMemberName] string operation = ""
     )
     {
@@ -322,11 +365,13 @@ public abstract partial class MediaTool
                 ? ToStringSummary(stdErrBuilder)
                 : ToStringBuilder(stdErrBuilder);
 
-            CommandTask<CommandResult> task = command
-                .WithStandardOutputPipe(stdOutTarget)
-                .WithStandardErrorPipe(stdErrTarget)
-                .WithValidation(CommandResultValidation.None)
-                .ExecuteAsync(CancellationToken.None, Program.CancelToken());
+            CommandTask<CommandResult> task = RunTool(
+                command,
+                stdOutTarget,
+                stdErrTarget,
+                killToken,
+                stopToken
+            );
             processId = task.ProcessId;
             Log.Debug(
                 "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
@@ -373,6 +418,8 @@ public abstract partial class MediaTool
         Command command,
         Action<string> lineAction,
         out int exitCode,
+        CancellationToken killToken,
+        CancellationToken stopToken,
         [CallerMemberName] string operation = ""
     )
     {
@@ -397,11 +444,13 @@ public abstract partial class MediaTool
                 }
             );
 
-            CommandTask<CommandResult> task = command
-                .WithStandardOutputPipe(PipeTarget.Null)
-                .WithStandardErrorPipe(stdErrTarget)
-                .WithValidation(CommandResultValidation.None)
-                .ExecuteAsync(CancellationToken.None, Program.CancelToken());
+            CommandTask<CommandResult> task = RunTool(
+                command,
+                PipeTarget.Null,
+                stdErrTarget,
+                killToken,
+                stopToken
+            );
             processId = task.ProcessId;
             Log.Debug(
                 "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",

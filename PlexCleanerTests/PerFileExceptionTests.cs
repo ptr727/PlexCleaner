@@ -45,11 +45,17 @@ public sealed class PerFileExceptionTests : IDisposable
 
         List<string> processed = [];
         _ = ProcessDriver
-            .ProcessFiles(["first.mkv", "second.mkv"], taskName, false, fileName =>
-            {
-                processed.Add(fileName);
-                return fileName == "first.mkv" ? throw exception : true;
-            })
+            .ProcessFiles(
+                ["first.mkv", "second.mkv"],
+                taskName,
+                false,
+                fileName =>
+                {
+                    processed.Add(fileName);
+                    return fileName == "first.mkv" ? throw exception : true;
+                },
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeTrue();
 
@@ -93,7 +99,9 @@ public sealed class PerFileExceptionTests : IDisposable
                     out _,
                     out _,
                     out string? failedOperation,
-                    out _
+                    out _,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
                 )
                 .Should()
                 .BeFalse();

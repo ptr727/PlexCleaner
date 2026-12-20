@@ -7,6 +7,9 @@ namespace PlexCleanerTests;
 
 public class CommandLineTests
 {
+    // Tests only parse, so no command runs and the owner stays idle
+    private static readonly Lifetime s_lifetime = new();
+
     [Theory]
     [InlineData(
         "removeclosedcaptions",
@@ -18,7 +21,7 @@ public class CommandLineTests
     )]
     public void Parse_Commandline_RemoveClosedCaptions(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("removeclosedcaptions");
 
@@ -36,7 +39,7 @@ public class CommandLineTests
     [InlineData("gettoolinfo", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_GetToolInfo(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("gettoolinfo");
 
@@ -51,7 +54,7 @@ public class CommandLineTests
     [InlineData("getmediainfo", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_GetMediaInfo(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("getmediainfo");
 
@@ -66,7 +69,7 @@ public class CommandLineTests
     [InlineData("gettagmap", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_GetTagMap(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("gettagmap");
 
@@ -81,7 +84,7 @@ public class CommandLineTests
     [InlineData("updatesidecar", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_UpdateSidecar(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("updatesidecar");
 
@@ -96,7 +99,7 @@ public class CommandLineTests
     [InlineData("getsidecarinfo", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_GetSidecarInfo(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("getsidecarinfo");
 
@@ -111,7 +114,7 @@ public class CommandLineTests
     [InlineData("createsidecar", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_CreateSidecar(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("createsidecar");
 
@@ -126,7 +129,7 @@ public class CommandLineTests
     [InlineData("verify", "--settingsfile=settings.json", "--mediafiles=/data/foo", "--quickscan")]
     public void Parse_Commandline_Verify(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("verify");
 
@@ -147,7 +150,7 @@ public class CommandLineTests
     )]
     public void Parse_Commandline_DeInterlace(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("deinterlace");
 
@@ -163,7 +166,7 @@ public class CommandLineTests
     [InlineData("reencode", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_ReEncode(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("reencode");
 
@@ -178,7 +181,7 @@ public class CommandLineTests
     [InlineData("remux", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_ReMux(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("remux");
 
@@ -207,7 +210,7 @@ public class CommandLineTests
     )]
     public void Parse_Commandline_Monitor(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("monitor");
 
@@ -248,7 +251,7 @@ public class CommandLineTests
     )]
     public void Parse_Commandline_Process(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("process");
 
@@ -277,7 +280,7 @@ public class CommandLineTests
     [InlineData("checkfornewtools", "--settingsfile=settings.json")]
     public void Parse_Commandline_CheckForNewTools(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("checkfornewtools");
 
@@ -290,7 +293,7 @@ public class CommandLineTests
     [InlineData("defaultsettings", "--settingsfile=settings.json")]
     public void Parse_Commandline_DefaultSettings(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("defaultsettings");
 
@@ -303,7 +306,7 @@ public class CommandLineTests
     [InlineData("createschema", "--schemafile=schema.json")]
     public void Parse_Commandline_CreateSchema(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("createschema");
 
@@ -316,7 +319,7 @@ public class CommandLineTests
     [InlineData("getversioninfo", "--settingsfile=settings.json")]
     public void Parse_Commandline_GetVersionInfo(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("getversioninfo");
 
@@ -329,7 +332,7 @@ public class CommandLineTests
     [InlineData("removesubtitles", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_RemoveSubtitles(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("removesubtitles");
 
@@ -352,7 +355,7 @@ public class CommandLineTests
     )]
     public void Parse_Commandline_RemoveClosedCaptions_Full(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("removeclosedcaptions");
 
@@ -376,7 +379,7 @@ public class CommandLineTests
     )]
     public void Parse_Commandline_TestMediaInfo(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("testmediainfo");
 
@@ -402,7 +405,7 @@ public class CommandLineTests
             "--mediafiles=/data/foo",
         ];
 
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
         _ = parser.Result.CommandResult.Command.Name.Should().Be("custom");
 
@@ -424,7 +427,7 @@ public class CommandLineTests
             "--mediafiles=/data/foo",
         ];
 
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().NotBeEmpty();
     }
 
@@ -451,7 +454,7 @@ public class CommandLineTests
     [InlineData("createschema", "--help")]
     public void Parse_Commandline_Help(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
     }
 
@@ -480,7 +483,7 @@ public class CommandLineTests
     [InlineData("createschema")]
     public void Parse_Commandline_Fail(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().NotBeEmpty();
     }
 
@@ -493,7 +496,7 @@ public class CommandLineTests
     )]
     public void Parse_Commandline_InvalidLogLevel_Fails(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().NotBeEmpty();
     }
 
@@ -501,7 +504,7 @@ public class CommandLineTests
     [InlineData("process", "--settingsfile=settings.json", "--mediafiles=/data/foo")]
     public void Parse_Commandline_DefaultLogLevel_IsInformation(params string[] args)
     {
-        CommandLineParser parser = new(args);
+        CommandLineParser parser = new(args, s_lifetime);
         _ = parser.Result.Errors.Should().BeEmpty();
 
         CommandLineOptions options = parser.Bind();

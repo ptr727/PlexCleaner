@@ -17,11 +17,18 @@ public class Monitor
 
     internal Action<FileSystemWatcher>? WatcherCreated { get; init; }
 
-    public bool MonitorFolders(List<string> folders, CancellationToken cancelToken)
+    // Reports a failure from a callback off the main flow, so the run stops with the error status
+    internal Action<Exception> Fault { get; init; } = exception => Log.Error(exception, "Fault");
+
+    public bool MonitorFolders(
+        List<string> folders,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         try
         {
-            return WatchFolders(folders, cancelToken);
+            return WatchFolders(folders, killToken, stopToken);
         }
         finally
         {
@@ -34,12 +41,12 @@ public class Monitor
         }
     }
 
-    private bool WatchFolders(List<string> folders, CancellationToken cancelToken)
+    private bool WatchFolders(
+        List<string> folders,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
-        using CancellationTokenSource stopSource = CancellationTokenSource.CreateLinkedTokenSource(
-            cancelToken,
-            Program.CancelToken()
-        );
         LogMonitorMessage();
 
         // Trim quotes around input paths
@@ -70,11 +77,11 @@ public class Monitor
                 | NotifyFilters.Size;
             watch.Filter = "*.*";
             watch.IncludeSubdirectories = true;
-            watch.Changed += (_, e) => RunCallback(() => OnChanged(e));
-            watch.Created += (_, e) => RunCallback(() => OnChanged(e));
-            watch.Deleted += (_, e) => RunCallback(() => OnChanged(e));
-            watch.Renamed += (_, e) => RunCallback(() => OnRenamed(e));
-            watch.Error += (_, e) => RunCallback(() => OnError(e));
+            watch.Changed += (_, e) => RunCallback(() => OnChanged(e), stopToken);
+            watch.Created += (_, e) => RunCallback(() => OnChanged(e), stopToken);
+            watch.Deleted += (_, e) => RunCallback(() => OnChanged(e), stopToken);
+            watch.Renamed += (_, e) => RunCallback(() => OnRenamed(e), stopToken);
+            watch.Error += (_, e) => RunCallback(() => OnError(e), stopToken);
         }
 
         // Enable event watching
@@ -96,7 +103,7 @@ public class Monitor
         }
 
         // Wait for exit to be signaled
-        while (!stopSource.Token.WaitHandle.WaitOne(1000))
+        while (!stopToken.WaitHandle.WaitOne(1000))
         {
             // Lock and process the list of folders
             List<string> watchList = [];
@@ -163,10 +170,10 @@ public class Monitor
             }
 
             // Process changes in the watched folders
-            if (!ProcessChanges(watchList))
+            if (!ProcessChanges(watchList, killToken, stopToken))
             {
-                // Fatal error
-                return false;
+                // A stop that ends a pass is the end of monitoring, any other failure is fatal
+                return stopToken.IsCancellationRequested;
             }
 
             LogMonitorMessage();
@@ -196,14 +203,19 @@ public class Monitor
         return true;
     }
 
-    internal static bool ProcessChanges(List<string> folderList)
+    internal static bool ProcessChanges(
+        List<string> folderList,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Get file and directory list
         if (
             !ProcessDriver.GetFiles(
                 folderList,
                 out List<string> directoryList,
-                out List<string> fileList
+                out List<string> fileList,
+                stopToken
             )
         )
         {
@@ -212,13 +224,13 @@ public class Monitor
         directoryList.ForEach(item => Log.Information("Processing changes in : {Folder}", item));
 
         // Process files, a logged write failure does not end monitoring
-        if (!Process.ProcessFiles(fileList, out _))
+        if (!Process.ProcessFiles(fileList, out _, killToken, stopToken))
         {
             return false;
         }
 
         // Delete empty folders
-        if (!Process.DeleteEmptyFolders(directoryList))
+        if (!Process.DeleteEmptyFolders(directoryList, stopToken))
         {
             return false;
         }
@@ -283,25 +295,25 @@ public class Monitor
         "CA1031:Do not catch general exception types",
         Justification = "An exception escaping a watcher callback aborts the process before cleanup."
     )]
-    private static void RunCallback(Action callback)
+    private void RunCallback(Action callback, CancellationToken stopToken)
     {
         try
         {
             callback();
         }
-        catch (OperationCanceledException) when (Program.IsCancelled())
+        catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
         {
             // A stop ends the callback quietly
         }
         catch (Exception exception)
         {
-            Program.Fault(exception);
+            Fault(exception);
         }
     }
 
-    private static void OnError(ErrorEventArgs e) =>
+    private void OnError(ErrorEventArgs e) =>
         // A watcher error is a fault, not a signal
-        Program.Fault(e.GetException());
+        Fault(e.GetException());
 
     private void OnChanged(string pathname)
     {

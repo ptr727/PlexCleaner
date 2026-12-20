@@ -26,7 +26,11 @@ public class ToolFailureLogFormatTests
 
         protected override string GetToolNameLinux() => "test";
 
-        public override bool GetInstalledVersion(out MediaToolInfo mediaToolInfo)
+        public override bool GetInstalledVersion(
+            out MediaToolInfo mediaToolInfo,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             mediaToolInfo = null!;
             return false;
@@ -42,7 +46,7 @@ public class ToolFailureLogFormatTests
             BufferedCommandResult result,
             string fileName,
             string operation
-        ) => LogFailedResult(result, fileName, operation);
+        ) => LogFailedResult(result, fileName, CancellationToken.None, operation);
     }
 
     // Call LogFailedResult with the given exit code and stderr, capturing the emitted event by

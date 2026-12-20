@@ -64,11 +64,24 @@ public partial class FfMpegIdetInfo
 
     public bool IsInterlaced(out string reason) => MultiFrame.IsInterlaced(out reason);
 
-    public static bool GetIdetInfo(string fileName, out FfMpegIdetInfo? idetInfo)
+    public static bool GetIdetInfo(
+        string fileName,
+        out FfMpegIdetInfo? idetInfo,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Get idet output from ffmpeg, idetInfo stays null when the counts are unreliable
         idetInfo = null;
-        if (!Tools.FfMpeg.GetIdetText(fileName, out string text, out bool decodeErrorRateExceeded))
+        if (
+            !Tools.FfMpeg.GetIdetText(
+                fileName,
+                out string text,
+                out bool decodeErrorRateExceeded,
+                killToken,
+                stopToken
+            )
+        )
         {
             return false;
         }
