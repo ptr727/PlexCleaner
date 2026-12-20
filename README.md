@@ -374,6 +374,7 @@ For one-time processing, see the [Getting Started](#getting-started-) example or
 
 - Automatic downloading of Linux 3rd party tools are not supported, consider using the [Docker](#docker) build instead.
 - Manually install the 3rd party tools, e.g. following steps similar to the [Docker](./Docker) file commands.
+- For pre-compiled binaries: Install the [.NET 11 Runtime][dotnet-install-linux-link].
 - Download [PlexCleaner][releases-latest-link] and extract the pre-compiled binaries matching your platform.
 - Or compile from [code][clone-link] using the [.NET SDK][dotnet-install-linux-link].
 - Create a default JSON settings file using the `defaultsettings` command:
@@ -383,6 +384,7 @@ For one-time processing, see the [Getting Started](#getting-started-) example or
 ### macOS
 
 - macOS x64 and Arm64 binaries are built as part of [Releases][releases-latest-link], but are not tested during CI.
+- For pre-compiled binaries: Install the [.NET 11 Runtime][dotnet-download-link].
 
 ### AOT
 
