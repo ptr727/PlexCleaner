@@ -35,12 +35,16 @@ public partial class MkvMerge
         protected override string GetErrorOutput(BufferedCommandResult result) =>
             result.StandardOutput;
 
-        public override bool GetInstalledVersion(out MediaToolInfo mediaToolInfo)
+        public override bool GetInstalledVersion(
+            out MediaToolInfo mediaToolInfo,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Get version info
             mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result)
+            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
                 && result.ExitCode == 0
                 && GetVersion(result.StandardOutput, mediaToolInfo);
         }
@@ -101,14 +105,24 @@ public partial class MkvMerge
             return true;
         }
 
-        public bool GetMediaProps(string fileName, out MediaProps mediaProps)
+        public bool GetMediaProps(
+            string fileName,
+            out MediaProps mediaProps,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             mediaProps = null!;
-            return GetMediaPropsJson(fileName, out string json)
+            return GetMediaPropsJson(fileName, out string json, killToken, stopToken)
                 && GetMediaPropsFromJson(json, fileName, out mediaProps);
         }
 
-        public bool GetMediaPropsJson(string fileName, out string json)
+        public bool GetMediaPropsJson(
+            string fileName,
+            out string json,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Build command line
             json = string.Empty;
@@ -119,13 +133,22 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            if (!Execute(command, false, true, out BufferedCommandResult result))
+            if (
+                !Execute(
+                    command,
+                    false,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                )
+            )
             {
                 return false;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName);
+                return LogFailedResult(result, fileName, stopToken);
             }
             // Ignore "if (result.StandardError.Length > 0)" pattern, mkv tools only emit to stdout
 
@@ -234,7 +257,9 @@ public partial class MkvMerge
         public bool ReMuxToMkv(
             string inputName,
             SelectMediaProps selectMediaProps,
-            string outputName
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
         )
         {
             // Delete output file
@@ -250,11 +275,22 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(command, true, true, out BufferedCommandResult result)
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName));
+            return Execute(
+                    command,
+                    true,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public bool ReMuxToMkv(string inputName, string outputName)
+        public bool ReMuxToMkv(
+            string inputName,
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Delete output file
             File.Delete(outputName);
@@ -267,11 +303,22 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(command, true, true, out BufferedCommandResult result)
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName));
+            return Execute(
+                    command,
+                    true,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public bool RemoveSubtitles(string inputName, string outputName)
+        public bool RemoveSubtitles(
+            string inputName,
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Delete output file
             File.Delete(outputName);
@@ -284,15 +331,23 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(command, true, true, out BufferedCommandResult result)
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName));
+            return Execute(
+                    command,
+                    true,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
         public bool MergeToMkv(
             string sourceOne,
             string sourceTwo,
             MediaProps keepTwo,
-            string outputName
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
         )
         {
             // Merge all tracks from sourceOne with selected tracks in sourceTwo
@@ -318,8 +373,14 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(command, true, true, out BufferedCommandResult result)
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, sourceOne));
+            return Execute(
+                    command,
+                    true,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, sourceOne, stopToken));
         }
 
         [GeneratedRegex(

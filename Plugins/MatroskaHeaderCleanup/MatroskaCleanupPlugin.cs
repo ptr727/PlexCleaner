@@ -62,25 +62,31 @@ public sealed class MatroskaCleanupPlugin : IProcessPlugin
         return parts.Length >= 2 ? $"{parts[0]}.{parts[1]}" : version;
     }
 
-    public bool ProcessFile(string fileName)
+    public Task<bool> ProcessFileAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // The driver passes every file, so skip anything that is not a Matroska file rather than
         // reporting it as an error. Plugins that target other container types filter accordingly.
         if (!SidecarFile.IsMkvFile(fileName))
         {
-            return true;
+            return Task.FromResult(true);
         }
 
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps())
+        if (!processFile.GetMediaProps(killToken, stopToken))
         {
-            return false;
+            return Task.FromResult(false);
         }
 
         // RepairMatroskaStructure refreshes the sidecar and adds the ReMuxed state while preserving
         // existing state (flags are combined, not replaced), so an already Verified file keeps its
         // Verified state and is not re-verified; Verified is only cleared if the remux fails to repair.
         bool modified = false;
-        return processFile.RepairMatroskaStructure(ref modified);
+        return Task.FromResult(
+            processFile.RepairMatroskaStructure(ref modified, killToken, stopToken)
+        );
     }
 }

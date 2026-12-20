@@ -88,7 +88,9 @@ public sealed class SidecarFileFailureTests : IDisposable
         sidecarFile.State = SidecarFile.StatesType.Verified;
         bool opened = true;
 
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() => opened = sidecarFile.Open());
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            opened = sidecarFile.Open(CancellationToken.None, TestContext.Current.CancellationToken)
+        );
 
         _ = opened.Should().BeFalse();
         _ = LogCapture
@@ -104,12 +106,18 @@ public sealed class SidecarFileFailureTests : IDisposable
         FakeTools.WriteScript(Tools.MediaInfo.GetToolPath(), "exit 1\n");
         SidecarFile sidecarFile = new(mediaFile);
 
-        _ = sidecarFile.Create().Should().BeFalse();
+        _ = sidecarFile
+            .Create(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeFalse();
         _ = sidecarFile.ToolInfoFailed.Should().BeTrue();
 
         FakeTools.WriteSampleToolData(_directory);
 
-        _ = sidecarFile.Create().Should().BeTrue();
+        _ = sidecarFile
+            .Create(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         _ = sidecarFile.ToolInfoFailed.Should().BeFalse();
     }
 
@@ -119,10 +127,16 @@ public sealed class SidecarFileFailureTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         FakeTools.WriteScript(Tools.MediaInfo.GetToolPath(), "exit 1\n");
         SidecarFile sidecarFile = new(mediaFile);
-        _ = sidecarFile.Create().Should().BeFalse();
+        _ = sidecarFile
+            .Create(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeFalse();
         _ = sidecarFile.ToolInfoFailed.Should().BeTrue();
 
-        _ = sidecarFile.Open().Should().BeTrue();
+        _ = sidecarFile
+            .Open(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         _ = sidecarFile.ToolInfoFailed.Should().BeFalse();
     }
 }

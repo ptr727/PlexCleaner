@@ -53,12 +53,16 @@ public partial class FfMpeg
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(out MediaToolInfo mediaToolInfo)
+        public override bool GetInstalledVersion(
+            out MediaToolInfo mediaToolInfo,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Get version info
             mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result)
+            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
                 && result.ExitCode == 0
                 && GetVersion(result.StandardOutput, mediaToolInfo);
         }
@@ -123,7 +127,11 @@ public partial class FfMpeg
             return true;
         }
 
-        public override bool Update(string updateFile)
+        public override bool Update(
+            string updateFile,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // FfMpeg archives have versioned folders in the zip file
             // The 7Zip -spe option does not work for zip files
@@ -133,7 +141,7 @@ public partial class FfMpeg
 
             // Extract the update file
             Log.Information("Extracting {UpdateFile} ...", updateFile);
-            if (!Tools.SevenZip.UnZip(updateFile, extractPath))
+            if (!Tools.SevenZip.UnZip(updateFile, extractPath, killToken, stopToken))
             {
                 return false;
             }
@@ -175,7 +183,11 @@ public partial class FfMpeg
         protected internal override bool EndedBySignal(int exitCode) =>
             base.EndedBySignal(exitCode) || (!OperatingSystem.IsWindows() && exitCode == 255);
 
-        public VerifyResult VerifyMedia(string fileName)
+        public VerifyResult VerifyMedia(
+            string fileName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             Command command = GetVerifyMediaCommand(GetToolPath(), fileName);
 
@@ -183,7 +195,13 @@ public partial class FfMpeg
             // Classify stderr line by line as it streams to keep memory bounded, e.g. non-monotonic-DTS file emits a warning per packet
             VerifyClassifier.Accumulator classifier = new();
             Metrics.OpStarted();
-            bool executed = ExecuteStreamStdErr(command, classifier.Add, out int exitCode);
+            bool executed = ExecuteStreamStdErr(
+                command,
+                classifier.Add,
+                out int exitCode,
+                killToken,
+                stopToken
+            );
             if (!executed)
             {
                 // Process could not run
@@ -208,16 +226,27 @@ public partial class FfMpeg
                     exitCode,
                     CleanForLog(string.Join(" | ", classifier.Errors)),
                     fileName,
-                    nameof(VerifyMedia)
+                    nameof(VerifyMedia),
+                    stopToken
                 );
             }
             return verifyResult;
         }
 
-        public bool ReMuxToMkv(string inputName, string outputName) =>
-            ReMuxToFormat(inputName, outputName, "matroska");
+        public bool ReMuxToMkv(
+            string inputName,
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        ) => ReMuxToFormat(inputName, outputName, "matroska", killToken, stopToken);
 
-        public bool ReMuxToFormat(string inputName, string outputName, string format)
+        public bool ReMuxToFormat(
+            string inputName,
+            string outputName,
+            string format,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Delete output file
             File.Delete(outputName);
@@ -232,8 +261,14 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            return Execute(command, true, true, out BufferedCommandResult result)
-                && (result.ExitCode == 0 || LogFailedResult(result, inputName));
+            return Execute(
+                    command,
+                    true,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                ) && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
         internal static void CreateTrackArgs(
@@ -317,13 +352,15 @@ public partial class FfMpeg
         public bool ConvertToMkv(
             string inputName,
             SelectMediaProps? selectMediaProps,
-            string outputName
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
         )
         {
             if (selectMediaProps == null)
             {
                 // No track selection, use default conversion
-                return ConvertToMkv(inputName, outputName);
+                return ConvertToMkv(inputName, outputName, killToken, stopToken);
             }
 
             // Delete output file
@@ -352,17 +389,29 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(command, true, true, out BufferedCommandResult result);
+            bool executed = Execute(
+                command,
+                true,
+                true,
+                out BufferedCommandResult result,
+                killToken,
+                stopToken
+            );
             if (!executed)
             {
                 Metrics.OpAborted();
                 return false;
             }
             Metrics.OpCompleted();
-            return result.ExitCode == 0 || LogFailedResult(result, inputName);
+            return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
-        public bool ConvertToMkv(string inputName, string outputName)
+        public bool ConvertToMkv(
+            string inputName,
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Delete output file
             File.Delete(outputName);
@@ -387,17 +436,29 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(command, true, true, out BufferedCommandResult result);
+            bool executed = Execute(
+                command,
+                true,
+                true,
+                out BufferedCommandResult result,
+                killToken,
+                stopToken
+            );
             if (!executed)
             {
                 Metrics.OpAborted();
                 return false;
             }
             Metrics.OpCompleted();
-            return result.ExitCode == 0 || LogFailedResult(result, inputName);
+            return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
-        public bool SetTimestamps(string inputName, string outputName)
+        public bool SetTimestamps(
+            string inputName,
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Losslessly rewrite audio packet timestamps to be strictly monotonic using the setts bitstream filter
             // https://ffmpeg.org/ffmpeg-bitstream-filters.html#setts
@@ -426,11 +487,22 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            return Execute(command, true, true, out BufferedCommandResult result)
-                && (result.ExitCode == 0 || LogFailedResult(result, inputName));
+            return Execute(
+                    command,
+                    true,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                ) && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public bool GetStreamHashes(string fileName, out Dictionary<int, string> streamHashes)
+        public bool GetStreamHashes(
+            string fileName,
+            out Dictionary<int, string> streamHashes,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Streamhash muxer hashes payload only, not timestamps, so an identical hash proves the repair left the media payload unchanged
             streamHashes = [];
@@ -452,13 +524,22 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command, capturing full stdout
-            if (!Execute(command, false, true, out BufferedCommandResult result))
+            if (
+                !Execute(
+                    command,
+                    false,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                )
+            )
             {
                 return false;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName);
+                return LogFailedResult(result, fileName, stopToken);
             }
 
             // Parse lines of the form "index,type,md5=value"
@@ -483,7 +564,13 @@ public partial class FfMpeg
             return streamHashes.Count > 0;
         }
 
-        public bool RemoveNalUnits(string inputName, int nalUnit, string outputName)
+        public bool RemoveNalUnits(
+            string inputName,
+            int nalUnit,
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Remove SEI NAL units e.g. EIA-608 and CTA-708 content
             // https://ffmpeg.org/ffmpeg-bitstream-filters.html#filter_005funits
@@ -506,13 +593,25 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            return Execute(command, true, true, out BufferedCommandResult result)
-                && (result.ExitCode == 0 || LogFailedResult(result, inputName));
+            return Execute(
+                    command,
+                    true,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                ) && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
         private const int DecodeErrorRateExceededExitCode = 69;
 
-        public bool GetIdetText(string fileName, out string text, out bool decodeErrorRateExceeded)
+        public bool GetIdetText(
+            string fileName,
+            out string text,
+            out bool decodeErrorRateExceeded,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Use Idet to get frame statistics
             // https://ffmpeg.org/ffmpeg-filters.html#idet
@@ -532,7 +631,14 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(command, true, true, out BufferedCommandResult result);
+            bool executed = Execute(
+                command,
+                true,
+                true,
+                out BufferedCommandResult result,
+                killToken,
+                stopToken
+            );
             if (!executed)
             {
                 Metrics.OpAborted();
@@ -549,7 +655,7 @@ public partial class FfMpeg
                 decodeErrorRateExceeded = true;
                 return true;
             }
-            return result.ExitCode == 0 || LogFailedResult(result, fileName);
+            return result.ExitCode == 0 || LogFailedResult(result, fileName, stopToken);
         }
 
         [GeneratedRegex(

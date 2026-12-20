@@ -27,7 +27,9 @@ public sealed class OrphanSidecarTests : IDisposable
                 out SidecarFile.StatesType state,
                 out _,
                 out string? failedOperation,
-                out _
+                out _,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
             )
             .Should()
             .BeTrue();
@@ -48,7 +50,17 @@ public sealed class OrphanSidecarTests : IDisposable
         File.WriteAllText(sidecarFile, "");
 
         _ = Process
-            .ProcessFile(sidecarFile, out _, out bool ignored, out _, out _, out _, out _)
+            .ProcessFile(
+                sidecarFile,
+                out _,
+                out bool ignored,
+                out _,
+                out _,
+                out _,
+                out _,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeTrue();
 

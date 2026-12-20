@@ -29,12 +29,16 @@ public partial class HandBrake
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(out MediaToolInfo mediaToolInfo)
+        public override bool GetInstalledVersion(
+            out MediaToolInfo mediaToolInfo,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Get version info
             mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result)
+            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
                 && result.ExitCode == 0
                 && GetVersion(result.StandardOutput, mediaToolInfo);
         }
@@ -109,7 +113,13 @@ public partial class HandBrake
         [GeneratedRegex("\"Progress\":\\s*([0-9.]+)")]
         private static partial Regex ProgressRegex();
 
-        public bool ConvertToMkv(string inputName, string outputName, bool deInterlace)
+        public bool ConvertToMkv(
+            string inputName,
+            string outputName,
+            bool deInterlace,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Delete output file
             File.Delete(outputName);
@@ -132,14 +142,21 @@ public partial class HandBrake
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(command, true, true, out BufferedCommandResult result);
+            bool executed = Execute(
+                command,
+                true,
+                true,
+                out BufferedCommandResult result,
+                killToken,
+                stopToken
+            );
             if (!executed)
             {
                 Metrics.OpAborted();
                 return false;
             }
             Metrics.OpCompleted();
-            return result.ExitCode == 0 || LogFailedResult(result, inputName);
+            return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
         [GeneratedRegex(

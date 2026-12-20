@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Timers;
 
 namespace PlexCleaner;
 
@@ -30,19 +29,19 @@ public static partial class KeepAwake
         "CA1031:Do not catch general exception types",
         Justification = "A failure of the keep-awake call is reported as a fault, so the run ends with the error status."
     )]
-    public static void OnTimedEvent(object? sender, ElapsedEventArgs e)
+    internal static void OnTimedEvent(Lifetime lifetime)
     {
         try
         {
             PreventSleep();
         }
-        catch (OperationCanceledException) when (Program.IsCancelled())
+        catch (OperationCanceledException) when (lifetime.StopRequested)
         {
             // A stop ends the callback quietly
         }
         catch (Exception exception)
         {
-            Program.Fault(exception);
+            lifetime.Fault(exception);
         }
     }
 

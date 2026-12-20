@@ -49,7 +49,10 @@ public sealed class SidecarRenameStateTests : IDisposable
         File.Move(mediaFile, renamed);
 
         SidecarFile sidecarFile = new(renamed) { State = Seeded };
-        _ = sidecarFile.Open().Should().BeTrue();
+        _ = sidecarFile
+            .Open(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         SidecarFile.StatesType expected = Seeded | SidecarFile.StatesType.Verified;
         _ = sidecarFile.State.Should().Be(expected);
@@ -71,7 +74,10 @@ public sealed class SidecarRenameStateTests : IDisposable
         FakeTools.WriteSampleToolData(_directory);
 
         SidecarFile sidecarFile = new(mediaFile) { State = Seeded };
-        _ = sidecarFile.Open(true).Should().BeTrue();
+        _ = sidecarFile
+            .Open(CancellationToken.None, TestContext.Current.CancellationToken, true)
+            .Should()
+            .BeTrue();
 
         // The stale Verified flag is cleared, the seeded flags are kept
         SidecarFile.StatesType expected = Seeded | SidecarFile.StatesType.FileModified;
@@ -103,7 +109,10 @@ public sealed class SidecarRenameStateTests : IDisposable
                 | SidecarFile.StatesType.BitrateExceeded
                 | SidecarFile.StatesType.PostDecodeTimestamps,
         };
-        _ = sidecarFile.Open(true).Should().BeTrue();
+        _ = sidecarFile
+            .Open(CancellationToken.None, TestContext.Current.CancellationToken, true)
+            .Should()
+            .BeTrue();
 
         SidecarFile.StatesType expected =
             Seeded | SidecarFile.StatesType.Repaired | SidecarFile.StatesType.FileModified;

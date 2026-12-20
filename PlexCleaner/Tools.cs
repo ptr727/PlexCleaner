@@ -21,7 +21,7 @@ public static class Tools
     public static List<MediaTool> GetToolFamilyList() =>
         [FfMpeg, MkvMerge, MediaInfo, HandBrake, SevenZip];
 
-    public static bool VerifyTools()
+    public static bool VerifyTools(CancellationToken killToken, CancellationToken stopToken)
     {
         // Folder tools are not supported on Linux
         if (
@@ -36,7 +36,11 @@ public static class Tools
         }
 
         // Verify tools populates the tool information
-        if (Program.Config.ToolsOptions.UseSystem ? VerifySystemTools() : VerifyFolderTools())
+        if (
+            Program.Config.ToolsOptions.UseSystem
+                ? VerifySystemTools(killToken, stopToken)
+                : VerifyFolderTools(killToken, stopToken)
+        )
         {
             GetToolList()
                 .ForEach(tool =>
@@ -87,15 +91,21 @@ public static class Tools
         return unsupportedTools.Count == 0;
     }
 
-    private static bool VerifySystemTools()
+    private static bool VerifySystemTools(CancellationToken killToken, CancellationToken stopToken)
     {
         // Verify each tool
         foreach (MediaTool mediaTool in GetToolList())
         {
             // Query the installed version information
-            if (!mediaTool.GetInstalledVersion(out MediaToolInfo mediaToolInfo))
+            if (
+                !mediaTool.GetInstalledVersion(
+                    out MediaToolInfo mediaToolInfo,
+                    killToken,
+                    stopToken
+                )
+            )
             {
-                if (Program.IsCancelledError())
+                if (stopToken.IsCancellationRequested)
                 {
                     return false;
                 }
@@ -112,7 +122,7 @@ public static class Tools
         return true;
     }
 
-    private static bool VerifyFolderTools()
+    private static bool VerifyFolderTools(CancellationToken killToken, CancellationToken stopToken)
     {
         // Keep in sync with CheckforNewTools()
 
@@ -165,10 +175,10 @@ public static class Tools
                 // Query the installed version information
                 if (
                     !File.Exists(mediaTool.GetToolPath())
-                    || !mediaTool.GetInstalledVersion(out mediaToolInfo)
+                    || !mediaTool.GetInstalledVersion(out mediaToolInfo, killToken, stopToken)
                 )
                 {
-                    if (Program.IsCancelledError())
+                    if (stopToken.IsCancellationRequested)
                     {
                         return false;
                     }
@@ -218,7 +228,7 @@ public static class Tools
 
     private static string GetToolsJsonPath() => CombineToolPath("Tools.json");
 
-    public static bool CheckForNewTools()
+    public static bool CheckForNewTools(CancellationToken killToken, CancellationToken stopToken)
     {
         // Keep in sync with VerifyFolderTools()
 
@@ -245,7 +255,7 @@ public static class Tools
                 SevenZip.GetToolType(),
                 SevenZip.GetToolPath()
             );
-            if (!SevenZip.BootstrapDownload())
+            if (!SevenZip.BootstrapDownload(killToken, stopToken))
             {
                 return false;
             }
@@ -352,7 +362,7 @@ public static class Tools
                 }
 
                 // Update the tool using the downloaded file
-                if (!mediaTool.Update(downloadFile))
+                if (!mediaTool.Update(downloadFile, killToken, stopToken))
                 {
                     File.Delete(downloadFile);
                     return false;

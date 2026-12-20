@@ -54,7 +54,17 @@ public sealed class DeleteFailedFileTests : IDisposable
         string sidecarFile = CreateFile("name.PlexCleaner");
 
         _ = Process
-            .ProcessFile(mediaFile, out _, out _, out _, out _, out string? failedOperation, out _)
+            .ProcessFile(
+                mediaFile,
+                out _,
+                out _,
+                out _,
+                out _,
+                out string? failedOperation,
+                out _,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeFalse();
 
@@ -70,7 +80,17 @@ public sealed class DeleteFailedFileTests : IDisposable
         string sidecarFile = CreateFile("name.PlexCleaner", readOnly: true);
 
         _ = Process
-            .ProcessFile(mediaFile, out _, out _, out _, out _, out string? failedOperation, out _)
+            .ProcessFile(
+                mediaFile,
+                out _,
+                out _,
+                out _,
+                out _,
+                out string? failedOperation,
+                out _,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeFalse();
 
@@ -168,7 +188,9 @@ public sealed class DeleteFailedFileTests : IDisposable
                 ToolErrorScope.Record();
             }
             deleted = new ProcessFile(mediaFile).HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair)
+                nameof(ProcessFile.VerifyAndRepair),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
             );
         });
 
@@ -250,7 +272,7 @@ public sealed class DeleteFailedFileTests : IDisposable
 
         bool result = false;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            result = Process.DeleteEmptyFolders([_directory])
+            result = Process.DeleteEmptyFolders([_directory], TestContext.Current.CancellationToken)
         );
 
         _ = result.Should().BeTrue();

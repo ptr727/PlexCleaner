@@ -6,9 +6,6 @@ namespace PlexCleaner;
 
 public static class Program
 {
-    // The lifetime owner, created first in Main; null outside Main, as in unit tests
-    private static Lifetime? s_lifetime;
-
     // Set once the logger is created, so a bypassed run logs no exit summary
     private static bool s_loggerCreated;
 
@@ -36,7 +33,6 @@ public static class Program
     {
         // The owner comes first so every stop is handled, the help and version path included
         Lifetime lifetime = new();
-        s_lifetime = lifetime;
         int exitCode = Lifetime.ErrorExitCode;
         try
         {
@@ -48,7 +44,7 @@ public static class Program
             }
 
             // Parse commandline options
-            CommandLineParser commandLineParser = new(args);
+            CommandLineParser commandLineParser = new(args, lifetime);
             commandLineParser.Result.InvocationConfiguration.EnableDefaultExceptionHandler = false;
             commandLineParser.Result.InvocationConfiguration.ProcessTerminationTimeout = null;
             exitCode = commandLineParser.BypassStartup
@@ -123,22 +119,15 @@ public static class Program
         // Keep the system from going to sleep
         KeepAwake.PreventSleep();
         using System.Timers.Timer keepAwakeTimer = new(30 * 1000);
-        keepAwakeTimer.Elapsed += KeepAwake.OnTimedEvent;
+        keepAwakeTimer.Elapsed += (_, _) => KeepAwake.OnTimedEvent(lifetime);
         keepAwakeTimer.AutoReset = true;
         keepAwakeTimer.Start();
         try
         {
             // Invoke command
-            int exitCode = await commandLineParser
+            return await commandLineParser
                 .Result.InvokeAsync(cancellationToken: lifetime.StopToken)
                 .ConfigureAwait(false);
-
-            // A failure first waits for a handler that a tool the signal ended can outrun
-            if (exitCode != MakeExitCode(ExitCode.Success))
-            {
-                _ = IsCancelledError();
-            }
-            return exitCode;
         }
         finally
         {
@@ -222,30 +211,42 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 
-    public static int CheckForNewToolsCommand()
+    public static int CheckForNewToolsCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Create but do not verify tools
-        if (!Create(false))
+        if (!Create(false, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
 
         // Update tools
         // Make sure that the tools exist
-        return MakeExitCode(Tools.CheckForNewTools() && Tools.VerifyTools());
+        return MakeExitCode(
+            Tools.CheckForNewTools(killToken, stopToken) && Tools.VerifyTools(killToken, stopToken)
+        );
     }
 
-    public static int ProcessCommand() =>
-        !Create(true) ? MakeExitCode(ExitCode.Error) : RunProcess(Options.MediaFiles);
+    public static int ProcessCommand(CancellationToken killToken, CancellationToken stopToken) =>
+        !Create(true, killToken, stopToken)
+            ? MakeExitCode(ExitCode.Error)
+            : RunProcess(Options.MediaFiles, killToken, stopToken);
 
-    internal static int RunProcess(List<string> mediaFiles)
+    internal static int RunProcess(
+        List<string> mediaFiles,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Get file and directory list
         if (
             !ProcessDriver.GetFiles(
                 mediaFiles,
                 out List<string> directoryList,
-                out List<string> fileList
+                out List<string> fileList,
+                stopToken
             )
         )
         {
@@ -253,13 +254,13 @@ public static class Program
         }
 
         // Process files
-        if (!Process.ProcessFiles(fileList, out bool writeFailed))
+        if (!Process.ProcessFiles(fileList, out bool writeFailed, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
 
         // Delete empty folders, a settings or results write failure does not skip this
-        if (!Process.DeleteEmptyFolders(directoryList))
+        if (!Process.DeleteEmptyFolders(directoryList, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -269,10 +270,10 @@ public static class Program
     }
 
 #if PLUGINS
-    public static int CustomCommand()
+    public static int CustomCommand(CancellationToken killToken, CancellationToken stopToken)
     {
         // Create
-        if (!Create(true))
+        if (!Create(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -295,14 +296,27 @@ public static class Program
             !ProcessDriver.GetFiles(
                 Options.MediaFiles,
                 out List<string> _,
-                out List<string> fileList
+                out List<string> fileList,
+                stopToken
             )
         )
         {
             return MakeExitCode(ExitCode.Error);
         }
 
-        if (!ProcessDriver.ProcessFiles(fileList, plugin.Name, false, plugin.ProcessFile))
+        if (
+            !ProcessDriver.ProcessFiles(
+                fileList,
+                plugin.Name,
+                false,
+                fileName =>
+                    plugin
+                        .ProcessFileAsync(fileName, killToken, stopToken)
+                        .GetAwaiter()
+                        .GetResult(),
+                stopToken
+            )
+        )
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -311,24 +325,28 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 #else
-    public static int CustomCommand()
+    public static int CustomCommand(CancellationToken killToken, CancellationToken stopToken)
     {
         Log.Error("Custom plugin support requires a non-AOT build");
         return MakeExitCode(ExitCode.Error);
     }
 #endif
 
-    public static int MonitorCommand()
+    public static int MonitorCommand(
+        Action<Exception> fault,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Create
-        if (!Create(true))
+        if (!Create(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
 
         // Monitor and process changes in directories
-        Monitor monitor = new();
-        if (!monitor.MonitorFolders(Options.MediaFiles, CancelToken()))
+        Monitor monitor = new() { Fault = fault };
+        if (!monitor.MonitorFolders(Options.MediaFiles, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -337,10 +355,14 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 
-    private static int ProcessFileList(Func<List<string>, bool> taskFunc)
+    private static int ProcessFileList(
+        Func<List<string>, bool> taskFunc,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Create
-        if (!Create(true))
+        if (!Create(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -350,7 +372,8 @@ public static class Program
             !ProcessDriver.GetFiles(
                 Options.MediaFiles,
                 out List<string> _,
-                out List<string> fileList
+                out List<string> fileList,
+                stopToken
             )
         )
         {
@@ -367,10 +390,16 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 
-    private static int ProcessFiles(bool mkvOnly, string taskName, Func<string, bool> taskFunc)
+    private static int ProcessFiles(
+        bool mkvOnly,
+        string taskName,
+        Func<string, bool> taskFunc,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Create
-        if (!Create(true))
+        if (!Create(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -380,7 +409,8 @@ public static class Program
             !ProcessDriver.GetFiles(
                 Options.MediaFiles,
                 out List<string> _,
-                out List<string> fileList
+                out List<string> fileList,
+                stopToken
             )
         )
         {
@@ -388,7 +418,7 @@ public static class Program
         }
 
         // Call task function for all files in list
-        if (!ProcessDriver.ProcessFiles(fileList, taskName, mkvOnly, taskFunc))
+        if (!ProcessDriver.ProcessFiles(fileList, taskName, mkvOnly, taskFunc, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -397,55 +427,155 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 
-    public static int ReMuxCommand() =>
-        ProcessFiles(false, nameof(MkvProcess.ReMux), MkvProcess.ReMux);
+    public static int ReMuxCommand(CancellationToken killToken, CancellationToken stopToken) =>
+        ProcessFiles(
+            false,
+            nameof(MkvProcess.ReMux),
+            fileName => MkvProcess.ReMux(fileName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int ReEncodeCommand() =>
-        ProcessFiles(true, nameof(MkvProcess.ReEncode), MkvProcess.ReEncode);
+    public static int ReEncodeCommand(CancellationToken killToken, CancellationToken stopToken) =>
+        ProcessFiles(
+            true,
+            nameof(MkvProcess.ReEncode),
+            fileName => MkvProcess.ReEncode(fileName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int DeInterlaceCommand() =>
-        ProcessFiles(true, nameof(MkvProcess.DeInterlace), MkvProcess.DeInterlace);
+    public static int DeInterlaceCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFiles(
+            true,
+            nameof(MkvProcess.DeInterlace),
+            fileName => MkvProcess.DeInterlace(fileName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int VerifyCommand() =>
-        ProcessFiles(true, nameof(MkvProcess.Verify), MkvProcess.Verify);
+    public static int VerifyCommand(CancellationToken killToken, CancellationToken stopToken) =>
+        ProcessFiles(
+            true,
+            nameof(MkvProcess.Verify),
+            fileName => MkvProcess.Verify(fileName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int CreateSidecarCommand() =>
-        ProcessFiles(true, nameof(SidecarFile.Create), SidecarFile.Create);
+    public static int CreateSidecarCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFiles(
+            true,
+            nameof(SidecarFile.Create),
+            fileName => SidecarFile.Create(fileName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int GetSidecarInfoCommand() =>
-        ProcessFiles(true, nameof(SidecarFile.GetInformation), SidecarFile.GetInformation);
+    public static int GetSidecarInfoCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFiles(
+            true,
+            nameof(SidecarFile.GetInformation),
+            SidecarFile.GetInformation,
+            killToken,
+            stopToken
+        );
 
-    public static int UpdateSidecarCommand() =>
-        ProcessFiles(true, nameof(SidecarFile.Update), SidecarFile.Update);
+    public static int UpdateSidecarCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFiles(
+            true,
+            nameof(SidecarFile.Update),
+            fileName => SidecarFile.Update(fileName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int RemoveSubtitlesCommand() =>
-        ProcessFiles(true, nameof(MkvProcess.RemoveSubtitles), MkvProcess.RemoveSubtitles);
+    public static int RemoveSubtitlesCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFiles(
+            true,
+            nameof(MkvProcess.RemoveSubtitles),
+            fileName => MkvProcess.RemoveSubtitles(fileName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int GetTagMapCommand() => ProcessFileList(ProcessDriver.GetTagMap);
+    public static int GetTagMapCommand(CancellationToken killToken, CancellationToken stopToken) =>
+        ProcessFileList(
+            fileList => ProcessDriver.GetTagMap(fileList, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int GetMediaInfoCommand() => ProcessFileList(ProcessDriver.GetMediaInfo);
+    public static int GetMediaInfoCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFileList(
+            fileList => ProcessDriver.GetMediaInfo(fileList, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int TestMediaInfoCommand() => ProcessFileList(ProcessDriver.TestMediaInfo);
+    public static int TestMediaInfoCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFileList(
+            fileList => ProcessDriver.TestMediaInfo(fileList, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int GetToolInfoCommand() => ProcessFileList(ProcessDriver.GetToolInfo);
+    public static int GetToolInfoCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFileList(
+            fileList => ProcessDriver.GetToolInfo(fileList, killToken, stopToken),
+            killToken,
+            stopToken
+        );
 
-    public static int RemoveClosedCaptionsCommand() =>
+    public static int RemoveClosedCaptionsCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
         ProcessFiles(
             true,
             nameof(MkvProcess.RemoveClosedCaptions),
-            MkvProcess.RemoveClosedCaptions
+            fileName => MkvProcess.RemoveClosedCaptions(fileName, killToken, stopToken),
+            killToken,
+            stopToken
         );
 
-    public static int GetVersionInfoCommand()
+    public static int GetVersionInfoCommand(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Creating the program object will report all version information
-        if (!Create(false))
+        if (!Create(false, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
 
         // Verify tools to get tool version information
-        if (!Tools.VerifyTools())
+        if (!Tools.VerifyTools(killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -490,7 +620,11 @@ public static class Program
         return true;
     }
 
-    private static bool Create(bool verifyTools)
+    private static bool Create(
+        bool verifyTools,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Load config settings from JSON
         if (!LoadSettings())
@@ -532,7 +666,7 @@ public static class Program
         if (verifyTools)
         {
             // Upgrade tools if auto update is enabled
-            if (Config.ToolsOptions.AutoUpdate && !Tools.CheckForNewTools())
+            if (Config.ToolsOptions.AutoUpdate && !Tools.CheckForNewTools(killToken, stopToken))
             {
                 // Ignore error, do not stop execution in case of e.g. a site being down
                 Log.Error(
@@ -541,7 +675,7 @@ public static class Program
             }
 
             // Verify tools
-            if (!Tools.VerifyTools())
+            if (!Tools.VerifyTools(killToken, stopToken))
             {
                 // Error
                 return false;
@@ -550,37 +684,6 @@ public static class Program
 
         // Done
         return true;
-    }
-
-    public static bool IsCancelledError()
-    {
-        // Test immediately
-        if (IsCancelled())
-        {
-            return true;
-        }
-
-        // In case of possible Ctrl-C and tool exit, yield some time for this handler to be called before testing the state
-        return WaitForCancel(100);
-    }
-
-    public static bool WaitForCancel(int millisecond) =>
-        CancelToken().WaitHandle.WaitOne(millisecond);
-
-    public static bool IsCancelled() => CancelToken().IsCancellationRequested;
-
-    public static CancellationToken CancelToken() =>
-        s_lifetime?.StopToken ?? CancellationToken.None;
-
-    // Report a failure from a callback off the main flow, so the run stops with the error status
-    public static void Fault(Exception exception)
-    {
-        if (s_lifetime is null)
-        {
-            Log.Error(exception, "Fault");
-            return;
-        }
-        s_lifetime.Fault(exception);
     }
 
     private enum ExitCode

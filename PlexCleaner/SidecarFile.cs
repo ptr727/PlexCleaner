@@ -89,12 +89,12 @@ public class SidecarFile
     // A media tool that cannot read or describe the file judges the media, unlike a sidecar write failure
     public bool ToolInfoFailed { get; private set; }
 
-    public bool Create()
+    public bool Create(CancellationToken killToken, CancellationToken stopToken)
     {
         // Do not modify the state, it is managed external to the create path
 
         // Get tool info
-        if (!GetToolInfo())
+        if (!GetToolInfo(killToken, stopToken))
         {
             return false;
         }
@@ -187,7 +187,7 @@ public class SidecarFile
         return true;
     }
 
-    private bool Update(bool modified = false)
+    private bool Update(bool modified, CancellationToken killToken, CancellationToken stopToken)
     {
         // Create or Read must be called before update
         Debug.Assert(_sidecarJson != null);
@@ -198,7 +198,7 @@ public class SidecarFile
         if (refreshTools)
         {
             // Get updated tool info
-            if (!GetToolInfo())
+            if (!GetToolInfo(killToken, stopToken))
             {
                 return false;
             }
@@ -225,7 +225,11 @@ public class SidecarFile
         return true;
     }
 
-    public bool Open(bool modified = false)
+    public bool Open(
+        CancellationToken killToken,
+        CancellationToken stopToken,
+        bool modified = false
+    )
     {
         // Open will Read, Create, Update
         ToolInfoFailed = false;
@@ -245,7 +249,7 @@ public class SidecarFile
                 if (!Read(out bool current))
                 {
                     // Failed to read, create it
-                    return Create();
+                    return Create(killToken, stopToken);
                 }
                 // Media file changed, force an update
                 if (!current)
@@ -258,7 +262,7 @@ public class SidecarFile
             else
             {
                 // Sidecar file does not exist, create it
-                return Create();
+                return Create(killToken, stopToken);
             }
         }
         Debug.Assert(_sidecarJson != null);
@@ -267,7 +271,7 @@ public class SidecarFile
         if (modified || !IsStateCurrent())
         {
             // Update will write the JSON including state, but only update tool and hash info if modified set
-            return Update(modified);
+            return Update(modified, killToken, stopToken);
         }
 
         // Already up to date
@@ -534,16 +538,31 @@ public class SidecarFile
         return true;
     }
 
-    private bool GetToolInfo()
+    private bool GetToolInfo(CancellationToken killToken, CancellationToken stopToken)
     {
         Log.Debug("Reading media info from tools : {FileName}", _mediaFileInfo.FullName);
         ToolInfoFailed = false;
 
         // Read the tool data text
         if (
-            !Tools.MediaInfo.GetMediaPropsJson(_mediaFileInfo.FullName, out _mediaInfoJson)
-            || !Tools.MkvMerge.GetMediaPropsJson(_mediaFileInfo.FullName, out _mkvMergeJson)
-            || !Tools.FfProbe.GetMediaPropsJson(_mediaFileInfo.FullName, out _ffProbeJson)
+            !Tools.MediaInfo.GetMediaPropsJson(
+                _mediaFileInfo.FullName,
+                out _mediaInfoJson,
+                killToken,
+                stopToken
+            )
+            || !Tools.MkvMerge.GetMediaPropsJson(
+                _mediaFileInfo.FullName,
+                out _mkvMergeJson,
+                killToken,
+                stopToken
+            )
+            || !Tools.FfProbe.GetMediaPropsJson(
+                _mediaFileInfo.FullName,
+                out _ffProbeJson,
+                killToken,
+                stopToken
+            )
         )
         {
             Log.Error("Failed to read media properties : {FileName}", _mediaFileInfo.FullName);
@@ -738,23 +757,31 @@ public class SidecarFile
         return true;
     }
 
-    public static bool Create(string fileName)
+    public static bool Create(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Must be a MKV file
         Debug.Assert(IsMkvFile(fileName));
 
         // Create new or overwrite existing sidecar file
         SidecarFile sidecarFile = new(fileName);
-        return sidecarFile.Create();
+        return sidecarFile.Create(killToken, stopToken);
     }
 
-    public static bool Update(string fileName)
+    public static bool Update(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Must be a MKV file
         Debug.Assert(IsMkvFile(fileName));
 
         // Create new or update existing sidecar file
         SidecarFile sidecarFile = new(fileName);
-        return sidecarFile.Open(true);
+        return sidecarFile.Open(killToken, stopToken, true);
     }
 }

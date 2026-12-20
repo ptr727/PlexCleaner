@@ -73,7 +73,7 @@ All external process execution uses [CliWrap][cliwrap-link] (v3.x):
 - Execute via `Cli.Wrap(toolPath).WithArguments(builder)`
 - Use `BufferedCommandResult` for output capture
 - See `MediaTool.cs` for base execution patterns
-- All tool execution supports cancellation via `Program.CancelToken()`
+- `MediaTool.RunTool()` starts every child tool, with the kill token and the stop token passed as parameters
 
 ### Runtime Metrics
 
@@ -102,7 +102,7 @@ Critical performance feature - DO NOT break compatibility:
 - Tool version info retrieved from CLI output, cached in `Tools.json`
 - Windows supports auto-download via `GitHubRelease.cs`; Linux uses system tools
 - Tool paths: `ToolsOptions.UseSystem` or `RootPath + ToolFamily/SubFolder/ToolName`
-- Tool execution: Base `Execute()` method with cancellation, logging, and error handling
+- Tool execution: Base `Execute()` method with cancellation, logging, and error handling, started through `RunTool()`
 - Version checking: `GetInstalledVersion()`, `GetLatestVersion()` (Windows only)
 - Minimum version: `MediaTool.MinimumVersion` sets one minimum per tool family, and `Tools.VerifyTools()` fails startup before processing when an installed tool is older
 - Version-dependent tool behavior raises its family's minimum rather than branching per version at a call site
@@ -926,11 +926,11 @@ For formatter, EditorConfig, pre-commit hooks, line endings, and charset details
 
 ### Async and Concurrency
 
-- Main loop: `MonitorFolders` polls the token it is passed, linked with `Program.CancelToken()`, between processing cycles instead of using async/await. Processing itself observes the program token.
+- Main loop: `MonitorFolders` polls the stop token it is passed between processing cycles instead of using async/await. Processing itself observes the stop token it is passed.
 - Tool execution: Synchronous wrappers around CliWrap async operations
 - Parallel processing: PLINQ with `AsParallel()`, `WithDegreeOfParallelism()`
 - Lock-based synchronization: `Lock` instances for collection access
-- Cancellation: the lifetime owner's stop token accessed via `Program.CancelToken()`
+- Cancellation: the stop token and the kill token are parameters, from the actions down to the tool run
 
 ## Logging Conventions
 
@@ -1040,7 +1040,13 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Unhandled exceptions: the owner writes the exception to standard error, cancels the kill token, and flushes the log for up to 3 seconds. The runtime then aborts. A faulted unobserved task is logged as an error.
 - Exit decision: the exit follows the recorded reason, a fault first, then a signal, then the command result. After the log is flushed a signal stop restores the default action and re-sends the signal. As PID 1 and on Windows `Main()` returns 128 plus the signal number.
 - Command line: `System.CommandLine` signal and exception handling is off, every PlexCleaner action is asynchronous, and `InvokeAsync` receives the stop token.
-- Token access: `Program.CancelToken()` and `Program.IsCancelled()` read the owner's stop token, and the tool runner is passed the stop token only.
+- Token access: no static accessor exposes a token. Each action receives the kill token from the owner and the stop token from `InvokeAsync`, and passes both down as parameters.
+- Token parameters: code that only checks for a stop takes `stopToken`. Code that runs a child tool takes `killToken, stopToken`, as does every caller on the path to it.
+- Tool runs: `MediaTool.RunTool()` is the one function that starts a child tool. It passes the kill token to CliWrap as the forceful token and the stop token as the graceful one.
+- Tool stop: a stop sends the tool one signal. The kill token ends a tool that ignores it, 5 seconds after the first stop or at once on the second stop.
+- Tool sessions: outside Windows the child starts in a session of its own (`StartDetached`). A terminal's signal then reaches only PlexCleaner, which stops the tool once.
+- Tool lifetime: `KillOnParentExit` is set on Linux and Windows, so a tool does not outlive a killed PlexCleaner.
+- Tool outcome: when a stop was requested the tool run is cancelled. Any other signal death or non-zero exit is a tool failure that the tool class classifies.
 - Graceful cleanup: Logs cancellation messages, disables file watchers
 
 ## Testing
@@ -1135,7 +1141,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 
 - Add tests for media tool parsing changes (see `FfMpegIdetParsingTests.cs`)
 - Update `HISTORY.md` for notable changes
-- Use `Program.CancelToken()` for cancellation support
+- Pass the stop token and the kill token as parameters, never through a static
 - Log with context: filenames, state transitions, tool versions
 - Handle cross-platform paths (`Path.Combine`, forward slashes in Docker)
 - Use modern C# features (collection expressions, pattern matching, extensions)
@@ -1186,7 +1192,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 
 ## Key Files Reference
 
-- **Program.cs**: Entry point, command routing, global state, cancellation handling
+- **Program.cs**: Entry point, command routing, global state
 - **ProcessDriver.cs**: File enumeration, parallel processing orchestration
 - **ProcessFile.cs**: Single-file processing logic, track selection algorithms
 - **Process.cs**: High-level processing workflow, empty folder deletion

@@ -28,9 +28,9 @@ public class CommandLineOptions
 
 public class CommandLineParser
 {
-    public CommandLineParser(string[] args)
+    internal CommandLineParser(string[] args, Lifetime lifetime)
     {
-        Root = CreateRootCommand();
+        Root = CreateRootCommand(lifetime);
         Result = Root.Parse(args);
     }
 
@@ -45,14 +45,16 @@ public class CommandLineParser
     private static readonly List<string> s_cliBypassList = ["--help", "--version"];
     private RootCommand Root { get; init; }
 
-    // The command bodies stay synchronous until the native async port, the stop token is read through Program
-    private sealed class CommandHandler(Func<ParseResult, int> action)
-        : AsynchronousCommandLineAction
+    // The command bodies stay synchronous until the native async port
+    private sealed class CommandHandler(
+        Lifetime lifetime,
+        Func<Lifetime, CancellationToken, int> action
+    ) : AsynchronousCommandLineAction
     {
         public override Task<int> InvokeAsync(
             ParseResult parseResult,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(action(parseResult));
+        ) => Task.FromResult(action(lifetime, cancellationToken));
     }
 
     private readonly Option<LogEventLevel> _logLevelOption = new("--loglevel")
@@ -184,7 +186,7 @@ public class CommandLineParser
     };
 #endif
 
-    private RootCommand CreateRootCommand()
+    private RootCommand CreateRootCommand(Lifetime lifetime)
     {
         RootCommand rootCommand =
         [
@@ -205,7 +207,7 @@ public class CommandLineParser
             new("defaultsettings")
             {
                 Description = "Create default JSON settings file",
-                Action = new CommandHandler(_ => Program.DefaultSettingsCommand()),
+                Action = new CommandHandler(lifetime, (_, _) => Program.DefaultSettingsCommand()),
                 Options = { _settingsFileOption },
             }
         );
@@ -213,7 +215,9 @@ public class CommandLineParser
             new("checkfornewtools")
             {
                 Description = "Check for and download new tool versions",
-                Action = new CommandHandler(_ => Program.CheckForNewToolsCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.CheckForNewToolsCommand(owner.KillToken, stopToken)
+                ),
                 Options = { _settingsFileOption },
             }
         );
@@ -221,7 +225,9 @@ public class CommandLineParser
             new("process")
             {
                 Description = "Process media files",
-                Action = new CommandHandler(_ => Program.ProcessCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.ProcessCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -238,7 +244,9 @@ public class CommandLineParser
             new("monitor")
             {
                 Description = "Monitor file changes and process changed files",
-                Action = new CommandHandler(_ => Program.MonitorCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.MonitorCommand(owner.Fault, owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -254,7 +262,9 @@ public class CommandLineParser
             new("verify")
             {
                 Description = "Verify media container and stream integrity",
-                Action = new CommandHandler(_ => Program.VerifyCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.VerifyCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -269,7 +279,9 @@ public class CommandLineParser
             new("remux")
             {
                 Description = "Conditionally re-multiplex media files",
-                Action = new CommandHandler(_ => Program.ReMuxCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.ReMuxCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -283,7 +295,9 @@ public class CommandLineParser
             new("reencode")
             {
                 Description = "Conditionally re-encode media files",
-                Action = new CommandHandler(_ => Program.ReEncodeCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.ReEncodeCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -297,7 +311,9 @@ public class CommandLineParser
             new("deinterlace")
             {
                 Description = "Conditionally de-interlace media files",
-                Action = new CommandHandler(_ => Program.DeInterlaceCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.DeInterlaceCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -312,7 +328,9 @@ public class CommandLineParser
             new("removesubtitles")
             {
                 Description = "Remove all subtitle tracks",
-                Action = new CommandHandler(_ => Program.RemoveSubtitlesCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.RemoveSubtitlesCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -326,7 +344,9 @@ public class CommandLineParser
             new("removeclosedcaptions")
             {
                 Description = "Remove all closed caption tracks",
-                Action = new CommandHandler(_ => Program.RemoveClosedCaptionsCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.RemoveClosedCaptionsCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -341,7 +361,9 @@ public class CommandLineParser
             new("createsidecar")
             {
                 Description = "Create new sidecar files",
-                Action = new CommandHandler(_ => Program.CreateSidecarCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.CreateSidecarCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -355,7 +377,9 @@ public class CommandLineParser
             new("updatesidecar")
             {
                 Description = "Create or update sidecar files",
-                Action = new CommandHandler(_ => Program.UpdateSidecarCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.UpdateSidecarCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -369,7 +393,9 @@ public class CommandLineParser
             new("getsidecarinfo")
             {
                 Description = "Print media sidecar information",
-                Action = new CommandHandler(_ => Program.GetSidecarInfoCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.GetSidecarInfoCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -383,7 +409,9 @@ public class CommandLineParser
             new("getmediainfo")
             {
                 Description = "Print media file information",
-                Action = new CommandHandler(_ => Program.GetMediaInfoCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.GetMediaInfoCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -397,7 +425,9 @@ public class CommandLineParser
             new("gettoolinfo")
             {
                 Description = "Print media tool information",
-                Action = new CommandHandler(_ => Program.GetToolInfoCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.GetToolInfoCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -411,7 +441,9 @@ public class CommandLineParser
             new("gettagmap")
             {
                 Description = "Print media tool attribute mappings",
-                Action = new CommandHandler(_ => Program.GetTagMapCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.GetTagMapCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -425,7 +457,9 @@ public class CommandLineParser
             new("testmediainfo")
             {
                 Description = "Test parsing media tool information",
-                Action = new CommandHandler(_ => Program.TestMediaInfoCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.TestMediaInfoCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,
@@ -439,7 +473,9 @@ public class CommandLineParser
             new("getversioninfo")
             {
                 Description = "Print application and media tool version information",
-                Action = new CommandHandler(_ => Program.GetVersionInfoCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.GetVersionInfoCommand(owner.KillToken, stopToken)
+                ),
                 Options = { _settingsFileOption },
             }
         );
@@ -447,7 +483,7 @@ public class CommandLineParser
             new("createschema")
             {
                 Description = "Create JSON settings schema file",
-                Action = new CommandHandler(_ => Program.CreateSchemaCommand()),
+                Action = new CommandHandler(lifetime, (_, _) => Program.CreateSchemaCommand()),
                 Options = { _schemaFileOption },
             }
         );
@@ -455,7 +491,9 @@ public class CommandLineParser
             new("custom")
             {
                 Description = "Process media files using a custom plugin assembly",
-                Action = new CommandHandler(_ => Program.CustomCommand()),
+                Action = new CommandHandler(lifetime, (owner, stopToken) =>
+                    Program.CustomCommand(owner.KillToken, stopToken)
+                ),
                 Options =
                 {
                     _settingsFileOption,

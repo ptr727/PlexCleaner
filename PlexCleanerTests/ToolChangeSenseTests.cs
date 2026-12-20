@@ -155,7 +155,10 @@ public sealed class ToolChangeSenseTests : IDisposable
         SidecarFile sidecarFile = new(mediaFile);
         _ = sidecarFile.Read(out _).Should().BeTrue();
         sidecarFile.State = SidecarFile.StatesType.Verified;
-        _ = sidecarFile.Open().Should().BeTrue();
+        _ = sidecarFile
+            .Open(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
 
         JsonNode written = JsonNode.Parse(File.ReadAllText(sidecarPath))!;
         _ = written["State"]!.GetValue<int>().Should().Be((int)SidecarFile.StatesType.Verified);

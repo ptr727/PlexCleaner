@@ -41,12 +41,16 @@ public partial class FfProbe
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(out MediaToolInfo mediaToolInfo)
+        public override bool GetInstalledVersion(
+            out MediaToolInfo mediaToolInfo,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Get version info
             mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result)
+            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
                 && result.ExitCode == 0
                 && FfMpeg.Tool.GetVersion(result.StandardOutput, mediaToolInfo);
         }
@@ -58,6 +62,8 @@ public partial class FfProbe
             Command command,
             Func<FfMpegToolJsonSchema.Packet, bool> packetFunc,
             out string error,
+            CancellationToken killToken,
+            CancellationToken stopToken,
             [CallerMemberName] string operation = ""
         )
         {
@@ -65,6 +71,8 @@ public partial class FfProbe
             (bool ok, string packetError) = GetPacketsAsync(
                     command,
                     async packet => await Task.FromResult(packetFunc(packet)),
+                    killToken,
+                    stopToken,
                     operation
                 )
                 .GetAwaiter()
@@ -76,6 +84,8 @@ public partial class FfProbe
         public async Task<(bool result, string error)> GetPacketsAsync(
             Command command,
             Func<FfMpegToolJsonSchema.Packet, Task<bool>> packetFunc,
+            CancellationToken killToken,
+            CancellationToken stopToken,
             [CallerMemberName] string operation = ""
         )
         {
@@ -163,11 +173,13 @@ public partial class FfProbe
                 PipeTarget stdErrTarget = ToStringSummary(stdErrBuilder);
 
                 // Setup redirection
-                CommandTask<CommandResult> task = command
-                    .WithStandardOutputPipe(stdOutTarget)
-                    .WithStandardErrorPipe(stdErrTarget)
-                    .WithValidation(CommandResultValidation.None)
-                    .ExecuteAsync(CancellationToken.None, Program.CancelToken());
+                CommandTask<CommandResult> task = RunTool(
+                    command,
+                    stdOutTarget,
+                    stdErrTarget,
+                    killToken,
+                    stopToken
+                );
                 processId = task.ProcessId;
                 Log.Debug(
                     "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
@@ -204,7 +216,12 @@ public partial class FfProbe
             }
         }
 
-        public bool GetClosedCaptions(string fileName, out bool hasClosedCaptions)
+        public bool GetClosedCaptions(
+            string fileName,
+            out bool hasClosedCaptions,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Detect EIA-608/CTA-708 closed captions embedded in the video stream
             // analyze_frames decodes frames to surface the stream-level closed_captions flag
@@ -226,7 +243,14 @@ public partial class FfProbe
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(command, false, true, out BufferedCommandResult result);
+            bool executed = Execute(
+                command,
+                false,
+                true,
+                out BufferedCommandResult result,
+                killToken,
+                stopToken
+            );
             if (!executed)
             {
                 Metrics.OpAborted();
@@ -235,7 +259,7 @@ public partial class FfProbe
             Metrics.OpCompleted();
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName);
+                return LogFailedResult(result, fileName, stopToken);
             }
 
             // Any video stream reporting closed captions, FromJson throws on malformed output
@@ -254,7 +278,9 @@ public partial class FfProbe
 
         public bool GetStreamTimings(
             string fileName,
-            out Dictionary<int, (double Start, double Duration)> timings
+            out Dictionary<int, (double Start, double Duration)> timings,
+            CancellationToken killToken,
+            CancellationToken stopToken
         )
         {
             // Per-stream start and duration, used to verify a timestamp repair preserved A/V sync
@@ -273,13 +299,22 @@ public partial class FfProbe
                 .Build();
 
             // Execute command
-            if (!Execute(command, false, true, out BufferedCommandResult result))
+            if (
+                !Execute(
+                    command,
+                    false,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                )
+            )
             {
                 return false;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName);
+                return LogFailedResult(result, fileName, stopToken);
             }
 
             // FromJson throws on malformed output
@@ -299,7 +334,9 @@ public partial class FfProbe
         public bool GetAnalysisPackets(
             string fileName,
             Func<FfMpegToolJsonSchema.Packet, bool> packetFunc,
-            bool quickScan
+            bool quickScan,
+            CancellationToken killToken,
+            CancellationToken stopToken
         )
         {
             // Build command line
@@ -316,7 +353,7 @@ public partial class FfProbe
 
             // Get packet list
             Metrics.OpStarted();
-            bool got = GetPackets(command, packetFunc, out string error);
+            bool got = GetPackets(command, packetFunc, out string error, killToken, stopToken);
             // GetPackets is false on a non-zero exit where the scan still ran, count completion when it ran (exit 0 or stderr output), not on cancellation or a failure to start
             if (got || !string.IsNullOrEmpty(error))
             {
@@ -328,7 +365,7 @@ public partial class FfProbe
             }
             if (!got)
             {
-                if (Program.IsCancelledError())
+                if (stopToken.IsCancellationRequested)
                 {
                     Log.Warning("Cancelled getting analysis packets : {FileName}", fileName);
                     return false;
@@ -340,14 +377,24 @@ public partial class FfProbe
             return true;
         }
 
-        public bool GetMediaProps(string fileName, out MediaProps mediaProps)
+        public bool GetMediaProps(
+            string fileName,
+            out MediaProps mediaProps,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             mediaProps = null!;
-            return GetMediaPropsJson(fileName, out string json)
+            return GetMediaPropsJson(fileName, out string json, killToken, stopToken)
                 && GetMediaPropsFromJson(json, fileName, out mediaProps);
         }
 
-        public bool GetMediaPropsJson(string fileName, out string json)
+        public bool GetMediaPropsJson(
+            string fileName,
+            out string json,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Do not use analyze_frames, it would add closed_captions, film_grain, nb_read_frames but forces full decode of every stream
 
@@ -361,13 +408,22 @@ public partial class FfProbe
                 .Build();
 
             // Execute command
-            if (!Execute(command, false, true, out BufferedCommandResult result))
+            if (
+                !Execute(
+                    command,
+                    false,
+                    true,
+                    out BufferedCommandResult result,
+                    killToken,
+                    stopToken
+                )
+            )
             {
                 return false;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName);
+                return LogFailedResult(result, fileName, stopToken);
             }
             string warning = CleanForLog(result.StandardError.Trim());
             if (!string.IsNullOrEmpty(warning))

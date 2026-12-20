@@ -61,29 +61,33 @@ public sealed class DtsTimestampRepairPlugin : IProcessPlugin
         return parts.Length >= 2 ? $"{parts[0]}.{parts[1]}" : version;
     }
 
-    public bool ProcessFile(string fileName)
+    public Task<bool> ProcessFileAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // The driver passes every file, skip anything that is not a Matroska file
         if (!SidecarFile.IsMkvFile(fileName))
         {
-            return true;
+            return Task.FromResult(true);
         }
 
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps())
+        if (!processFile.GetMediaProps(killToken, stopToken))
         {
-            return false;
+            return Task.FromResult(false);
         }
 
         // Only revisit files a previous run gave up on
         if (!processFile.State.HasFlag(SidecarFile.StatesType.RepairFailed))
         {
-            return true;
+            return Task.FromResult(true);
         }
 
         // Re-verify and losslessly repair a demux-visible DTS. Clear RepairFailed only on success.
         // An unrepairable DTS stays reported. RepairTimestamps keeps the sidecar in sync.
         bool modified = false;
-        return processFile.RepairTimestamps(ref modified);
+        return Task.FromResult(processFile.RepairTimestamps(ref modified, killToken, stopToken));
     }
 }

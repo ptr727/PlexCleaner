@@ -101,7 +101,15 @@ public sealed class ReplaceOriginalTests : IDisposable
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
         bool modified = false;
-        _ = processFile.DeInterlace(false, ref modified).Should().Be(undefinedVideo);
+        _ = processFile
+            .DeInterlace(
+                false,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .Be(undefinedVideo);
 
         _ = modified.Should().Be(undefinedVideo);
         if (undefinedVideo)
@@ -145,7 +153,14 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.VerifyAndRepair(ref modified).Should().BeFalse();
+        _ = processFile
+            .VerifyAndRepair(
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
 
         _ = modified.Should().BeFalse();
         _ = processFile
@@ -167,7 +182,10 @@ public sealed class ReplaceOriginalTests : IDisposable
     )
     {
         ProcessFile processFile = new(FakeTools.CopyUnverifiedSample(_directory, state));
-        _ = processFile.GetMediaProps().Should().BeTrue();
+        _ = processFile
+            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+            .Should()
+            .BeTrue();
         return processFile;
     }
 
@@ -207,7 +225,9 @@ public sealed class ReplaceOriginalTests : IDisposable
             mediaFile,
             new SelectMediaProps(processFile.FfProbeProps, true),
             processFile.MkvMergeProps,
-            out string outputName
+            out string outputName,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
         );
 
         _ = converted.Should().Be(success);
@@ -260,7 +280,12 @@ public sealed class ReplaceOriginalTests : IDisposable
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
         bool modified = false;
-        bool deInterlaced = processFile.DeInterlace(false, ref modified);
+        bool deInterlaced = processFile.DeInterlace(
+            false,
+            ref modified,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
         _ = deInterlaced.Should().Be(success);
         _ = modified.Should().Be(success);
@@ -310,7 +335,15 @@ public sealed class ReplaceOriginalTests : IDisposable
 
         bool modified = false;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            processFile.DeInterlace(false, ref modified).Should().BeTrue()
+            processFile
+                .DeInterlace(
+                    false,
+                    ref modified,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+                .Should()
+                .BeTrue()
         );
 
         List<LogEvent> captionWarnings =
@@ -355,7 +388,15 @@ public sealed class ReplaceOriginalTests : IDisposable
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
         bool modified = false;
-        _ = processFile.DeInterlace(false, ref modified).Should().BeTrue();
+        _ = processFile
+            .DeInterlace(
+                false,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
 
         _ = File.Exists(ffProbe + ".ran").Should().BeFalse();
     }
@@ -447,7 +488,11 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
 
         bool modified = false;
-        bool repaired = processFile.RepairTimestamps(ref modified);
+        bool repaired = processFile.RepairTimestamps(
+            ref modified,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
         _ = repaired.Should().Be(success);
         _ = modified.Should().Be(success);
@@ -492,7 +537,15 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
 
         bool modified = false;
-        _ = processFile.ReEncode(false, ref modified).Should().BeTrue();
+        _ = processFile
+            .ReEncode(
+                false,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
 
         SidecarFile.StatesType expected =
             SidecarFile.StatesType.ReEncoded
@@ -554,7 +607,15 @@ public sealed class ReplaceOriginalTests : IDisposable
                 break;
         }
 
-        _ = PlexCleaner.Convert.RestoreLanguageTags(tempName, languageProps).Should().Be(success);
+        _ = PlexCleaner
+            .Convert.RestoreLanguageTags(
+                tempName,
+                languageProps,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .Be(success);
 
         _ = File.Exists(propEditLog).Should().Be(success);
         if (success)
@@ -618,7 +679,12 @@ public sealed class ReplaceOriginalTests : IDisposable
         File.WriteAllText(tempName, "ffmpeg");
 
         _ = PlexCleaner
-            .Convert.RestoreLanguageTags(tempName, processFile.MkvMergeProps)
+            .Convert.RestoreLanguageTags(
+                tempName,
+                processFile.MkvMergeProps,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeFalse();
         _ = File.Exists(propEditLog).Should().BeFalse();
@@ -643,7 +709,12 @@ public sealed class ReplaceOriginalTests : IDisposable
         processFile.FfProbeProps.Video[0].Format = "h264";
 
         bool modified = false;
-        bool removed = processFile.RemoveClosedCaptions(false, ref modified);
+        bool removed = processFile.RemoveClosedCaptions(
+            false,
+            ref modified,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
         _ = removed.Should().Be(success);
         _ = modified.Should().Be(success);
@@ -708,7 +779,15 @@ public sealed class ReplaceOriginalTests : IDisposable
 
         ProcessFile processFile = new(aviFile);
         bool modified = false;
-        _ = processFile.RemuxByExtension(false, ref modified).Should().BeTrue();
+        _ = processFile
+            .RemuxByExtension(
+                false,
+                ref modified,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeTrue();
 
         _ = modified.Should().BeTrue();
         _ = processFile.FileInfo.FullName.Should().Be(mkvFile);
@@ -752,7 +831,13 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
 
         _ = PlexCleaner
-            .Convert.ReMuxToMkv(mediaFile, processFile.MkvMergeProps, out string outputName)
+            .Convert.ReMuxToMkv(
+                mediaFile,
+                processFile.MkvMergeProps,
+                out string outputName,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
             .Should()
             .BeTrue();
 

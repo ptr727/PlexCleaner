@@ -80,36 +80,64 @@ public class MediaProps(MediaTool.ToolType parser, string fileName)
         FileInfo fileInfo,
         out MediaProps ffProbe,
         out MediaProps mkvMerge,
-        out MediaProps mediaInfo
+        out MediaProps mediaInfo,
+        CancellationToken killToken,
+        CancellationToken stopToken
     )
     {
         mkvMerge = null!;
         mediaInfo = null!;
-        return GetMediaProps(fileInfo, MediaTool.ToolType.FfProbe, out ffProbe)
-            && GetMediaProps(fileInfo, MediaTool.ToolType.MkvMerge, out mkvMerge)
-            && GetMediaProps(fileInfo, MediaTool.ToolType.MediaInfo, out mediaInfo);
+        return GetMediaProps(
+                fileInfo,
+                MediaTool.ToolType.FfProbe,
+                out ffProbe,
+                killToken,
+                stopToken
+            )
+            && GetMediaProps(
+                fileInfo,
+                MediaTool.ToolType.MkvMerge,
+                out mkvMerge,
+                killToken,
+                stopToken
+            )
+            && GetMediaProps(
+                fileInfo,
+                MediaTool.ToolType.MediaInfo,
+                out mediaInfo,
+                killToken,
+                stopToken
+            );
     }
 
     // Will throw on failure
     public static bool GetMediaProps(
         FileInfo fileInfo,
         MediaTool.ToolType parser,
-        out MediaProps mediaProps
+        out MediaProps mediaProps,
+        CancellationToken killToken,
+        CancellationToken stopToken
     ) =>
         // Use the specified stream parser tool
         parser switch
         {
             MediaTool.ToolType.MediaInfo => Tools.MediaInfo.GetMediaProps(
                 fileInfo.FullName,
-                out mediaProps
+                out mediaProps,
+                killToken,
+                stopToken
             ),
             MediaTool.ToolType.MkvMerge => Tools.MkvMerge.GetMediaProps(
                 fileInfo.FullName,
-                out mediaProps
+                out mediaProps,
+                killToken,
+                stopToken
             ),
             MediaTool.ToolType.FfProbe => Tools.FfProbe.GetMediaProps(
                 fileInfo.FullName,
-                out mediaProps
+                out mediaProps,
+                killToken,
+                stopToken
             ),
             MediaTool.ToolType.None => throw new NotImplementedException(),
             MediaTool.ToolType.FfMpeg => throw new NotImplementedException(),

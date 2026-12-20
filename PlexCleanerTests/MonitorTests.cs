@@ -55,7 +55,7 @@ public sealed class MonitorTests : IDisposable
     {
         using CancellationTokenSource cancelSource = new();
         Task<bool> monitorTask = Task.Run(
-            () => monitor.MonitorFolders([folder], cancelSource.Token),
+            () => monitor.MonitorFolders([folder], CancellationToken.None, cancelSource.Token),
             TestContext.Current.CancellationToken
         );
         _ = SpinWait.SpinUntil(condition, s_bound);
@@ -71,6 +71,7 @@ public sealed class MonitorTests : IDisposable
         _ = monitor
             .MonitorFolders(
                 [$"\"{Path.Combine(_directory, "missing")}\""],
+                TestContext.Current.CancellationToken,
                 TestContext.Current.CancellationToken
             )
             .Should()
@@ -86,6 +87,7 @@ public sealed class MonitorTests : IDisposable
         _ = monitor
             .MonitorFolders(
                 [_directory, Path.Combine(_directory, "missing")],
+                TestContext.Current.CancellationToken,
                 TestContext.Current.CancellationToken
             )
             .Should()
