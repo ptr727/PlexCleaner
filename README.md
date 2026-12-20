@@ -337,13 +337,13 @@ For one-time processing, see the [Getting Started](#getting-started-) example or
 
 **Prerequisites:**
 
-- For pre-compiled binaries: Install [.NET Runtime][dotnet-install-windows-link] (smaller, runtime only).
-- For compiling from source: Install [.NET SDK][dotnet-download-link] (includes build tools).
+- For pre-compiled binaries: Install the [.NET 11 Runtime][dotnet-install-windows-link] (smaller, runtime only).
+- For compiling from source: Install the [.NET 11 SDK][dotnet-download-link] (includes build tools).
 
 **Installation Steps:**
 
 1. Download [PlexCleaner][releases-latest-link] and extract the pre-compiled binaries.
-   - Or compile from [code][clone-link] using [Visual Studio][visualstudio-link] or [VSCode][vscode-link] with the .NET SDK.
+   - Or compile from [code][clone-link] using [Visual Studio][visualstudio-link] or [VSCode][vscode-link] with the .NET 11 SDK.
 
 2. Create a default JSON settings file using the `defaultsettings` command:
    - `PlexCleaner defaultsettings --settingsfile PlexCleaner.json`
@@ -379,7 +379,7 @@ For one-time processing, see the [Getting Started](#getting-started-) example or
 - Manually install the 3rd party tools, e.g. following steps similar to the [Docker](./Docker) file commands.
 - For pre-compiled binaries: Install the [.NET 11 Runtime][dotnet-install-linux-link].
 - Download [PlexCleaner][releases-latest-link] and extract the pre-compiled binaries matching your platform.
-- Or compile from [code][clone-link] using the [.NET SDK][dotnet-install-linux-link].
+- Or compile from [code][clone-link] using the [.NET 11 SDK][dotnet-install-linux-link].
 - Create a default JSON settings file using the `defaultsettings` command:
   - `./PlexCleaner defaultsettings --settingsfile PlexCleaner.json`
   - Modify the settings to suit your needs.
