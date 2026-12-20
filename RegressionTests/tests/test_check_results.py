@@ -342,7 +342,7 @@ class OutputTracksTests(unittest.TestCase):
 class NormalizedLinesTests(unittest.TestCase):
     def test_run_noise_normalized(self) -> None:
         def run(n: int) -> str:
-            banner = [f"Application Version : 3.24.{n}", f"Runtime Version : .NET 10.0.{n}"]
+            banner = [f"Application Version : 3.24.{n}", f"Runtime Version : .NET 11.0.{n}"]
             texts = [
                 f"Settings : /Test/Config/3.24.{n}/PlexCleaner.json, ProcessId: {100 + n}",
                 f'ProcessFiles ({n}.25%) Before : "/Test/Media/a.mkv"',

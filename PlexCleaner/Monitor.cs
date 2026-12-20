@@ -4,9 +4,10 @@ public class Monitor
 {
     private readonly List<FileSystemWatcher> _watcher = [];
 
-    private readonly Dictionary<string, DateTime> _watchFolders = new(
-        StringComparer.OrdinalIgnoreCase
-    );
+    private readonly Dictionary<string, DateTime> _watchFolders =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
 
     private readonly Lock _watchLock = new();
 
