@@ -29,18 +29,18 @@ public partial class HandBrake
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(
-            out MediaToolInfo mediaToolInfo,
+        public override MediaToolInfo? GetInstalledVersion(
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Get version info
-            mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
+            MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
-                && result.ExitCode == 0
-                && GetVersion(result.StandardOutput, mediaToolInfo);
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
+                ? mediaToolInfo
+                : null;
         }
 
         public static bool GetVersion(string text, MediaToolInfo mediaToolInfo)
@@ -63,17 +63,18 @@ public partial class HandBrake
             return true;
         }
 
-        protected override bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo)
+        protected override MediaToolInfo? GetLatestVersionWindows()
         {
-            mediaToolInfo = new MediaToolInfo(this);
+            MediaToolInfo mediaToolInfo = new(this);
             try
             {
                 // Get the latest release version number from github releases
                 // https://github.com/HandBrake/HandBrake
                 const string repo = "HandBrake/HandBrake";
-                if (!GetLatestGitHubRelease(repo, out string version))
+                string? version = GetLatestGitHubRelease(repo);
+                if (version == null)
                 {
-                    return false;
+                    return null;
                 }
                 mediaToolInfo.Version = version;
 
@@ -90,9 +91,9 @@ public partial class HandBrake
             }
             catch (Exception e) when (Log.Logger.LogAndHandle(e))
             {
-                return false;
+                return null;
             }
-            return true;
+            return mediaToolInfo;
         }
 
         // Parse a HandBrake --json line to a fraction, or null. Progress is 0..1 across scan, work, and mux.
@@ -142,15 +143,8 @@ public partial class HandBrake
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(
-                command,
-                true,
-                true,
-                out BufferedCommandResult result,
-                killToken,
-                stopToken
-            );
-            if (!executed)
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            if (result == null)
             {
                 Metrics.OpAborted();
                 return false;

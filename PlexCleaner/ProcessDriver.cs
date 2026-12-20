@@ -416,43 +416,37 @@ public static class ProcessDriver
                 // Get media information
                 Log.Debug("Reading media information : {FileName}", fileName);
                 int ret = 0;
-                if (
-                    Tools.MediaInfo.GetMediaProps(
-                        fileInfo.FullName,
-                        out MediaProps mediaInfoProps,
-                        killToken,
-                        stopToken
-                    )
-                )
+                MediaProps? mediaInfoProps = Tools.MediaInfo.GetMediaProps(
+                    fileInfo.FullName,
+                    killToken,
+                    stopToken
+                );
+                if (mediaInfoProps != null)
                 {
                     mediaInfoProps.WriteLine();
                     ret++;
                 }
-                if (
-                    Tools.MkvMerge.GetMediaProps(
-                        fileInfo.FullName,
-                        out MediaProps mkvMergeProps,
-                        killToken,
-                        stopToken
-                    )
-                )
+                MediaProps? mkvMergeProps = Tools.MkvMerge.GetMediaProps(
+                    fileInfo.FullName,
+                    killToken,
+                    stopToken
+                );
+                if (mkvMergeProps != null)
                 {
                     mkvMergeProps.WriteLine();
                     ret++;
                 }
-                if (
-                    Tools.FfProbe.GetMediaProps(
-                        fileInfo.FullName,
-                        out MediaProps ffProbeProps,
-                        killToken,
-                        stopToken
-                    )
-                )
+                MediaProps? ffProbeProps = Tools.FfProbe.GetMediaProps(
+                    fileInfo.FullName,
+                    killToken,
+                    stopToken
+                );
+                if (ffProbeProps != null)
                 {
                     ffProbeProps.WriteLine();
                     ret++;
                 }
-                if (ret != 3)
+                if (mediaInfoProps == null || mkvMergeProps == null || ffProbeProps == null)
                 {
                     return false;
                 }
@@ -544,24 +538,12 @@ public static class ProcessDriver
             {
                 // Get media tool information
                 if (
-                    !Tools.MediaInfo.GetMediaPropsJson(
-                        fileName,
-                        out string mediaInfoXml,
-                        killToken,
-                        stopToken
-                    )
-                    || !Tools.MkvMerge.GetMediaPropsJson(
-                        fileName,
-                        out string mkvMergeJson,
-                        killToken,
-                        stopToken
-                    )
-                    || !Tools.FfProbe.GetMediaPropsJson(
-                        fileName,
-                        out string ffProbeJson,
-                        killToken,
-                        stopToken
-                    )
+                    Tools.MediaInfo.GetMediaPropsJson(fileName, killToken, stopToken)
+                        is not { } mediaInfoXml
+                    || Tools.MkvMerge.GetMediaPropsJson(fileName, killToken, stopToken)
+                        is not { } mkvMergeJson
+                    || Tools.FfProbe.GetMediaPropsJson(fileName, killToken, stopToken)
+                        is not { } ffProbeJson
                 )
                 {
                     Log.Error("Failed to read media tool info : {FileName}", fileName);

@@ -50,14 +50,13 @@ public abstract partial class MediaTool
     protected abstract string GetToolNameLinux();
 
     // Installed version information retrieved from the tool commandline
-    public abstract bool GetInstalledVersion(
-        out MediaToolInfo mediaToolInfo,
+    public abstract MediaToolInfo? GetInstalledVersion(
         CancellationToken killToken,
         CancellationToken stopToken
     );
 
     // Latest downloadable version
-    protected abstract bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo);
+    protected abstract MediaToolInfo? GetLatestVersionWindows();
 
     public Version? MinimumVersion => GetMinimum()?.Version;
 
@@ -188,15 +187,15 @@ public abstract partial class MediaTool
 
     protected string GetToolFolder() => Tools.CombineToolPath(GetToolFamily().ToString());
 
-    public bool GetLatestVersion(out MediaToolInfo mediaToolInfo) =>
+    public MediaToolInfo? GetLatestVersion() =>
         RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-            ? GetLatestVersionWindows(out mediaToolInfo)
+            ? GetLatestVersionWindows()
             : throw new NotImplementedException();
 
-    protected bool GetLatestGitHubRelease(string repo, out string version)
+    protected string? GetLatestGitHubRelease(string repo)
     {
         Log.Debug("{Tool} : Getting latest version from GitHub : {Repo}", GetToolFamily(), repo);
-        return GitHubRelease.GetLatestRelease(repo, out version);
+        return GitHubRelease.GetLatestRelease(repo);
     }
 
     // The one function that starts every child tool
@@ -227,13 +226,12 @@ public abstract partial class MediaTool
         }
     }
 
-    public bool Execute(
+    public BufferedCommandResult? Execute(
         Command command,
-        out BufferedCommandResult bufferedCommandResult,
         CancellationToken killToken,
         CancellationToken stopToken,
         [CallerMemberName] string operation = ""
-    ) => Execute(command, false, false, out bufferedCommandResult, killToken, stopToken, operation);
+    ) => Execute(command, false, false, killToken, stopToken, operation);
 
     // Stream carrying tool error text; stderr by default, stdout for the mkvtoolnix tools
     protected virtual string GetErrorOutput(BufferedCommandResult result) => result.StandardError;
@@ -341,17 +339,15 @@ public abstract partial class MediaTool
         return builder.ToString().Trim();
     }
 
-    public bool Execute(
+    public BufferedCommandResult? Execute(
         Command command,
         bool stdOutSummary,
         bool stdErrSummary,
-        out BufferedCommandResult bufferedCommandResult,
         CancellationToken killToken,
         CancellationToken stopToken,
         [CallerMemberName] string operation = ""
     )
     {
-        bufferedCommandResult = null!;
         int processId = -1;
         long startTimestamp = Stopwatch.GetTimestamp();
         try
@@ -382,7 +378,7 @@ public abstract partial class MediaTool
             );
 
             CommandResult commandResult = task.Task.GetAwaiter().GetResult();
-            bufferedCommandResult = new(
+            BufferedCommandResult bufferedCommandResult = new(
                 commandResult.ExitCode,
                 commandResult.StartTime,
                 commandResult.ExitTime,
@@ -393,17 +389,17 @@ public abstract partial class MediaTool
             {
                 ToolErrorScope.Record();
             }
-            return task.Task.IsCompletedSuccessfully;
+            return task.Task.IsCompletedSuccessfully ? bufferedCommandResult : null;
         }
         catch (OperationCanceledException)
         {
             RecordCancelledExecution(operation, processId, command.Arguments);
-            return false;
+            return null;
         }
         catch (Exception e) when (Log.Logger.LogAndHandle(e))
         {
             ToolErrorScope.Record();
-            return false;
+            return null;
         }
         finally
         {
@@ -414,16 +410,14 @@ public abstract partial class MediaTool
         }
     }
 
-    public bool ExecuteStreamStdErr(
+    public int? ExecuteStreamStdErr(
         Command command,
         Action<string> lineAction,
-        out int exitCode,
         CancellationToken killToken,
         CancellationToken stopToken,
         [CallerMemberName] string operation = ""
     )
     {
-        exitCode = -1;
         int processId = -1;
         long startTimestamp = Stopwatch.GetTimestamp();
         try
@@ -461,18 +455,17 @@ public abstract partial class MediaTool
             );
 
             CommandResult commandResult = task.Task.GetAwaiter().GetResult();
-            exitCode = commandResult.ExitCode;
-            return task.Task.IsCompletedSuccessfully;
+            return task.Task.IsCompletedSuccessfully ? commandResult.ExitCode : null;
         }
         catch (OperationCanceledException)
         {
             RecordCancelledExecution(operation, processId, command.Arguments);
-            return false;
+            return null;
         }
         catch (Exception e) when (Log.Logger.LogAndHandle(e))
         {
             ToolErrorScope.Record();
-            return false;
+            return null;
         }
         finally
         {

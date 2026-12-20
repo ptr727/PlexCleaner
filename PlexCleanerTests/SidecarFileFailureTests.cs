@@ -46,7 +46,7 @@ public sealed class SidecarFileFailureTests : IDisposable
         SidecarFile sidecarFile = new(mediaFile);
         bool read = true;
 
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() => read = sidecarFile.Read(out _));
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() => read = sidecarFile.Read());
 
         _ = read.Should().BeFalse();
         _ = LogCapture
@@ -68,7 +68,7 @@ public sealed class SidecarFileFailureTests : IDisposable
         SidecarFile sidecarFile = new(mediaFile);
         bool read = true;
 
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() => read = sidecarFile.Read(out _));
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() => read = sidecarFile.Read());
 
         _ = read.Should().BeFalse();
         _ = LogCapture
@@ -82,7 +82,7 @@ public sealed class SidecarFileFailureTests : IDisposable
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         SidecarFile sidecarFile = new(mediaFile);
-        _ = sidecarFile.Read(out _).Should().BeTrue();
+        _ = sidecarFile.Read().Should().BeTrue();
         File.Delete(SidecarPath(mediaFile));
         _ = Directory.CreateDirectory(SidecarPath(mediaFile));
         sidecarFile.State = SidecarFile.StatesType.Verified;

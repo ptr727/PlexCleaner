@@ -26,21 +26,12 @@ public class ToolFailureLogFormatTests
 
         protected override string GetToolNameLinux() => "test";
 
-        public override bool GetInstalledVersion(
-            out MediaToolInfo mediaToolInfo,
+        public override MediaToolInfo? GetInstalledVersion(
             CancellationToken killToken,
             CancellationToken stopToken
-        )
-        {
-            mediaToolInfo = null!;
-            return false;
-        }
+        ) => null;
 
-        protected override bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo)
-        {
-            mediaToolInfo = null!;
-            return false;
-        }
+        protected override MediaToolInfo? GetLatestVersionWindows() => null;
 
         public bool InvokeLogFailedResult(
             BufferedCommandResult result,

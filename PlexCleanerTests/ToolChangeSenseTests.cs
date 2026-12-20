@@ -59,7 +59,7 @@ public sealed class ToolChangeSenseTests : IDisposable
         }
 
         SidecarFile sidecarFile = new(mediaFile);
-        _ = sidecarFile.Read(out _).Should().BeTrue();
+        _ = sidecarFile.Read().Should().BeTrue();
 
         _ = sidecarFile.IsMediaAndToolsCurrent(false).Should().Be(expectedCurrent);
     }
@@ -85,7 +85,7 @@ public sealed class ToolChangeSenseTests : IDisposable
                 break;
         }
         SidecarFile sidecarFile = new(mediaFile);
-        _ = sidecarFile.Read(out _).Should().BeTrue();
+        _ = sidecarFile.Read().Should().BeTrue();
         bool current = true;
 
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
@@ -122,7 +122,7 @@ public sealed class ToolChangeSenseTests : IDisposable
         Tools.FfProbe.Info = new MediaToolInfo(Tools.FfProbe) { Version = "99.0" };
 
         SidecarFile sidecarFile = new(mediaFile);
-        _ = sidecarFile.Read(out _).Should().BeTrue();
+        _ = sidecarFile.Read().Should().BeTrue();
 
         foreach (
             SidecarFile.StatesType state in new[]
@@ -153,7 +153,7 @@ public sealed class ToolChangeSenseTests : IDisposable
         Tools.FfProbe.Info = new MediaToolInfo(Tools.FfProbe) { Version = "99.0" };
 
         SidecarFile sidecarFile = new(mediaFile);
-        _ = sidecarFile.Read(out _).Should().BeTrue();
+        _ = sidecarFile.Read().Should().BeTrue();
         sidecarFile.State = SidecarFile.StatesType.Verified;
         _ = sidecarFile
             .Open(CancellationToken.None, TestContext.Current.CancellationToken)

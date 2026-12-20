@@ -147,7 +147,8 @@ public static class Program
         // Get the latest release version from github releases, skip on download failure (already logged)
         // E.g. 1.2.3
         const string repo = "ptr727/PlexCleaner";
-        if (!GitHubRelease.GetLatestRelease(repo, out string latest))
+        string? latest = GitHubRelease.GetLatestRelease(repo);
+        if (latest == null)
         {
             return;
         }

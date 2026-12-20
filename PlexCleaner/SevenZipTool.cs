@@ -25,18 +25,18 @@ public partial class SevenZip
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(
-            out MediaToolInfo mediaToolInfo,
+        public override MediaToolInfo? GetInstalledVersion(
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Get version info
-            mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
+            MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
-                && result.ExitCode == 0
-                && GetVersion(result.StandardOutput, mediaToolInfo);
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
+                ? mediaToolInfo
+                : null;
         }
 
         public static bool GetVersion(string text, MediaToolInfo mediaToolInfo)
@@ -60,19 +60,20 @@ public partial class SevenZip
             return true;
         }
 
-        protected override bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo)
+        protected override MediaToolInfo? GetLatestVersionWindows()
         {
             // Initialize
-            mediaToolInfo = new MediaToolInfo(this);
+            MediaToolInfo mediaToolInfo = new(this);
 
             try
             {
                 // Get the latest release version number from github releases
                 // https://github.com/ip7z/7zip
                 const string repo = "ip7z/7zip";
-                if (!GetLatestGitHubRelease(repo, out string version))
+                string? version = GetLatestGitHubRelease(repo);
+                if (version == null)
                 {
-                    return false;
+                    return null;
                 }
                 mediaToolInfo.Version = version;
 
@@ -90,9 +91,9 @@ public partial class SevenZip
             }
             catch (Exception e) when (Log.Logger.LogAndHandle(e))
             {
-                return false;
+                return null;
             }
-            return true;
+            return mediaToolInfo;
         }
 
         public override bool Update(
@@ -154,7 +155,8 @@ public partial class SevenZip
                 .Build();
 
             // Execute command
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result != null
                 && (result.ExitCode == 0 || LogFailedResult(result, inputFile, stopToken));
         }
 
@@ -178,7 +180,8 @@ public partial class SevenZip
             }
 
             // Get the latest version of 7z
-            if (!GetLatestVersionWindows(out MediaToolInfo mediaToolInfo))
+            MediaToolInfo? mediaToolInfo = GetLatestVersionWindows();
+            if (mediaToolInfo == null)
             {
                 return false;
             }

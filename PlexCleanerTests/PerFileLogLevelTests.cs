@@ -241,7 +241,7 @@ public class PerFileLogLevelSidecarTests : SamplesFixture
         SidecarFile sidecar = new(GetSampleFilePath("Sidecar.State.mkv"));
         using IDisposable scope = PerFileLogLevel.BeginScope(LogEventLevel.Warning);
 
-        _ = sidecar.Read(out _, false).Should().BeTrue();
+        _ = sidecar.Read(false).Success.Should().BeTrue();
         _ = sidecar.State.Should().HaveFlag(SidecarFile.StatesType.SetLanguage);
         _ = sidecar.State.Should().HaveFlag(SidecarFile.StatesType.ReMuxed);
         _ = filter.IsEnabled(LogEventFactory.Create(LogEventLevel.Information)).Should().BeFalse();

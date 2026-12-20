@@ -283,7 +283,8 @@ public sealed class ScanStateTests : IDisposable
         Tools.FfProbe.Info = new MediaToolInfo(Tools.FfProbe) { Version = "99.0" };
 
         SidecarFile sidecarFileState = new(mediaFile);
-        _ = sidecarFileState.Read(out bool current).Should().BeTrue();
+        (bool read, bool current) = sidecarFileState.Read(true);
+        _ = read.Should().BeTrue();
         _ = current.Should().BeFalse();
         _ = sidecarFileState.State.Should().Be(stored);
     }

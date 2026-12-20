@@ -75,7 +75,7 @@ public class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subtitl
         }
 
         // Parse the track number
-        if (!MediaInfo.Tool.ParseSubTrack(track.Id, out long trackId))
+        if (MediaInfo.Tool.ParseSubTrack(track.Id) is not { } trackId)
         {
             Log.Error(
                 "{Parser} : {Type} : Failed to parse closed caption sub-track number : Id: {Id}, Container: {Container} : {FileName}",

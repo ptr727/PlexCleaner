@@ -30,7 +30,7 @@ public class FfMpegIdetDecisionTests
                 Undetermined = und,
             },
         };
-        bool interlaced = idet.IsInterlaced(out string reason);
+        (bool interlaced, string reason) = idet.IsInterlacedWithReason();
         _ = interlaced.Should().Be(expected);
 
         // The reason string leads with the verdict and carries the frame counts
@@ -82,7 +82,7 @@ public class FfMpegIdetDecisionTests
                 Undetermined = und,
             },
         };
-        _ = idet.IsInterlaced(out string reason);
+        (_, string reason) = idet.IsInterlacedWithReason();
         _ = reason.Should().Contain(fragment);
     }
 

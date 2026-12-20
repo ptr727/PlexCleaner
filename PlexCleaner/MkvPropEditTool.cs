@@ -29,21 +29,23 @@ public partial class MkvPropEdit
         protected override string GetErrorOutput(BufferedCommandResult result) =>
             result.StandardOutput;
 
-        public override bool GetInstalledVersion(
-            out MediaToolInfo mediaToolInfo,
+        public override MediaToolInfo? GetInstalledVersion(
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Get version info
-            mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
+            MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
-                && result.ExitCode == 0
-                && MkvMerge.Tool.GetVersion(result.StandardOutput, mediaToolInfo);
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return
+                result is { ExitCode: 0 }
+                && MkvMerge.Tool.GetVersion(result.StandardOutput, mediaToolInfo)
+                ? mediaToolInfo
+                : null;
         }
 
-        protected override bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo) =>
+        protected override MediaToolInfo? GetLatestVersionWindows() =>
             throw new NotImplementedException();
 
         public bool SetTrackLanguage(
@@ -80,7 +82,8 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
@@ -116,7 +119,8 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
@@ -150,7 +154,8 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
@@ -191,7 +196,8 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
@@ -224,7 +230,8 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
     }

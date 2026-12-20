@@ -5,11 +5,10 @@ namespace PlexCleaner;
 
 public static class Convert
 {
-    public static bool ConvertToMkv(
+    public static (bool Success, string OutputName) ConvertToMkv(
         string inputName,
         SelectMediaProps selectMediaProps,
         MediaProps languageProps,
-        out string outputName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -18,7 +17,7 @@ public static class Convert
 
         // Create a MKV and temp filename based on the input name
         // Input may already be MKV file
-        outputName = Path.ChangeExtension(inputName, ".mkv");
+        string outputName = Path.ChangeExtension(inputName, ".mkv");
         string tempName = Path.ChangeExtension(inputName, ".tmp1");
         Debug.Assert(inputName != tempName);
 
@@ -30,50 +29,56 @@ public static class Convert
         {
             Log.Error("Failed to reencode using FfMpeg : {FileName}", inputName);
             File.Delete(tempName);
-            return false;
+            return (false, outputName);
         }
 
         if (!ReMux(tempName, killToken, stopToken))
         {
             File.Delete(tempName);
-            return false;
+            return (false, outputName);
         }
 
         if (!RestoreLanguageTags(tempName, languageProps, killToken, stopToken))
         {
             File.Delete(tempName);
-            return false;
+            return (false, outputName);
         }
 
         ReplaceInput(inputName, tempName, outputName);
-        return true;
+        return (true, outputName);
     }
 
-    public static bool ReMuxToMkv(
+    public static (bool Success, string OutputName) ReMuxToMkv(
         string inputName,
         MediaProps? languageProps,
-        out string outputName,
         CancellationToken killToken,
         CancellationToken stopToken
-    ) => ReMuxToMkv(inputName, languageProps, out outputName, out _, killToken, stopToken);
+    )
+    {
+        (bool success, string outputName, _) = ReMuxToMkvRejected(
+            inputName,
+            languageProps,
+            killToken,
+            stopToken
+        );
+        return (success, outputName);
+    }
 
-    public static bool ReMuxToMkv(
+    public static (bool Success, string OutputName, bool Rejected) ReMuxToMkvRejected(
         string inputName,
         MediaProps? languageProps,
-        out string outputName,
-        out bool rejected,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // This function will try both MkvMerge and FfMpeg
-        rejected = false;
+        bool rejected = false;
 
         // Match the logic in ConvertToMKV()
 
         // Create a MKV and temp filename based on the input name
         // Input may already be MKV file
-        outputName = Path.ChangeExtension(inputName, ".mkv");
+        string outputName = Path.ChangeExtension(inputName, ".mkv");
         string tempName = Path.ChangeExtension(inputName, ".tmp2");
         Debug.Assert(inputName != tempName);
 
@@ -91,7 +96,7 @@ public static class Convert
             // Cancel requested
             if (stopToken.IsCancellationRequested)
             {
-                return false;
+                return (false, outputName, rejected);
             }
 
             Log.Error("Failed to remux using MkvMerge : {FileName}", inputName);
@@ -106,42 +111,35 @@ public static class Convert
                 // Cancel requested
                 if (stopToken.IsCancellationRequested)
                 {
-                    return false;
+                    return (false, outputName, rejected);
                 }
 
                 Log.Error("Failed to remux using FfMpeg : {TempFileName}", tempName);
 
                 // Error
                 rejected = true;
-                return false;
+                return (false, outputName, rejected);
             }
 
             // ReMux using MkvMerge after FfMpeg or HandBrake encoding
             if (!ReMux(tempName, killToken, stopToken))
             {
                 File.Delete(tempName);
-                return false;
+                return (false, outputName, rejected);
             }
 
             // A caller that has not read the props yet passes none, so read them only for this fallback
             // An input MkvMerge cannot identify keeps the fallback, but a cancel must not skip the restore
             if (languageProps == null)
             {
-                if (
-                    Tools.MkvMerge.GetMediaProps(
-                        inputName,
-                        out MediaProps props,
-                        killToken,
-                        stopToken
-                    )
-                )
+                if (Tools.MkvMerge.GetMediaProps(inputName, killToken, stopToken) is { } props)
                 {
                     languageProps = props;
                 }
                 else if (stopToken.IsCancellationRequested)
                 {
                     File.Delete(tempName);
-                    return false;
+                    return (false, outputName, rejected);
                 }
             }
 
@@ -152,18 +150,17 @@ public static class Convert
             )
             {
                 File.Delete(tempName);
-                return false;
+                return (false, outputName, rejected);
             }
         }
 
         ReplaceInput(inputName, tempName, outputName);
-        return true;
+        return (true, outputName, rejected);
     }
 
-    public static bool ReMuxToMkv(
+    public static (bool Success, string OutputName) ReMuxToMkv(
         string inputName,
         SelectMediaProps selectMediaProps,
-        out string outputName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -177,7 +174,7 @@ public static class Convert
 
         // Create a MKV and temp filename based on the input name
         // Input may already be MKV file
-        outputName = Path.ChangeExtension(inputName, ".mkv");
+        string outputName = Path.ChangeExtension(inputName, ".mkv");
         string tempName = Path.ChangeExtension(inputName, ".tmp3");
         Debug.Assert(inputName != tempName);
 
@@ -189,11 +186,11 @@ public static class Convert
         {
             Log.Error("Failed to remux using MkvMerge : {FileName}", inputName);
             File.Delete(tempName);
-            return false;
+            return (false, outputName);
         }
 
         ReplaceInput(inputName, tempName, outputName);
-        return true;
+        return (true, outputName);
     }
 
     public static bool ReMux(
@@ -233,7 +230,7 @@ public static class Convert
     )
     {
         Debug.Assert(languageProps.Parser == MediaTool.ToolType.MkvMerge);
-        if (!Tools.MkvMerge.GetMediaPropsJson(fileName, out string json, killToken, stopToken))
+        if (Tools.MkvMerge.GetMediaPropsJson(fileName, killToken, stopToken) is not { } json)
         {
             return false;
         }

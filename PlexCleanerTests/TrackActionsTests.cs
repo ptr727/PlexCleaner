@@ -50,7 +50,7 @@ public class TrackActionsTests
         selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Keep);
         selectMediaProps.SetActions(TrackProps.ActionsType.ReEncode);
 
-        FfMpeg.Tool.CreateTrackArgs(selectMediaProps, out _, out string outputMap);
+        (_, string outputMap) = FfMpeg.Tool.CreateTrackArgs(selectMediaProps);
 
         _ = outputMap
             .Should()
