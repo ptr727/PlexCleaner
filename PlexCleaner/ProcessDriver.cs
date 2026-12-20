@@ -415,37 +415,24 @@ public static class ProcessDriver
 
                 // Get media information
                 Log.Debug("Reading media information : {FileName}", fileName);
-                int ret = 0;
                 MediaProps? mediaInfoProps = Tools.MediaInfo.GetMediaProps(
                     fileInfo.FullName,
                     killToken,
                     stopToken
                 );
-                if (mediaInfoProps != null)
-                {
-                    mediaInfoProps.WriteLine();
-                    ret++;
-                }
+                mediaInfoProps?.WriteLine();
                 MediaProps? mkvMergeProps = Tools.MkvMerge.GetMediaProps(
                     fileInfo.FullName,
                     killToken,
                     stopToken
                 );
-                if (mkvMergeProps != null)
-                {
-                    mkvMergeProps.WriteLine();
-                    ret++;
-                }
+                mkvMergeProps?.WriteLine();
                 MediaProps? ffProbeProps = Tools.FfProbe.GetMediaProps(
                     fileInfo.FullName,
                     killToken,
                     stopToken
                 );
-                if (ffProbeProps != null)
-                {
-                    ffProbeProps.WriteLine();
-                    ret++;
-                }
+                ffProbeProps?.WriteLine();
                 if (mediaInfoProps == null || mkvMergeProps == null || ffProbeProps == null)
                 {
                     return false;

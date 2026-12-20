@@ -17,7 +17,6 @@ public class GitHubRelease
             return null;
         }
 
-        // Parse latest version from "tag_name"; malformed or unexpected JSON returns false, not throws
         try
         {
             string? versionTag = JsonNode.Parse(json)?["tag_name"]?.ToString();
