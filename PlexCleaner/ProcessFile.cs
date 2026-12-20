@@ -2335,7 +2335,7 @@ public class ProcessFile
 
         // Attempt repair, if repair fails the original file will not be modified
         int toolErrors = ToolErrorScope.Count;
-        bool? reEncoded = RepairAndReVerify(false, killToken, stopToken);
+        (bool repaired, bool reEncoded) = RepairAndReVerify(false, killToken, stopToken);
 
         // Cancel requested
         if (stopToken.IsCancellationRequested)
@@ -2344,7 +2344,7 @@ public class ProcessFile
         }
 
         // Repair failed
-        if (reEncoded == null)
+        if (!repaired)
         {
             // A repair tool did not run or a signal ended a verify, leave the state unchanged
             if (ToolErrorScope.Count != toolErrors || ToolErrorScope.SignalCount > 0)
@@ -2367,7 +2367,7 @@ public class ProcessFile
         }
 
         // Verified and repaired state
-        return SetRepairedState(reEncoded.Value, killToken, stopToken);
+        return SetRepairedState(reEncoded, killToken, stopToken);
     }
 
     private bool SetRepairedState(
@@ -2545,7 +2545,7 @@ public class ProcessFile
         return true;
     }
 
-    private bool? RepairAndReVerify(
+    private (bool Repaired, bool ReEncoded) RepairAndReVerify(
         bool remuxOnly,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2589,11 +2589,11 @@ public class ProcessFile
         if (TryRemuxRepair(killToken, stopToken))
         {
             Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
-            return false;
+            return (true, false);
         }
         if (stopToken.IsCancellationRequested)
         {
-            return null;
+            return (false, false);
         }
 
         // A re-encode passes a post-decode only DTS by dropping the colliding frames
@@ -2603,7 +2603,7 @@ public class ProcessFile
                 "Non-monotonic DTS is post-decode only, skipping re-encode repair : {FileName}",
                 FileInfo.FullName
             );
-            return null;
+            return (false, false);
         }
 
         // Tier 2: re-encode rebuilds the streams, fixing decode corruption and timestamp breaks a remux
@@ -2626,7 +2626,7 @@ public class ProcessFile
             {
                 // Failed
                 File.Delete(tempName);
-                return null;
+                return (false, false);
             }
         }
         else
@@ -2637,7 +2637,7 @@ public class ProcessFile
             // Cancel requested
             if (stopToken.IsCancellationRequested)
             {
-                return null;
+                return (false, false);
             }
 
             // Failed
@@ -2653,14 +2653,14 @@ public class ProcessFile
                 // Cancel requested
                 if (stopToken.IsCancellationRequested)
                 {
-                    return null;
+                    return (false, false);
                 }
 
                 // Failed
                 Log.Error("Failed to reencode using HandBrake : {FileName}", FileInfo.FullName);
 
                 // Caller will update state
-                return null;
+                return (false, false);
             }
         }
 
@@ -2670,7 +2670,7 @@ public class ProcessFile
         {
             // Failed
             File.Delete(tempName);
-            return null;
+            return (false, false);
         }
 
         // Verify succeeded, rename the temp file to the original file
@@ -2680,7 +2680,7 @@ public class ProcessFile
         Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
 
         // Caller will update state
-        return true;
+        return (true, true);
     }
 
     // Returns false only on cancel, the scan reports and never blocks the HandBrake run
@@ -2908,12 +2908,12 @@ public class ProcessFile
             stopToken
         );
         bool postDecodeOnly = residualPostDecode || DtsInfo.IsPostDecodeOnly(dtsInfo);
-        bool? reEncoded = repaired
-            ? false
+        (bool ladderRepaired, bool reEncoded) = repaired
+            ? (true, false)
             : RepairAndReVerify(postDecodeOnly, killToken, stopToken);
-        if (reEncoded != null)
+        if (ladderRepaired)
         {
-            return SetRepairedState(reEncoded.Value, killToken, stopToken);
+            return SetRepairedState(reEncoded, killToken, stopToken);
         }
         if (ToolFailed())
         {
