@@ -399,7 +399,7 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D1.6 Unit tests run under coverage.** Output: the validator's `unit-test-dotnet` job runs `dotnet test`, built
   with `TreatWarningsAsErrors` from `Directory.Build.props`, so analyzer and style warnings fail here. The step
   fails when the run writes no non-empty Cobertura report. [`global.json`](./global.json) opts the run
-  into Microsoft.Testing.Platform, which that SDK requires of a test project carrying
+  into Microsoft.Testing.Platform, which the SDK it selects requires of a test project carrying
   `Microsoft.Testing.Platform.MSBuild`. `--coverage --coverage-output-format cobertura` drives
   `Microsoft.Testing.Extensions.CodeCoverage` to emit the Cobertura XML the Codecov upload reads. Two details
   of that invocation are load-bearing and neither fails the job on its own, so both are asserted in 5A.

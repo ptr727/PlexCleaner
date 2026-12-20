@@ -31,6 +31,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A file it interrupts is kept as `Cancelled` rather than as a tool error.
     - A tool run ended by a cancel is logged as cancelled at warning level, rather than as a failed execution at error level.
   - Moved to .NET 11, in the Docker image and the release executables.
+    - The release executables need the .NET 11 runtime installed.
 - Version 3.23:
   - Added a minimum version for every media tool, and PlexCleaner exits with an error at startup when an installed tool is older.
     - The minimums are FFmpeg 8.0, HandBrake 1.10.0, MediaInfo 25.07, MKVToolNix 94.0, and 7-Zip 25.01.
