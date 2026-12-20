@@ -212,7 +212,7 @@ public sealed partial class SignalTests : IDisposable
     {
         _ = _runner!.WaitForExit(s_bound).Should().BeTrue("the run should end within the bound");
 
-        _ = _runner.WaitForExit(s_bound).Should().BeTrue("the output should reach its end");
+        _runner.WaitForExit();
     }
 
     private int? ReadPid(string name)

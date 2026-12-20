@@ -26,6 +26,7 @@ internal static class PersistentFile
         }
         catch (UnauthorizedAccessException) when (File.Exists(fullPath))
         {
+            File.Delete(tempPath);
             WriteInPlace(fullPath, bytes);
             return;
         }

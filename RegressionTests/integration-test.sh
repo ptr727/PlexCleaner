@@ -137,11 +137,15 @@ fi
 
 mkdir -p "$work/signal/media"
 cp "$repo/Docker/PlexCleaner.coverage.json" "$work/signal/PlexCleaner.json"
-signal_container="plexcleaner-signal-$$"
-RunChild docker run --detach --name "$signal_container" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+SignalContainer="plexcleaner-signal-$$"
+if docker container inspect "$SignalContainer" >/dev/null 2>&1; then
+    SignalContainer=""
+    echo "integration-test.sh: the container plexcleaner-signal-$$ already exists" >&2
+    exit 1
+fi
+RunChild docker run --detach --name "$SignalContainer" --user "$(id -u):$(id -g)" --env HOME=/tmp \
     --volume "$work/signal/media:/Test/Media" --volume "$work/signal/PlexCleaner.json:/Test/PlexCleaner.json" \
     --entrypoint /PlexCleaner/PlexCleaner "$image" monitor --settingsfile /Test/PlexCleaner.json --mediafiles /Test/Media
-SignalContainer="$signal_container"
 started=0
 for ((attempt = 0; attempt < 120; attempt++)); do
     logs="$(docker logs "$SignalContainer" 2>&1)"

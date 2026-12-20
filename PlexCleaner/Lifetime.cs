@@ -11,7 +11,7 @@ internal sealed partial class Lifetime
 {
     public const int ErrorExitCode = 1;
 
-    // Exit stores this when it finds no fault or signal, so a later signal keeps its default action.
+    // Decide stores this once no signal is recorded, so a later signal keeps its default action.
     private const int ExitDecided = -1;
 
     private readonly CancellationTokenSource _stop = new();
