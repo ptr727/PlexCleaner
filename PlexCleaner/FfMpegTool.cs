@@ -53,18 +53,18 @@ public partial class FfMpeg
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(
-            out MediaToolInfo mediaToolInfo,
+        public override MediaToolInfo? GetInstalledVersion(
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Get version info
-            mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
+            MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
-                && result.ExitCode == 0
-                && GetVersion(result.StandardOutput, mediaToolInfo);
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
+                ? mediaToolInfo
+                : null;
         }
 
         public static bool GetVersion(string text, MediaToolInfo mediaToolInfo)
@@ -95,17 +95,18 @@ public partial class FfMpeg
             return true;
         }
 
-        protected override bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo)
+        protected override MediaToolInfo? GetLatestVersionWindows()
         {
-            mediaToolInfo = new MediaToolInfo(this);
+            MediaToolInfo mediaToolInfo = new(this);
             try
             {
                 // Get the latest release version number from github releases
                 // https://github.com/GyanD/codexffmpeg
                 const string repo = "GyanD/codexffmpeg";
-                if (!GetLatestGitHubRelease(repo, out string version))
+                string? version = GetLatestGitHubRelease(repo);
+                if (version == null)
                 {
-                    return false;
+                    return null;
                 }
                 mediaToolInfo.Version = version;
 
@@ -122,9 +123,9 @@ public partial class FfMpeg
             }
             catch (Exception e) when (Log.Logger.LogAndHandle(e))
             {
-                return false;
+                return null;
             }
-            return true;
+            return mediaToolInfo;
         }
 
         public override bool Update(
@@ -195,14 +196,10 @@ public partial class FfMpeg
             // Classify stderr line by line as it streams to keep memory bounded, e.g. non-monotonic-DTS file emits a warning per packet
             VerifyClassifier.Accumulator classifier = new();
             Metrics.OpStarted();
-            bool executed = ExecuteStreamStdErr(
-                command,
-                classifier.Add,
-                out int exitCode,
-                killToken,
-                stopToken
-            );
-            if (!executed)
+            if (
+                ExecuteStreamStdErr(command, classifier.Add, killToken, stopToken)
+                is not { } exitCode
+            )
             {
                 // Process could not run
                 Metrics.OpAborted();
@@ -261,20 +258,13 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            return Execute(
-                    command,
-                    true,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                ) && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            return result != null
+                && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
-        internal static void CreateTrackArgs(
-            SelectMediaProps selectMediaProps,
-            out string inputMap,
-            out string outputMap
+        internal static (string InputMap, string OutputMap) CreateTrackArgs(
+            SelectMediaProps selectMediaProps
         )
         {
             // TODO: Add to builder
@@ -292,8 +282,7 @@ public partial class FfMpeg
             trackList.ForEach(item =>
                 sb.Append(CultureInfo.InvariantCulture, $"-map 0:{item.Id} ")
             );
-            inputMap = sb.ToString();
-            inputMap = inputMap.Trim();
+            string inputMap = sb.ToString().Trim();
 
             // Create the output map using the same order as the input map
             // Output tracks are referenced by the track type relative index
@@ -324,8 +313,8 @@ public partial class FfMpeg
                     _ => throw new NotImplementedException(),
                 };
             }
-            outputMap = sb.ToString();
-            outputMap = outputMap.Trim();
+            string outputMap = sb.ToString().Trim();
+            return (inputMap, outputMap);
         }
 
         // Parse an ffmpeg -progress line to a fraction, or null. out_time_us and out_time_ms are microseconds.
@@ -369,7 +358,7 @@ public partial class FfMpeg
             // Create an input and output ignore or copy or convert track map
             // Selected has the ReEncode action
             // NotSelected is copied
-            CreateTrackArgs(selectMediaProps, out string inputMap, out string outputMap);
+            (string inputMap, string outputMap) = CreateTrackArgs(selectMediaProps);
 
             // Build command line
             Command command = GetBuilder()
@@ -389,15 +378,8 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(
-                command,
-                true,
-                true,
-                out BufferedCommandResult result,
-                killToken,
-                stopToken
-            );
-            if (!executed)
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            if (result == null)
             {
                 Metrics.OpAborted();
                 return false;
@@ -436,15 +418,8 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(
-                command,
-                true,
-                true,
-                out BufferedCommandResult result,
-                killToken,
-                stopToken
-            );
-            if (!executed)
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            if (result == null)
             {
                 Metrics.OpAborted();
                 return false;
@@ -487,25 +462,19 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            return Execute(
-                    command,
-                    true,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                ) && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            return result != null
+                && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public bool GetStreamHashes(
+        public Dictionary<int, string>? GetStreamHashes(
             string fileName,
-            out Dictionary<int, string> streamHashes,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Streamhash muxer hashes payload only, not timestamps, so an identical hash proves the repair left the media payload unchanged
-            streamHashes = [];
+            Dictionary<int, string> streamHashes = [];
 
             // Stream copy the media streams to the streamhash muxer, the MkvMerge pass drops attachments and cover art
             Command command = GetBuilder()
@@ -524,22 +493,15 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command, capturing full stdout
-            if (
-                !Execute(
-                    command,
-                    false,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                )
-            )
+            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            if (result == null)
             {
-                return false;
+                return null;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName, stopToken);
+                _ = LogFailedResult(result, fileName, stopToken);
+                return null;
             }
 
             // Parse lines of the form "index,type,md5=value"
@@ -561,7 +523,7 @@ public partial class FfMpeg
                     streamHashes[index] = $"{parts[1]},{parts[2]}";
                 }
             }
-            return streamHashes.Count > 0;
+            return streamHashes.Count > 0 ? streamHashes : null;
         }
 
         public bool RemoveNalUnits(
@@ -593,22 +555,15 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            return Execute(
-                    command,
-                    true,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                ) && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            return result != null
+                && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
         private const int DecodeErrorRateExceededExitCode = 69;
 
-        public bool GetIdetText(
+        public (bool Success, string Text, bool DecodeErrorRateExceeded) GetIdetText(
             string fileName,
-            out string text,
-            out bool decodeErrorRateExceeded,
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -617,8 +572,6 @@ public partial class FfMpeg
             // https://ffmpeg.org/ffmpeg-filters.html#idet
 
             // Build command line
-            text = string.Empty;
-            decodeErrorRateExceeded = false;
             Command command = GetBuilder()
                 // Leave loglevel at default to get idet output, do not use -loglevel error
                 // Counting can report stream errors, keep going, do not use -xerror
@@ -631,31 +584,27 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            bool executed = Execute(
-                command,
-                true,
-                true,
-                out BufferedCommandResult result,
-                killToken,
-                stopToken
-            );
-            if (!executed)
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            if (result == null)
             {
                 Metrics.OpAborted();
-                return false;
+                return (false, string.Empty, false);
             }
             Metrics.OpCompleted();
-            text = result.StandardError.Trim();
+            string text = result.StandardError.Trim();
             if (result.ExitCode == DecodeErrorRateExceededExitCode)
             {
                 Log.Warning(
                     "Decode error rate exceeded, skipping interlace detection : {FileName}",
                     fileName
                 );
-                decodeErrorRateExceeded = true;
-                return true;
+                return (true, text, true);
             }
-            return result.ExitCode == 0 || LogFailedResult(result, fileName, stopToken);
+            return (
+                result.ExitCode == 0 || LogFailedResult(result, fileName, stopToken),
+                text,
+                false
+            );
         }
 
         [GeneratedRegex(

@@ -221,11 +221,10 @@ public sealed class ReplaceOriginalTests : IDisposable
         byte[] original = File.ReadAllBytes(mediaFile);
         string propEditLog = WriteFakeTools("*.tmp1|*.tmp4", propEditExit, mkvMergeExit);
 
-        bool converted = PlexCleaner.Convert.ConvertToMkv(
+        (bool converted, string outputName) = PlexCleaner.Convert.ConvertToMkv(
             mediaFile,
             new SelectMediaProps(processFile.FfProbeProps, true),
             processFile.MkvMergeProps,
-            out string outputName,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
@@ -830,16 +829,13 @@ public sealed class ReplaceOriginalTests : IDisposable
                 + "for a; do case $a in *.tmp4) echo mkvmerge > \"$a\" ;; esac; done\n"
         );
 
-        _ = PlexCleaner
-            .Convert.ReMuxToMkv(
-                mediaFile,
-                processFile.MkvMergeProps,
-                out string outputName,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeTrue();
+        (bool remuxed, string outputName) = PlexCleaner.Convert.ReMuxToMkv(
+            mediaFile,
+            processFile.MkvMergeProps,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+        _ = remuxed.Should().BeTrue();
 
         _ = outputName.Should().Be(mediaFile);
         _ = File.ReadAllText(mediaFile).Should().StartWith("mkvmerge");

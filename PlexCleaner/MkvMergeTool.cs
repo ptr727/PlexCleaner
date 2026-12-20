@@ -35,18 +35,18 @@ public partial class MkvMerge
         protected override string GetErrorOutput(BufferedCommandResult result) =>
             result.StandardOutput;
 
-        public override bool GetInstalledVersion(
-            out MediaToolInfo mediaToolInfo,
+        public override MediaToolInfo? GetInstalledVersion(
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Get version info
-            mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
+            MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
-                && result.ExitCode == 0
-                && GetVersion(result.StandardOutput, mediaToolInfo);
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
+                ? mediaToolInfo
+                : null;
         }
 
         public static bool GetVersion(string text, MediaToolInfo mediaToolInfo)
@@ -70,9 +70,9 @@ public partial class MkvMerge
             return true;
         }
 
-        protected override bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo)
+        protected override MediaToolInfo? GetLatestVersionWindows()
         {
-            mediaToolInfo = new MediaToolInfo(this);
+            MediaToolInfo mediaToolInfo = new(this);
             try
             {
                 // Download latest release file
@@ -81,7 +81,7 @@ public partial class MkvMerge
                 Log.Debug("{Tool} : Reading latest version from : {Uri}", GetToolFamily(), uri);
                 if (!Download.DownloadString(new Uri(uri), out string json))
                 {
-                    return false;
+                    return null;
                 }
 
                 // Get the version number from JSON
@@ -100,32 +100,28 @@ public partial class MkvMerge
             }
             catch (Exception e) when (Log.Logger.LogAndHandle(e))
             {
-                return false;
+                return null;
             }
-            return true;
+            return mediaToolInfo;
         }
 
-        public bool GetMediaProps(
+        public MediaProps? GetMediaProps(
             string fileName,
-            out MediaProps mediaProps,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            mediaProps = null!;
-            return GetMediaPropsJson(fileName, out string json, killToken, stopToken)
-                && GetMediaPropsFromJson(json, fileName, out mediaProps);
+            string? json = GetMediaPropsJson(fileName, killToken, stopToken);
+            return json == null ? null : GetMediaPropsFromJson(json, fileName);
         }
 
-        public bool GetMediaPropsJson(
+        public string? GetMediaPropsJson(
             string fileName,
-            out string json,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Build command line
-            json = string.Empty;
             Command command = GetBuilder()
                 .GlobalOptions(options => options.NormalizeLanguageIetfExtended())
                 .InputOptions(options => options.Identify(fileName))
@@ -133,38 +129,26 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            if (
-                !Execute(
-                    command,
-                    false,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                )
-            )
+            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            if (result == null)
             {
-                return false;
+                return null;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName, stopToken);
+                _ = LogFailedResult(result, fileName, stopToken);
+                return null;
             }
             // Ignore "if (result.StandardError.Length > 0)" pattern, mkv tools only emit to stdout
 
             // Get JSON from stdout
-            json = result.StandardOutput;
-            return true;
+            return result.StandardOutput;
         }
 
-        public static bool GetMediaPropsFromJson(
-            string json,
-            string fileName,
-            out MediaProps mediaProps
-        )
+        public static MediaProps? GetMediaPropsFromJson(string json, string fileName)
         {
             // Populate the MediaProps object from the JSON string
-            mediaProps = new MediaProps(ToolType.MkvMerge, fileName);
+            MediaProps mediaProps = new(ToolType.MkvMerge, fileName);
             try
             {
                 // Deserialize
@@ -178,7 +162,7 @@ public partial class MkvMerge
                         mkvMerge.Tracks.Count,
                         fileName
                     );
-                    return false;
+                    return null;
                 }
 
                 // Container type
@@ -249,9 +233,9 @@ public partial class MkvMerge
             }
             catch (Exception e) when (Log.Logger.LogAndHandle(e))
             {
-                return false;
+                return null;
             }
-            return true;
+            return mediaProps;
         }
 
         public bool ReMuxToMkv(
@@ -275,14 +259,9 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(
-                    command,
-                    true,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            return result != null
+                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
         public bool ReMuxToMkv(
@@ -303,14 +282,9 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(
-                    command,
-                    true,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            return result != null
+                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
         public bool RemoveSubtitles(
@@ -331,14 +305,9 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(
-                    command,
-                    true,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            return result != null
+                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
         public bool MergeToMkv(
@@ -373,14 +342,9 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            return Execute(
-                    command,
-                    true,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                ) && (result.ExitCode is 0 or 1 || LogFailedResult(result, sourceOne, stopToken));
+            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            return result != null
+                && (result.ExitCode is 0 or 1 || LogFailedResult(result, sourceOne, stopToken));
         }
 
         [GeneratedRegex(

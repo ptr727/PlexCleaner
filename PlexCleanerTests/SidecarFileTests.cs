@@ -67,7 +67,7 @@ public class SidecarFileTests : SamplesFixture
     public void Open_Old_File_Open(string fileName)
     {
         SidecarFile sidecarFile = new(GetSampleFilePath(fileName));
-        Assert.True(sidecarFile.Read(out _, false));
+        Assert.True(sidecarFile.Read(false).Success);
 
         Assert.True(sidecarFile.FfProbeProps.Audio.Count > 0);
         Assert.True(sidecarFile.FfProbeProps.Audio.Count > 0);

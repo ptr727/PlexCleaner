@@ -670,7 +670,7 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
         // Sanitize StreamOrder
         if (!string.IsNullOrEmpty(track.StreamOrder) && !track.StreamOrder.All(char.IsDigit))
         {
-            if (!MediaInfo.Tool.ParseSubTrack(track.StreamOrder, out long trackId))
+            if (MediaInfo.Tool.ParseSubTrack(track.StreamOrder) is not { } trackId)
             {
                 Log.Error(
                     "{Parser} : {Type} : Failed to parse sub-track number : Id: {Id}, Container: {Container} : {FileName}",

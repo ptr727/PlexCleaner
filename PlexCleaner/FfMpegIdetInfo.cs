@@ -62,37 +62,33 @@ public partial class FfMpegIdetInfo
     // MultiFrame is idet's temporally aware and more reliable detector, SingleFrame is noisier
     public bool IsInterlaced() => MultiFrame.IsInterlaced();
 
-    public bool IsInterlaced(out string reason) => MultiFrame.IsInterlaced(out reason);
+    public (bool Interlaced, string Reason) IsInterlacedWithReason() =>
+        MultiFrame.IsInterlacedWithReason();
 
-    public static bool GetIdetInfo(
+    public static (bool Success, FfMpegIdetInfo? IdetInfo) GetIdetInfo(
         string fileName,
-        out FfMpegIdetInfo? idetInfo,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Get idet output from ffmpeg, idetInfo stays null when the counts are unreliable
-        idetInfo = null;
-        if (
-            !Tools.FfMpeg.GetIdetText(
-                fileName,
-                out string text,
-                out bool decodeErrorRateExceeded,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string text, bool decodeErrorRateExceeded) = Tools.FfMpeg.GetIdetText(
+            fileName,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
-            return false;
+            return (false, null);
         }
         if (decodeErrorRateExceeded)
         {
-            return true;
+            return (true, null);
         }
 
         // Parse the text
-        idetInfo = new FfMpegIdetInfo();
-        return idetInfo.Parse(text);
+        FfMpegIdetInfo idetInfo = new();
+        return (idetInfo.Parse(text), idetInfo);
     }
 
     internal bool Parse(string text)
@@ -190,15 +186,16 @@ public partial class FfMpegIdetInfo
         public int Determined => Interlaced + Progressive;
         public int Total => Tff + Bff + Progressive + Undetermined;
 
-        public bool IsInterlaced() => Evaluate(buildReason: false, out _);
+        public bool IsInterlaced() => Evaluate(buildReason: false).Interlaced;
 
-        public bool IsInterlaced(out string reason) => Evaluate(buildReason: true, out reason);
+        public (bool Interlaced, string Reason) IsInterlacedWithReason() =>
+            Evaluate(buildReason: true);
 
-        private bool Evaluate(bool buildReason, out string reason)
+        private (bool Interlaced, string Reason) Evaluate(bool buildReason)
         {
             // buildReason gates the reason string construction so the boolean only
             // IsInterlaced() stays allocation free on the hot idet gating path
-            reason = string.Empty;
+            string reason = string.Empty;
 
             // Genuinely interlaced content is consistently one field order
             // Use the dominant order and treat the minority order as idet noise
@@ -211,7 +208,7 @@ public partial class FfMpegIdetInfo
                 {
                     reason = Describe("Progressive", "no frames analyzed", interlaced);
                 }
-                return false;
+                return (false, reason);
             }
 
             // Need a determined majority to make a reliable call
@@ -229,7 +226,7 @@ public partial class FfMpegIdetInfo
                         interlaced
                     );
                 }
-                return false;
+                return (false, reason);
             }
 
             // Interlaced only when the dominant field order outnumbers progressive frames
@@ -248,7 +245,7 @@ public partial class FfMpegIdetInfo
                         interlaced
                     );
                 }
-                return true;
+                return (true, reason);
             }
 
             if (buildReason)
@@ -262,7 +259,7 @@ public partial class FfMpegIdetInfo
                     interlaced
                 );
             }
-            return false;
+            return (false, reason);
         }
 
         private string Describe(string verdict, string rationale, int interlaced)

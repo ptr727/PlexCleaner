@@ -440,7 +440,7 @@ The remux steps rewrite the container and set `ReMuxed`. `RemoveTags()` and `Rem
 
 Every step that rewrites the file writes its output through MkvMerge. That MkvMerge pass uses `MkvMergeBuilder.InputOptions.Default()`, which drops global tags, track tags, attachments, and buttons. That covers remux, track removal, re-encode, deinterlace, and closed caption removal. It also covers the lossless timestamp repair, repair by re-encode, and the cover art remux, the FfMpeg remux fallback included. The pass drops them whatever `RemoveTags` says, so an FfMpeg or HandBrake rewrite does not add tags to the output. `RemoveTags` is the explicit removal, and it clears tags and attachments in place with MkvPropEdit. With it off, a file keeps its tags only while no MkvMerge pass rewrites it. The FfProbe and MediaInfo cover art paths clear attachments in place whatever `RemoveTags` says. The FfProbe path also forces `RemoveTags()`, as the cover art flow below shows.
 
-`Convert.ReMuxToMkv()` remuxes the whole file to the `.mkv` name, and a node that names it without a track selection runs this flow. With a track selection, it remuxes once with MkvMerge to `.tmp3`, with no FfMpeg fallback, then moves the output the same way.
+`Convert.ReMuxToMkv()` remuxes the whole file to the `.mkv` name, and a node that names it without a track selection runs this flow. With a track selection, it remuxes once with MkvMerge to `.tmp3`, with no FfMpeg fallback, then moves the output the same way. `Convert.ReMuxToMkvRejected()` runs the same flow and also reports when FfMpeg rejected the file after MkvMerge failed.
 
 ```mermaid
 flowchart TD
@@ -474,7 +474,7 @@ flowchart TD
   A1 -->|no| AOK(["Continue"])
   A1 -->|yes| A2{"IsRenameCollision(): another file holds the .mkv name?"}
   A2 -->|yes| AF(["Fail, the file is not deleted"])
-  A2 -->|no| AR(["Convert.ReMuxToMkv()"])
+  A2 -->|no| AR(["Convert.ReMuxToMkvRejected()"])
 ```
 
 `RemuxNonMkvContainer()` remuxes an `.mkv` file whose container is not Matroska, in place under the same name.
@@ -485,7 +485,7 @@ flowchart TD
   B1 -->|yes| BOK(["Continue"])
   B1 -->|no| B2{"ReMux option on?"}
   B2 -->|no| BF(["Fail, an MKV name must hold a Matroska container"])
-  B2 -->|yes| BR(["Convert.ReMuxToMkv()"])
+  B2 -->|yes| BR(["Convert.ReMuxToMkvRejected()"])
 ```
 
 `RemuxRemoveExtraVideoTracks()` keeps only the first video track.

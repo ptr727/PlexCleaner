@@ -120,28 +120,28 @@ public class SidecarFile
         return true;
     }
 
-    public bool Read() => Read(out _);
+    public bool Read() => Read(true).Success;
 
-    public bool Read(out bool current, bool verify = true)
+    public (bool Success, bool Current) Read(bool verify)
     {
-        current = true;
+        bool current = true;
 
         // Read the JSON from file
         if (!ReadJson())
         {
-            return false;
+            return (false, current);
         }
 
         // Get the info from JSON
         if (!GetMediaPropsFromJson())
         {
-            return false;
+            return (false, current);
         }
 
         // Stop here if not verifying
         if (!verify)
         {
-            return true;
+            return (true, current);
         }
 
         // Log warnings
@@ -184,7 +184,7 @@ public class SidecarFile
 
         Log.Debug("Sidecar read : State: {State} : {FileName}", State, _sidecarFileInfo.FullName);
 
-        return true;
+        return (true, current);
     }
 
     private bool Update(bool modified, CancellationToken killToken, CancellationToken stopToken)
@@ -246,7 +246,8 @@ public class SidecarFile
                 // Sidecar file exists, read and verify it matches media file
                 // Keep the state seeded by the caller, the sidecar load replaces it
                 StatesType seeded = State;
-                if (!Read(out bool current))
+                (bool read, bool current) = Read(true);
+                if (!read)
                 {
                     // Failed to read, create it
                     return Create(killToken, stopToken);
@@ -312,21 +313,12 @@ public class SidecarFile
 
         // Deserialize the tool data
         if (
-            !MediaInfo.Tool.GetMediaPropsFromJson(
-                _mediaInfoJson,
-                _mediaFileInfo.FullName,
-                out MediaProps mediaInfoProps
-            )
-            || !MkvMerge.Tool.GetMediaPropsFromJson(
-                _mkvMergeJson,
-                _mediaFileInfo.FullName,
-                out MediaProps mkvMergeProps
-            )
-            || !FfProbe.Tool.GetMediaPropsFromJson(
-                _ffProbeJson,
-                _mediaFileInfo.FullName,
-                out MediaProps ffProbeProps
-            )
+            MediaInfo.Tool.GetMediaPropsFromJson(_mediaInfoJson, _mediaFileInfo.FullName)
+                is not { } mediaInfoProps
+            || MkvMerge.Tool.GetMediaPropsFromJson(_mkvMergeJson, _mediaFileInfo.FullName)
+                is not { } mkvMergeProps
+            || FfProbe.Tool.GetMediaPropsFromJson(_ffProbeJson, _mediaFileInfo.FullName)
+                is not { } ffProbeProps
         )
         {
             Log.Error("Failed to de-serialize tool data : {FileName}", _sidecarFileInfo.FullName);
@@ -545,48 +537,30 @@ public class SidecarFile
 
         // Read the tool data text
         if (
-            !Tools.MediaInfo.GetMediaPropsJson(
-                _mediaFileInfo.FullName,
-                out _mediaInfoJson,
-                killToken,
-                stopToken
-            )
-            || !Tools.MkvMerge.GetMediaPropsJson(
-                _mediaFileInfo.FullName,
-                out _mkvMergeJson,
-                killToken,
-                stopToken
-            )
-            || !Tools.FfProbe.GetMediaPropsJson(
-                _mediaFileInfo.FullName,
-                out _ffProbeJson,
-                killToken,
-                stopToken
-            )
+            Tools.MediaInfo.GetMediaPropsJson(_mediaFileInfo.FullName, killToken, stopToken)
+                is not { } mediaInfoJson
+            || Tools.MkvMerge.GetMediaPropsJson(_mediaFileInfo.FullName, killToken, stopToken)
+                is not { } mkvMergeJson
+            || Tools.FfProbe.GetMediaPropsJson(_mediaFileInfo.FullName, killToken, stopToken)
+                is not { } ffProbeJson
         )
         {
             Log.Error("Failed to read media properties : {FileName}", _mediaFileInfo.FullName);
             ToolInfoFailed = true;
             return false;
         }
+        _mediaInfoJson = mediaInfoJson;
+        _mkvMergeJson = mkvMergeJson;
+        _ffProbeJson = ffProbeJson;
 
         // Deserialize the tool data
         if (
-            !MediaInfo.Tool.GetMediaPropsFromJson(
-                _mediaInfoJson,
-                _mediaFileInfo.FullName,
-                out MediaProps mediaInfoProps
-            )
-            || !MkvMerge.Tool.GetMediaPropsFromJson(
-                _mkvMergeJson,
-                _mediaFileInfo.FullName,
-                out MediaProps mkvMergeProps
-            )
-            || !FfProbe.Tool.GetMediaPropsFromJson(
-                _ffProbeJson,
-                _mediaFileInfo.FullName,
-                out MediaProps ffProbeProps
-            )
+            MediaInfo.Tool.GetMediaPropsFromJson(_mediaInfoJson, _mediaFileInfo.FullName)
+                is not { } mediaInfoProps
+            || MkvMerge.Tool.GetMediaPropsFromJson(_mkvMergeJson, _mediaFileInfo.FullName)
+                is not { } mkvMergeProps
+            || FfProbe.Tool.GetMediaPropsFromJson(_ffProbeJson, _mediaFileInfo.FullName)
+                is not { } ffProbeProps
         )
         {
             Log.Error("Failed to de-serialize tool data : {FileName}", _mediaFileInfo.FullName);

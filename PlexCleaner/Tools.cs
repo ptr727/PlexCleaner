@@ -97,13 +97,8 @@ public static class Tools
         foreach (MediaTool mediaTool in GetToolList())
         {
             // Query the installed version information
-            if (
-                !mediaTool.GetInstalledVersion(
-                    out MediaToolInfo mediaToolInfo,
-                    killToken,
-                    stopToken
-                )
-            )
+            MediaToolInfo? mediaToolInfo = mediaTool.GetInstalledVersion(killToken, stopToken);
+            if (mediaToolInfo == null)
             {
                 if (stopToken.IsCancellationRequested)
                 {
@@ -164,8 +159,7 @@ public static class Tools
             foreach (MediaTool mediaTool in GetToolList())
             {
                 // Lookup using the tool family
-                MediaToolInfo? mediaToolInfo = toolInfoJson.GetToolInfo(mediaTool);
-                if (mediaToolInfo == null)
+                if (toolInfoJson.GetToolInfo(mediaTool) == null)
                 {
                     Log.Error("{Tool} not registered", mediaTool.GetToolType());
                     return false;
@@ -173,10 +167,10 @@ public static class Tools
 
                 // Make sure the tool exists
                 // Query the installed version information
-                if (
-                    !File.Exists(mediaTool.GetToolPath())
-                    || !mediaTool.GetInstalledVersion(out mediaToolInfo, killToken, stopToken)
-                )
+                MediaToolInfo? mediaToolInfo = File.Exists(mediaTool.GetToolPath())
+                    ? mediaTool.GetInstalledVersion(killToken, stopToken)
+                    : null;
+                if (mediaToolInfo == null)
                 {
                     if (stopToken.IsCancellationRequested)
                     {
@@ -302,7 +296,8 @@ public static class Tools
             {
                 // Get the latest version of the tool
                 Log.Information("{Tool} : Getting latest version ...", mediaTool.GetToolFamily());
-                if (!mediaTool.GetLatestVersion(out MediaToolInfo latestToolInfo))
+                MediaToolInfo? latestToolInfo = mediaTool.GetLatestVersion();
+                if (latestToolInfo == null)
                 {
                     Log.Error("{Tool} : Failed to get latest version", mediaTool.GetToolFamily());
                     return false;

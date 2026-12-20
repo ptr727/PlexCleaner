@@ -235,16 +235,13 @@ public class ProcessFile
         }
 
         // ReMux the file, use the new filename, the media props are not read yet
-        if (
-            !Convert.ReMuxToMkv(
-                FileInfo.FullName,
-                languageProps: null,
-                out string outputName,
-                out bool rejected,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName, bool rejected) = Convert.ReMuxToMkvRejected(
+            FileInfo.FullName,
+            languageProps: null,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             if (rejected)
             {
@@ -300,16 +297,13 @@ public class ProcessFile
         );
 
         // ReMux the file, use the new filename
-        if (
-            !Convert.ReMuxToMkv(
-                FileInfo.FullName,
-                MkvMergeProps,
-                out string outputName,
-                out bool rejected,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName, bool rejected) = Convert.ReMuxToMkvRejected(
+            FileInfo.FullName,
+            MkvMergeProps,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             if (rejected)
             {
@@ -647,25 +641,11 @@ public class ProcessFile
         selectMediaProps.WriteLine("Keep", "Remove");
 
         // Conditional with tracks or all tracks
-        if (
-            !(
-                selectMediaProps.NotSelected.Count > 0
-                    ? Convert.ReMuxToMkv(
-                        FileInfo.FullName,
-                        selectMediaProps,
-                        out string outputName,
-                        killToken,
-                        stopToken
-                    )
-                    : Convert.ReMuxToMkv(
-                        FileInfo.FullName,
-                        MkvMergeProps,
-                        out outputName,
-                        killToken,
-                        stopToken
-                    )
-            )
-        )
+        (bool success, string outputName) =
+            selectMediaProps.NotSelected.Count > 0
+                ? Convert.ReMuxToMkv(FileInfo.FullName, selectMediaProps, killToken, stopToken)
+                : Convert.ReMuxToMkv(FileInfo.FullName, MkvMergeProps, killToken, stopToken);
+        if (!success)
         {
             // Error
             return false;
@@ -740,15 +720,13 @@ public class ProcessFile
         // ReMux the file
         Log.Information("Remux to remove extra video tracks : {FileName}", FileInfo.FullName);
         selectMediaProps.WriteLine("Keep", "Remove");
-        if (
-            !Convert.ReMuxToMkv(
-                FileInfo.FullName,
-                selectMediaProps,
-                out string outputName,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName) = Convert.ReMuxToMkv(
+            FileInfo.FullName,
+            selectMediaProps,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             // Error
             return false;
@@ -984,15 +962,13 @@ public class ProcessFile
 
         // Remux to rewrite the container structure
         Log.Information("Remux to repair Matroska structure : {FileName}", FileInfo.FullName);
-        if (
-            !Convert.ReMuxToMkv(
-                FileInfo.FullName,
-                MkvMergeProps,
-                out string outputName,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName) = Convert.ReMuxToMkv(
+            FileInfo.FullName,
+            MkvMergeProps,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             // Error
             return false;
@@ -1356,15 +1332,13 @@ public class ProcessFile
         selectMediaProps.WriteLine("Keep", "Remove");
 
         // ReMux and only keep the selected tracks
-        if (
-            !Convert.ReMuxToMkv(
-                FileInfo.FullName,
-                selectMediaProps,
-                out string outputName,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName) = Convert.ReMuxToMkv(
+            FileInfo.FullName,
+            selectMediaProps,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             // Error
             return false;
@@ -1475,15 +1449,13 @@ public class ProcessFile
         selectMediaProps.WriteLine("Keep", "Remove");
 
         // ReMux and only keep the selected tracks
-        if (
-            !Convert.ReMuxToMkv(
-                FileInfo.FullName,
-                selectMediaProps,
-                out string outputName,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName) = Convert.ReMuxToMkv(
+            FileInfo.FullName,
+            selectMediaProps,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             // Error
             return false;
@@ -1531,15 +1503,13 @@ public class ProcessFile
         selectMediaProps.WriteLine("Keep", "Remove");
 
         // ReMux and only keep the specified tracks
-        if (
-            !Convert.ReMuxToMkv(
-                FileInfo.FullName,
-                selectMediaProps,
-                out string outputName,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName) = Convert.ReMuxToMkv(
+            FileInfo.FullName,
+            selectMediaProps,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             // Error
             return false;
@@ -1693,12 +1663,8 @@ public class ProcessFile
         // Detect closed captions embedded in the video stream
         Log.Information("Finding Closed Captions in video stream : {FileName}", FileInfo.FullName);
         if (
-            !Tools.FfProbe.GetClosedCaptions(
-                FileInfo.FullName,
-                out bool hasClosedCaptions,
-                killToken,
-                stopToken
-            )
+            Tools.FfProbe.GetClosedCaptions(FileInfo.FullName, killToken, stopToken)
+            is not { } hasClosedCaptions
         )
         {
             // Error
@@ -1770,7 +1736,7 @@ public class ProcessFile
         if (idetInfo != null)
         {
             // idetInfo is only set when the idet scan detected interlaced content
-            bool interlaced = idetInfo.IsInterlaced(out string reason);
+            (bool interlaced, string reason) = idetInfo.IsInterlacedWithReason();
             Debug.Assert(interlaced);
             Log.Warning(
                 "Interlaced video detected : Format: {Format}, Detected by: Idet, {Reason} : {FileName}",
@@ -2084,16 +2050,14 @@ public class ProcessFile
         selectMediaProps.WriteLine("ReEncode", "Passthrough");
 
         // ReEncode selected tracks, the FfMpeg map keeps the original track order
-        if (
-            !Convert.ConvertToMkv(
-                FileInfo.FullName,
-                selectMediaProps,
-                MkvMergeProps,
-                out string outputName,
-                killToken,
-                stopToken
-            )
-        )
+        (bool success, string outputName) = Convert.ConvertToMkv(
+            FileInfo.FullName,
+            selectMediaProps,
+            MkvMergeProps,
+            killToken,
+            stopToken
+        );
+        if (!success)
         {
             // Convert will log error
             // Error
@@ -3150,18 +3114,8 @@ public class ProcessFile
         // Payload must be byte-identical; the streamhash muxer hashes packet data only, not timestamps,
         // so a matching hash proves only the timestamps changed
         if (
-            !Tools.FfMpeg.GetStreamHashes(
-                original,
-                out Dictionary<int, string> beforeHash,
-                killToken,
-                stopToken
-            )
-            || !Tools.FfMpeg.GetStreamHashes(
-                repaired,
-                out Dictionary<int, string> afterHash,
-                killToken,
-                stopToken
-            )
+            Tools.FfMpeg.GetStreamHashes(original, killToken, stopToken) is not { } beforeHash
+            || Tools.FfMpeg.GetStreamHashes(repaired, killToken, stopToken) is not { } afterHash
             || beforeHash.Count != afterHash.Count
             || !beforeHash.All(kvp =>
                 afterHash.TryGetValue(kvp.Key, out string? hash) && hash == kvp.Value
@@ -3182,18 +3136,8 @@ public class ProcessFile
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        Tools.FfProbe.GetStreamTimings(
-            original,
-            out Dictionary<int, (double Start, double Duration)> before,
-            killToken,
-            stopToken
-        )
-        && Tools.FfProbe.GetStreamTimings(
-            repaired,
-            out Dictionary<int, (double Start, double Duration)> after,
-            killToken,
-            stopToken
-        )
+        Tools.FfProbe.GetStreamTimings(original, killToken, stopToken) is { } before
+        && Tools.FfProbe.GetStreamTimings(repaired, killToken, stopToken) is { } after
         && before.Count == after.Count
         && before.All(kvp =>
             after.TryGetValue(kvp.Key, out (double Start, double Duration) other)
@@ -3272,24 +3216,15 @@ public class ProcessFile
         }
 
         // Get info directly from tools
-        if (
-            !MediaProps.GetMediaProps(
-                FileInfo,
-                out MediaProps ffProbeProps,
-                out MediaProps mkvMergeProps,
-                out MediaProps mediaInfoProps,
-                killToken,
-                stopToken
-            )
-        )
+        if (MediaProps.GetMediaProps(FileInfo, killToken, stopToken) is not { } toolProps)
         {
             return false;
         }
 
         // Assign results
-        MediaInfoProps = mediaInfoProps;
-        MkvMergeProps = mkvMergeProps;
-        FfProbeProps = ffProbeProps;
+        MediaInfoProps = toolProps.MediaInfo;
+        MkvMergeProps = toolProps.MkvMerge;
+        FfProbeProps = toolProps.FfProbe;
 
         // Print info at Debug; this per-file track dump is diagnostic detail, not a user action
         MediaInfoProps.WriteLine(LogEventLevel.Debug);
@@ -3467,7 +3402,9 @@ public class ProcessFile
     )
     {
         // Count the frame types using the idet filter
-        if (!FfMpegIdetInfo.GetIdetInfo(FileInfo.FullName, out idetInfo, killToken, stopToken))
+        bool counted;
+        (counted, idetInfo) = FfMpegIdetInfo.GetIdetInfo(FileInfo.FullName, killToken, stopToken);
+        if (!counted)
         {
             // Cancel requested
             if (stopToken.IsCancellationRequested)

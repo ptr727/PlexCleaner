@@ -29,18 +29,18 @@ public partial class MediaInfo
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override bool GetInstalledVersion(
-            out MediaToolInfo mediaToolInfo,
+        public override MediaToolInfo? GetInstalledVersion(
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Get version info
-            mediaToolInfo = new MediaToolInfo(this) { FileName = GetToolPath() };
+            MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            return Execute(command, out BufferedCommandResult result, killToken, stopToken)
-                && result.ExitCode == 0
-                && GetVersion(result.StandardOutput, mediaToolInfo);
+            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
+                ? mediaToolInfo
+                : null;
         }
 
         public static bool GetVersion(string text, MediaToolInfo mediaToolInfo)
@@ -63,17 +63,18 @@ public partial class MediaInfo
             return true;
         }
 
-        protected override bool GetLatestVersionWindows(out MediaToolInfo mediaToolInfo)
+        protected override MediaToolInfo? GetLatestVersionWindows()
         {
-            mediaToolInfo = new MediaToolInfo(this);
+            MediaToolInfo mediaToolInfo = new(this);
             try
             {
                 // Get the latest release version number from github releases
                 // https://github.com/MediaArea/MediaInfo
                 const string repo = "MediaArea/MediaInfo";
-                if (!GetLatestGitHubRelease(repo, out string version))
+                string? version = GetLatestGitHubRelease(repo);
+                if (version == null)
                 {
-                    return false;
+                    return null;
                 }
                 mediaToolInfo.Version = version;
 
@@ -92,54 +93,43 @@ public partial class MediaInfo
             }
             catch (Exception e) when (Log.Logger.LogAndHandle(e))
             {
-                return false;
+                return null;
             }
-            return true;
+            return mediaToolInfo;
         }
 
-        public bool GetMediaProps(
+        public MediaProps? GetMediaProps(
             string fileName,
-            out MediaProps mediaProps,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            mediaProps = null!;
-            return GetMediaPropsJson(fileName, out string json, killToken, stopToken)
-                && GetMediaPropsFromJson(json, fileName, out mediaProps);
+            string? json = GetMediaPropsJson(fileName, killToken, stopToken);
+            return json == null ? null : GetMediaPropsFromJson(json, fileName);
         }
 
-        public bool GetMediaPropsJson(
+        public string? GetMediaPropsJson(
             string fileName,
-            out string json,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
             // Build command line
-            json = string.Empty;
             Command command = GetBuilder()
                 .GlobalOptions(options => options.Default())
                 .MediaInfoOptions(options => options.OutputFormatJson().InputFile(fileName))
                 .Build();
 
             // Execute command
-            if (
-                !Execute(
-                    command,
-                    false,
-                    true,
-                    out BufferedCommandResult result,
-                    killToken,
-                    stopToken
-                )
-            )
+            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            if (result == null)
             {
-                return false;
+                return null;
             }
             if (result.ExitCode != 0)
             {
-                return LogFailedResult(result, fileName, stopToken);
+                _ = LogFailedResult(result, fileName, stopToken);
+                return null;
             }
             string warning = CleanForLog(result.StandardError.Trim());
             if (!string.IsNullOrEmpty(warning))
@@ -153,23 +143,19 @@ public partial class MediaInfo
             }
 
             // Get JSON output
-            json = result.StandardOutput;
+            string json = result.StandardOutput;
 
             // TODO: No error is returned when the file does not exist
             // https://sourceforge.net/p/mediainfo/bugs/1052/
             // Empty files are around 86 bytes
             // Match size check with ProcessSidecarFile()
-            return json.Length >= 100;
+            return json.Length >= 100 ? json : null;
         }
 
-        public static bool GetMediaPropsFromJson(
-            string json,
-            string fileName,
-            out MediaProps mediaProps
-        )
+        public static MediaProps? GetMediaPropsFromJson(string json, string fileName)
         {
             // Populate the MediaInfo object from the JSON string
-            mediaProps = new MediaProps(ToolType.MediaInfo, fileName);
+            MediaProps mediaProps = new(ToolType.MediaInfo, fileName);
             try
             {
                 // Deserialize
@@ -183,7 +169,7 @@ public partial class MediaInfo
                         jsonInfo.Media.Tracks.Count,
                         fileName
                     );
-                    return false;
+                    return null;
                 }
 
                 // Tracks
@@ -246,17 +232,18 @@ public partial class MediaInfo
             }
             catch (Exception e) when (Log.Logger.LogAndHandle(e))
             {
-                return false;
+                return null;
             }
-            return true;
+            return mediaProps;
         }
 
-        public static bool ParseSubTrack(string text, out long number)
+        public static long? ParseSubTrack(string text)
         {
             // Parse the track number
-            number = -1;
             Match match = TrackRegex().Match(text);
-            return match.Success && long.TryParse(match.Groups["id"].Value, out number);
+            return match.Success && long.TryParse(match.Groups["id"].Value, out long number)
+                ? number
+                : null;
         }
 
         [GeneratedRegex(

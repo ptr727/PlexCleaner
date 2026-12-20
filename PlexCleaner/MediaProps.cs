@@ -76,45 +76,23 @@ public class MediaProps(MediaTool.ToolType parser, string fileName)
         return [.. trackLick.OrderBy(item => item.Id)];
     }
 
-    public static bool GetMediaProps(
+    public static (MediaProps FfProbe, MediaProps MkvMerge, MediaProps MediaInfo)? GetMediaProps(
         FileInfo fileInfo,
-        out MediaProps ffProbe,
-        out MediaProps mkvMerge,
-        out MediaProps mediaInfo,
         CancellationToken killToken,
         CancellationToken stopToken
-    )
-    {
-        mkvMerge = null!;
-        mediaInfo = null!;
-        return GetMediaProps(
-                fileInfo,
-                MediaTool.ToolType.FfProbe,
-                out ffProbe,
-                killToken,
-                stopToken
-            )
-            && GetMediaProps(
-                fileInfo,
-                MediaTool.ToolType.MkvMerge,
-                out mkvMerge,
-                killToken,
-                stopToken
-            )
-            && GetMediaProps(
-                fileInfo,
-                MediaTool.ToolType.MediaInfo,
-                out mediaInfo,
-                killToken,
-                stopToken
-            );
-    }
+    ) =>
+        GetMediaProps(fileInfo, MediaTool.ToolType.FfProbe, killToken, stopToken) is { } ffProbe
+        && GetMediaProps(fileInfo, MediaTool.ToolType.MkvMerge, killToken, stopToken)
+            is { } mkvMerge
+        && GetMediaProps(fileInfo, MediaTool.ToolType.MediaInfo, killToken, stopToken)
+            is { } mediaInfo
+            ? (ffProbe, mkvMerge, mediaInfo)
+            : null;
 
     // Will throw on failure
-    public static bool GetMediaProps(
+    public static MediaProps? GetMediaProps(
         FileInfo fileInfo,
         MediaTool.ToolType parser,
-        out MediaProps mediaProps,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
@@ -123,19 +101,16 @@ public class MediaProps(MediaTool.ToolType parser, string fileName)
         {
             MediaTool.ToolType.MediaInfo => Tools.MediaInfo.GetMediaProps(
                 fileInfo.FullName,
-                out mediaProps,
                 killToken,
                 stopToken
             ),
             MediaTool.ToolType.MkvMerge => Tools.MkvMerge.GetMediaProps(
                 fileInfo.FullName,
-                out mediaProps,
                 killToken,
                 stopToken
             ),
             MediaTool.ToolType.FfProbe => Tools.FfProbe.GetMediaProps(
                 fileInfo.FullName,
-                out mediaProps,
                 killToken,
                 stopToken
             ),

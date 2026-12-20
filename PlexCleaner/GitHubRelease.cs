@@ -6,34 +6,30 @@ namespace PlexCleaner;
 // TODO: Convert to JSON Schema class
 public class GitHubRelease
 {
-    public static bool GetLatestRelease(string repo, out string version)
+    public static string? GetLatestRelease(string repo)
     {
-        version = string.Empty;
-
         // Get the latest release version number from github releases
         // https://api.github.com/repos/ptr727/PlexCleaner/releases/latest
         string uri = $"https://api.github.com/repos/{repo}/releases/latest";
         Log.Debug("Getting latest GitHub Release version from : {Uri}", uri);
         if (!Download.DownloadString(new Uri(uri), out string json))
         {
-            return false;
+            return null;
         }
 
-        // Parse latest version from "tag_name"; malformed or unexpected JSON returns false, not throws
         try
         {
             string? versionTag = JsonNode.Parse(json)?["tag_name"]?.ToString();
             if (string.IsNullOrEmpty(versionTag))
             {
                 Log.Error("Failed to read tag_name from GitHub release : {Uri}", uri);
-                return false;
+                return null;
             }
-            version = versionTag;
-            return true;
+            return versionTag;
         }
         catch (Exception e) when (Log.Logger.LogAndHandle(e))
         {
-            return false;
+            return null;
         }
     }
 
