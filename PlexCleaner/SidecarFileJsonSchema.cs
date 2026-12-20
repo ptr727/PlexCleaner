@@ -235,7 +235,7 @@ public record SidecarFileJsonSchema5 : SidecarFileJsonSchema4
         json.SchemaVersion = Version;
 
         // Write JSON to file
-        File.WriteAllText(path, ToJson(json));
+        PersistentFile.WriteAllText(path, ToJson(json));
     }
 
     private static string ToJson(SidecarFileJsonSchema json) =>

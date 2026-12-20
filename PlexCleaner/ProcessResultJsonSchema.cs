@@ -36,7 +36,7 @@ public record ProcessResultJsonSchema
     public static ProcessResultJsonSchema FromFile(string path) => FromJson(File.ReadAllText(path));
 
     public static void ToFile(string path, ProcessResultJsonSchema json) =>
-        File.WriteAllText(path, ToJson(json));
+        PersistentFile.WriteAllText(path, ToJson(json));
 
     private static string ToJson(ProcessResultJsonSchema tools) =>
         JsonSerializer.Serialize(tools, ProcessResultJsonContext.Default.ProcessResultJsonSchema);

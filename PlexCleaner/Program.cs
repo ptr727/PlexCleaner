@@ -70,10 +70,10 @@ public static class Program
         finally
         {
             // Cleanup
+            int decided = lifetime.Decide(exitCode);
             if (s_loggerCreated)
             {
-                Log.Logger.LogOverrideContext()
-                    .Information("Exit Code : {ExitCode}", lifetime.GetExitCode(exitCode));
+                Log.Logger.LogOverrideContext().Information("Exit Code : {ExitCode}", decided);
             }
             await Log.CloseAndFlushAsync().ConfigureAwait(false);
             s_libraryLoggerFactory?.Dispose();
@@ -81,7 +81,7 @@ public static class Program
         }
 
         // The one exit decision, after the log is flushed
-        return lifetime.Exit(exitCode);
+        return lifetime.Exit();
     }
 
     private static async Task<int> RunAsync(CommandLineParser commandLineParser, Lifetime lifetime)

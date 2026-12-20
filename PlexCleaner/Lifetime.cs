@@ -22,6 +22,10 @@ internal sealed partial class Lifetime
     private int _killArmed;
     private int _signalNumber;
     private Exception? _fault;
+    private readonly Lock _decisionLock = new();
+    private bool _decided;
+    private int _decision;
+    private int _decisionSignal;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Reliability",
@@ -73,28 +77,51 @@ internal sealed partial class Lifetime
         RequestStop();
     }
 
-    // The exit status for the recorded reason, a fault first, then a signal, then the result
-    public int GetExitCode(int exitCode)
+    internal Action? DecisionWindowHook { get; set; }
+
+    public int Decide(int exitCode)
     {
-        if (Volatile.Read(ref _fault) is not null)
+        lock (_decisionLock)
         {
-            return ErrorExitCode;
+            if (_decided)
+            {
+                return _decision;
+            }
+            int number = Interlocked.CompareExchange(ref _signalNumber, ExitDecided, 0);
+            DecisionWindowHook?.Invoke();
+            if (Volatile.Read(ref _fault) is not null)
+            {
+                _decision = ErrorExitCode;
+                _decisionSignal = 0;
+            }
+            else if (number > 0)
+            {
+                _decision = 128 + number;
+                _decisionSignal = number;
+            }
+            else
+            {
+                _decision = exitCode;
+                _decisionSignal = 0;
+            }
+            _decided = true;
+            return _decision;
         }
-        int number = Volatile.Read(ref _signalNumber);
-        return number > 0 ? 128 + number : exitCode;
     }
 
-    public int Exit(int exitCode)
+    public int Exit()
     {
         _cleanupDone.Set();
-        if (Volatile.Read(ref _fault) is not null)
+        int status;
+        int number;
+        lock (_decisionLock)
         {
-            return ErrorExitCode;
+            status = _decided ? _decision : Decide(ErrorExitCode);
+            number = _decisionSignal;
         }
-        int number = Interlocked.CompareExchange(ref _signalNumber, ExitDecided, 0);
         if (number == 0)
         {
-            return exitCode;
+            return status;
         }
         foreach (PosixSignalRegistration registration in _registrations)
         {
@@ -105,7 +132,7 @@ internal sealed partial class Lifetime
             _ = SetSignalHandler(number, 0);
             _ = Kill(Environment.ProcessId, number);
         }
-        return 128 + number;
+        return status;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(

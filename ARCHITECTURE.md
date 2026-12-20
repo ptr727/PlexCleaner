@@ -1033,12 +1033,12 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 ### Cancellation Handling
 
 - Lifetime owner: `Lifetime` is created first in `Main()`, before parsing and logger creation, so the help and version path is covered. It holds the stop token, the kill token, and the recorded reason, and its token sources are never disposed.
-- Stop requests: SIGINT, SIGTERM and SIGHUP each stop the run, and SIGQUIT is unhandled so it remains the immediate exit.
+- Stop requests: SIGINT, SIGTERM and SIGHUP each stop the run, and SIGQUIT is unhandled so it remains the immediate exit. A SIGHUP ignored at start, as under `nohup`, stays ignored and does not stop the run.
 - Escalation: the first stop sets `context.Cancel`, cancels the stop token, and arms the 5 second kill bound once. The second cancels the kill token. The third cancels the kill token and leaves `context.Cancel` unset, so the default action ends the process.
 - Windows: the SIGHUP and SIGTERM handlers cancel both tokens and wait for up to 4 seconds until `Main()` signals that cleanup finished.
 - Faults: a watcher error, a watcher callback exception, and a keep-awake timer exception report a fault to the owner. The fault stops the run with exit code 1. A cancellation caught while the stop token is cancelled ends the callback quietly.
 - Unhandled exceptions: the owner writes the exception to standard error, cancels the kill token, and flushes the log for up to 3 seconds. The runtime then aborts. A faulted unobserved task is logged as an error.
-- Exit decision: the exit follows the recorded reason, a fault first, then a signal, then the command result. After the log is flushed a signal stop restores the default action and re-sends the signal. As PID 1 and on Windows `Main()` returns 128 plus the signal number.
+- Exit decision: `Lifetime.Decide()` records the exit status once. A fault comes first, then a signal, then the command result, and the fault is read again after the signal exchange. `Main()` logs that status in the `Exit Code` line. `Lifetime.Exit()` then ends the app with the same status. A fault reported after the decision is logged and does not change it. After the log is flushed, a signal stop restores the default action and re-sends the signal. As PID 1 and on Windows `Main()` returns 128 plus the signal number.
 - Command line: `System.CommandLine` signal and exception handling is off, every PlexCleaner action is asynchronous, and `InvokeAsync` receives the stop token.
 - Token access: no static accessor exposes a token. Each action receives the kill token from the owner and the stop token from `InvokeAsync`, and passes both down as parameters.
 - Token parameters: code that only checks for a stop takes `stopToken`. Code that runs a child tool takes `killToken, stopToken`, as does every caller on the path to it.
@@ -1048,6 +1048,12 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Tool lifetime: `KillOnParentExit` is set on Linux and Windows, so a tool does not outlive a killed PlexCleaner.
 - Tool outcome: when a stop was requested the tool run is cancelled. Any other signal death or non-zero exit is a tool failure that the tool class classifies.
 - Graceful cleanup: Logs cancellation messages, disables file watchers
+
+### Persistent State Writes
+
+- `PersistentFile.WriteAllText()` writes a temporary file beside the target, flushes it to disk with `Flush(true)`, then replaces the target with `File.Move()` and overwrite. An interrupt leaves the old content or the new, never a mix.
+- Every persistent state file goes through it, namely the sidecar, settings, settings schema, results, and tool information files. The append-only log, media files, and tool output are exempt.
+- A target that cannot be replaced, such as a single-file bind mount, is written in place instead.
 
 ## Testing
 
@@ -1067,6 +1073,9 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Version parsing: `VersionParsingTests.cs`
 - Wildcards: `WildcardTests.cs`
 - Filename escaping for filters: `FileNameEscapingTests.cs`
+- Signals: `SignalTests.cs` signals the built app mid-run, with a shell script as the child tool, skipped on Windows. `RegressionTests/integration-test.sh` ends the app as PID 1 with SIGTERM in the image.
+- Persistent state writes: `PersistentFileTests.cs`
+- Exit decision: `LifetimeExitDecisionTests.cs`
 
 ### Test Execution
 
