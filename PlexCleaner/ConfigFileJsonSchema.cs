@@ -255,7 +255,7 @@ public record ConfigFileJsonSchema4 : ConfigFileJsonSchema3
         json.SchemaVersion = Version;
 
         // Write JSON to file
-        File.WriteAllText(path, ToJson(json));
+        PersistentFile.WriteAllText(path, ToJson(json));
     }
 
     // Write using custom serializer to ignore null or empty strings
@@ -341,7 +341,7 @@ public record ConfigFileJsonSchema4 : ConfigFileJsonSchema3
             NewLine = "\n",
         };
         string schemaJson = schemaObject.ToJsonString(schemaOptions);
-        File.WriteAllText(path, schemaJson + "\n");
+        PersistentFile.WriteAllText(path, schemaJson + "\n");
     }
 }
 

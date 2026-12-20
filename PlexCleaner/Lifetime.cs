@@ -11,7 +11,7 @@ internal sealed partial class Lifetime
 {
     public const int ErrorExitCode = 1;
 
-    // Exit stores this when it finds no fault or signal, so a later signal keeps its default action.
+    // Decide stores this once no signal is recorded, so a later signal keeps its default action.
     private const int ExitDecided = -1;
 
     private readonly CancellationTokenSource _stop = new();
@@ -22,6 +22,9 @@ internal sealed partial class Lifetime
     private int _killArmed;
     private int _signalNumber;
     private Exception? _fault;
+    private bool _decided;
+    private int _decision;
+    private int _decisionSignal;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Reliability",
@@ -73,28 +76,41 @@ internal sealed partial class Lifetime
         RequestStop();
     }
 
-    // The exit status for the recorded reason, a fault first, then a signal, then the result
-    public int GetExitCode(int exitCode)
-    {
-        if (Volatile.Read(ref _fault) is not null)
-        {
-            return ErrorExitCode;
-        }
-        int number = Volatile.Read(ref _signalNumber);
-        return number > 0 ? 128 + number : exitCode;
-    }
+    internal Action? DecisionWindowHook { get; set; }
 
-    public int Exit(int exitCode)
+    public int Decide(int exitCode)
     {
-        _cleanupDone.Set();
-        if (Volatile.Read(ref _fault) is not null)
+        if (_decided)
         {
-            return ErrorExitCode;
+            return _decision;
         }
         int number = Interlocked.CompareExchange(ref _signalNumber, ExitDecided, 0);
+        DecisionWindowHook?.Invoke();
+        if (Volatile.Read(ref _fault) is not null)
+        {
+            _decision = ErrorExitCode;
+        }
+        else if (number > 0)
+        {
+            _decision = 128 + number;
+            _decisionSignal = number;
+        }
+        else
+        {
+            _decision = exitCode;
+        }
+        _decided = true;
+        return _decision;
+    }
+
+    public int Exit()
+    {
+        _cleanupDone.Set();
+        int status = Decide(ErrorExitCode);
+        int number = _decisionSignal;
         if (number == 0)
         {
-            return exitCode;
+            return status;
         }
         foreach (PosixSignalRegistration registration in _registrations)
         {
@@ -105,7 +121,7 @@ internal sealed partial class Lifetime
             _ = SetSignalHandler(number, 0);
             _ = Kill(Environment.ProcessId, number);
         }
-        return 128 + number;
+        return status;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(

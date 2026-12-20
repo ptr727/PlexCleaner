@@ -164,7 +164,7 @@ PlexCleaner is optimized for processing large media libraries efficiently. Key p
 
 - Re-multiplexing is an IO intensive operation and re-encoding is a CPU intensive operation.
 - Parallel processing, using the `--parallel` option, is useful when a single instance of FFmpeg or HandBrake does not saturate all the available CPU resources.
-- Processing can be interrupted using `Ctrl-C` (SIGINT), SIGTERM, or SIGHUP, each a request to stop. If using sidecar files restarting will skip previously verified files.
+- Processing can be interrupted using `Ctrl-C` (SIGINT), SIGTERM, or SIGHUP, each a request to stop. A SIGHUP ignored at start, as under `nohup`, stays ignored and does not stop the run. If using sidecar files restarting will skip previously verified files.
 - A first stop signals each running tool once, and ends any tool still running 5 seconds later. On Windows a console close or shutdown ends running tools at once. A second `Ctrl-C` ends running tools at once, and a third ends the process at once without flushing the log. SIGQUIT is not handled and ends the process at once.
 - An interrupted run logs the summary and ends by the signal. A calling shell sees 130 for SIGINT, 143 for SIGTERM, or 129 for SIGHUP.
 - As PID 1, such as in a container, and on Windows, the exit status is 128 plus the signal number.

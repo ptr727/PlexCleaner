@@ -6,6 +6,7 @@ usage() {
     cat <<'EOF'
 Usage: integration-test.sh IMAGE WORKDIR
 Runs the image's /Test/test.sh under dotnet-coverage over a synthetic corpus plus the Matroska test files.
+Then runs the app as PID 1, ends it with SIGTERM, and checks for status 143 and the logged signal line.
 Then checks every file's process result against RegressionTests/synthetic/expected-results.json.
 
 IMAGE is a PlexCleaner image tag, such as a local build of this checkout.
@@ -38,8 +39,12 @@ RunChild() {
     return "$Status"
 }
 
+SignalContainer=""
 OnExit() {
     local Status=$?
+    if [[ -n "$SignalContainer" ]]; then
+        docker rm --force "$SignalContainer" >&2 || :
+    fi
     if ((Status == 64 && Refused == 0)); then
         exit 1
     fi
@@ -129,6 +134,47 @@ if [[ ! -s "$work/out/image.xml" ]]; then
     echo "integration-test.sh: dotnet-coverage wrote no coverage report" >&2
     exit 1
 fi
+
+mkdir -p "$work/signal/media"
+cp "$repo/Docker/PlexCleaner.coverage.json" "$work/signal/PlexCleaner.json"
+SignalContainer="plexcleaner-signal-$$"
+if docker container inspect "$SignalContainer" >/dev/null 2>&1; then
+    SignalContainer=""
+    echo "integration-test.sh: the container plexcleaner-signal-$$ already exists" >&2
+    exit 1
+fi
+RunChild docker run --detach --name "$SignalContainer" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+    --volume "$work/signal/media:/Test/Media" --volume "$work/signal/PlexCleaner.json:/Test/PlexCleaner.json" \
+    --entrypoint /PlexCleaner/PlexCleaner "$image" monitor --settingsfile /Test/PlexCleaner.json --mediafiles /Test/Media
+started=0
+for ((attempt = 0; attempt < 120; attempt++)); do
+    logs="$(docker logs "$SignalContainer" 2>&1)"
+    if [[ "$logs" == *"Monitoring folders"* ]]; then
+        started=1
+        break
+    fi
+    sleep 1
+done
+if ((started == 0)); then
+    echo "integration-test.sh: the PID 1 run did not start monitoring within 120 seconds" >&2
+    echo "$logs" >&2
+    exit 1
+fi
+RunChild docker kill --signal TERM "$SignalContainer"
+if ! RunChild timeout 60 docker wait "$SignalContainer" >"$work/signal/status"; then
+    echo "integration-test.sh: the PID 1 run did not exit within 60 seconds of SIGTERM" >&2
+    docker logs "$SignalContainer" >&2
+    exit 1
+fi
+signal_status="$(<"$work/signal/status")"
+signal_logs="$(docker logs "$SignalContainer" 2>&1)"
+if [[ "$signal_status" != "143" || "$signal_logs" != *"Operation interrupted : SIGTERM"* ]]; then
+    echo "integration-test.sh: the PID 1 run exited with $signal_status, expected 143 and a logged SIGTERM line" >&2
+    echo "$signal_logs" >&2
+    exit 1
+fi
+RunChild docker rm "$SignalContainer"
+SignalContainer=""
 
 python3 "$repo/RegressionTests/check_results.py" \
     --expected "$repo/RegressionTests/synthetic/expected-results.json" --results "$work/out/Results.json"

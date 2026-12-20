@@ -1,0 +1,67 @@
+using System.Text;
+
+namespace PlexCleaner;
+
+internal static class PersistentFile
+{
+    private static readonly UTF8Encoding s_encoding = new(false);
+
+    public static void WriteAllText(string path, string contents)
+    {
+        string fullPath = Path.GetFullPath(path);
+        FileInfo info = new(fullPath);
+        if (info.LinkTarget is not null && info.ResolveLinkTarget(true) is { } target)
+        {
+            fullPath = target.FullName;
+        }
+        byte[] bytes = s_encoding.GetBytes(contents);
+        string tempPath = $"{fullPath}.{Guid.NewGuid().ToString("N")[..8]}.tmp";
+        try
+        {
+            WriteTemp(tempPath, bytes);
+            if (!OperatingSystem.IsWindows() && File.Exists(fullPath))
+            {
+                File.SetUnixFileMode(tempPath, File.GetUnixFileMode(fullPath));
+            }
+        }
+        catch (UnauthorizedAccessException) when (File.Exists(fullPath))
+        {
+            File.Delete(tempPath);
+            WriteInPlace(fullPath, bytes);
+            return;
+        }
+        catch
+        {
+            File.Delete(tempPath);
+            throw;
+        }
+        try
+        {
+            File.Move(tempPath, fullPath, true);
+        }
+        catch (IOException) when (File.Exists(fullPath))
+        {
+            File.Delete(tempPath);
+            WriteInPlace(fullPath, bytes);
+        }
+        catch
+        {
+            File.Delete(tempPath);
+            throw;
+        }
+    }
+
+    private static void WriteTemp(string path, byte[] bytes)
+    {
+        using FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        stream.Write(bytes);
+        stream.Flush(true);
+    }
+
+    private static void WriteInPlace(string path, byte[] bytes)
+    {
+        using FileStream stream = new(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        stream.Write(bytes);
+        stream.Flush(true);
+    }
+}

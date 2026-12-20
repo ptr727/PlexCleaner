@@ -23,7 +23,7 @@ public class ToolInfoJsonSchema
     public static ToolInfoJsonSchema FromFile(string path) => FromJson(File.ReadAllText(path));
 
     public static void ToFile(string path, ToolInfoJsonSchema json) =>
-        File.WriteAllText(path, ToJson(json));
+        PersistentFile.WriteAllText(path, ToJson(json));
 
     private static string ToJson(ToolInfoJsonSchema tools) =>
         JsonSerializer.Serialize(tools, ToolInfoJsonContext.Default.ToolInfoJsonSchema);
