@@ -45,9 +45,14 @@ public class CommandLineParser
     private static readonly List<string> s_cliBypassList = ["--help", "--version"];
     private RootCommand Root { get; init; }
 
-    private class CommandHandler(Func<ParseResult, int> action) : SynchronousCommandLineAction
+    // The command bodies stay synchronous until the native async port, the stop token is read through Program
+    private sealed class CommandHandler(Func<ParseResult, int> action)
+        : AsynchronousCommandLineAction
     {
-        public override int Invoke(ParseResult parseResult) => action(parseResult);
+        public override Task<int> InvokeAsync(
+            ParseResult parseResult,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult(action(parseResult));
     }
 
     private readonly Option<LogEventLevel> _logLevelOption = new("--loglevel")

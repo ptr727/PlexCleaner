@@ -25,7 +25,26 @@ public static partial class KeepAwake
         }
     }
 
-    public static void OnTimedEvent(object? sender, ElapsedEventArgs e) => PreventSleep();
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "An exception escaping a timer callback aborts the process before cleanup."
+    )]
+    public static void OnTimedEvent(object? sender, ElapsedEventArgs e)
+    {
+        try
+        {
+            PreventSleep();
+        }
+        catch (OperationCanceledException) when (Program.IsCancelled())
+        {
+            // A stop ends the callback quietly
+        }
+        catch (Exception exception)
+        {
+            Program.Fault(exception);
+        }
+    }
 
     [LibraryImport("kernel32.dll")]
     private static partial ExecutionState SetThreadExecutionState(ExecutionState esFlags);
