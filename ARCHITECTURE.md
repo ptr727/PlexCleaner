@@ -4,7 +4,7 @@ This document describes the architecture, processing pipeline, and design patter
 
 ## Project Overview
 
-PlexCleaner is a .NET 10.0 CLI utility that optimizes media files for Direct Play in Plex/Emby/Jellyfin by:
+PlexCleaner is a .NET 11.0 CLI utility that optimizes media files for Direct Play in Plex/Emby/Jellyfin by:
 
 - Converting containers to MKV format
 - Re-encoding incompatible video/audio codecs
@@ -904,7 +904,7 @@ For formatter, EditorConfig, pre-commit hooks, line endings, and charset details
 
 ### Code Style
 
-- Target: .NET 10.0 (`<TargetFramework>net10.0</TargetFramework>`)
+- Target: .NET 11.0 (`<TargetFramework>net11.0</TargetFramework>`)
 - AOT compilation is opt-in: `<PublishAot>false</PublishAot>` by default (matching the shipped builds, which load plugins via reflection); publish with `-p:PublishAot=true` to build an AOT binary, which excludes the plugin loader
 - Use C# modern features (records, pattern matching, collection expressions, implicit class extensions)
 - Prefer `Debug.Assert()` for internal invariants

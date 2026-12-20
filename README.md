@@ -393,7 +393,7 @@ AOT builds are [platform specific][native-aot-link], require a platform native c
 
 ```shell
 # Install .NET SDK and native code compiler
-apt install dotnet-sdk-10.0 clang zlib1g-dev
+apt install dotnet-sdk-11.0 clang zlib1g-dev
 
 # Clone repository (main or develop branch)
 git clone -b develop https://github.com/ptr727/PlexCleaner.git ./PlexCleanerAOT
@@ -1016,7 +1016,7 @@ The behavior of the tool is very dependent on the media files being tested. A re
 Install development tools using winget (Windows):
 
 ```shell
-winget install Microsoft.DotNet.SDK.10           # .NET 10 SDK
+winget install Microsoft.DotNet.SDK.11           # .NET 11 SDK
 winget install Microsoft.VisualStudioCode        # Visual Studio Code
 winget install Microsoft.VisualStudio.Community  # Visual Studio
 ```

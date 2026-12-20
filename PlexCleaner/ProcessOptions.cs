@@ -109,7 +109,7 @@ public record ProcessOptions1
     public bool RestoreFileTimestamp { get; set; }
 
     [JsonRequired]
-    public HashSet<string> FileIgnoreList { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> FileIgnoreList { get; set; } = [with(StringComparer.OrdinalIgnoreCase)];
 }
 
 // v2
@@ -127,13 +127,14 @@ public record ProcessOptions2 : ProcessOptions1
     // v3 -> v4 : Replaced by FileIgnoreMasks
     [Obsolete("Replaced in v4 with FileIgnoreMasks")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
-    public new HashSet<string> KeepExtensions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public new HashSet<string> KeepExtensions { get; set; } =
+    [with(StringComparer.OrdinalIgnoreCase)];
 
     // v2 : Added
     // v1 -> v2 : CSV -> HashSet<string>
     [JsonRequired]
     public new HashSet<string> ReMuxExtensions { get; set; } =
-        new(StringComparer.OrdinalIgnoreCase);
+    [with(StringComparer.OrdinalIgnoreCase)];
 
     // v2 : Added
     // v1 -> v2 : CSV -> List<VideoFormat>
@@ -144,19 +145,20 @@ public record ProcessOptions2 : ProcessOptions1
     // v1 -> v2 : CSV -> HashSet<string>
     [JsonRequired]
     public new HashSet<string> ReEncodeAudioFormats { get; set; } =
-        new(StringComparer.OrdinalIgnoreCase);
+    [with(StringComparer.OrdinalIgnoreCase)];
 
     // v3 : Changed ISO 639-2 to RFC 5646 language tags
     // v2 : Added
     // v1 -> v2 : CSV -> HashSet<string>
     [JsonRequired]
-    public new HashSet<string> KeepLanguages { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public new HashSet<string> KeepLanguages { get; set; } =
+    [with(StringComparer.OrdinalIgnoreCase)];
 
     // v2 : Added
     // v1 -> v2 : CSV -> HashSet<string>
     [JsonRequired]
     public new HashSet<string> PreferredAudioFormats { get; set; } =
-        new(StringComparer.OrdinalIgnoreCase);
+    [with(StringComparer.OrdinalIgnoreCase)];
 }
 
 // v3
@@ -209,7 +211,7 @@ public record ProcessOptions4 : ProcessOptions3
 
     // v4 : Added
     [JsonRequired]
-    public HashSet<string> FileIgnoreMasks { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> FileIgnoreMasks { get; set; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     private void FileIgnoreMaskToRegex()
     {
@@ -374,8 +376,9 @@ public record ProcessOptions4 : ProcessOptions3
         SidecarUpdateOnToolChange = false;
         UseSidecarFiles = true;
         Verify = true;
-        FileIgnoreMasks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
+        FileIgnoreMasks =
+        [
+            with(StringComparer.OrdinalIgnoreCase),
             "*.ass",
             "*.fuse_hidden*",
             "*.jpg",
@@ -388,16 +391,17 @@ public record ProcessOptions4 : ProcessOptions3
             "*.srt",
             "*.ssa",
             "*.vtt",
-        };
-        KeepLanguages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
+        ];
+        KeepLanguages =
+        [
+            with(StringComparer.OrdinalIgnoreCase),
             "af",
             "en",
             "in",
             "ja",
             "ko",
             "zh",
-        };
+        ];
         ReEncodeVideo =
         [
             new VideoFormat { Format = "h264", Profile = "Constrained Baseline@30" },
@@ -411,8 +415,9 @@ public record ProcessOptions4 : ProcessOptions3
             new VideoFormat { Format = "vc1" },
             new VideoFormat { Format = "wmv3" },
         ];
-        ReEncodeAudioFormats = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
+        ReEncodeAudioFormats =
+        [
+            with(StringComparer.OrdinalIgnoreCase),
             "adpcm_ms",
             "flac",
             "mp2",
@@ -422,9 +427,10 @@ public record ProcessOptions4 : ProcessOptions3
             "vorbis",
             "wmapro",
             "wmav2",
-        };
-        ReMuxExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
+        ];
+        ReMuxExtensions =
+        [
+            with(StringComparer.OrdinalIgnoreCase),
             ".asf",
             ".avi",
             ".dv",
@@ -436,9 +442,10 @@ public record ProcessOptions4 : ProcessOptions3
             ".ts",
             ".vob",
             ".wmv",
-        };
-        PreferredAudioFormats = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
+        ];
+        PreferredAudioFormats =
+        [
+            with(StringComparer.OrdinalIgnoreCase),
             "ac-3",
             "dts-hd high resolution audio",
             "dts-hd master audio",
@@ -446,7 +453,7 @@ public record ProcessOptions4 : ProcessOptions3
             "e-ac-3",
             "truehd atmos",
             "truehd",
-        };
+        ];
     }
 
     public bool VerifyValues()

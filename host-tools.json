@@ -6,12 +6,12 @@
             "required": true,
             "probes": [["dotnet", "--version"]],
             "pattern": "(\\d+(?:\\.\\d+)*)",
-            "minimum": "10.0",
-            "why": "The build toolchain, and the clean-compile verification CODESTYLE.md requires before a commit runs through it. The floor is the target framework rather than a measured breakage one version below it, and it says so rather than implying a defect nobody found: Directory.Build.props targets net10.0, so an SDK below 10.0 cannot restore or build the solution at all, and the CI workflows install `10.x` through actions/setup-dotnet. The probe reads the SDK version the current directory resolves, so a host carrying several SDKs passes when the newest meets the floor.",
+            "minimum": "11.0",
+            "why": "The build toolchain, and the clean-compile verification CODESTYLE.md requires before a commit runs through it. The floor is the target framework rather than a measured breakage one version below it, and it says so rather than implying a defect nobody found: Directory.Build.props targets net11.0, so an SDK below 11.0 cannot restore or build the solution at all, and the CI workflows install the line global.json selects. The probe reads the SDK version the current directory resolves, so a host carrying several SDKs passes when the newest meets the floor.",
             "source": {
                 "linux": "The Microsoft package repository per https://learn.microsoft.com/dotnet/core/install/linux, or the dotnet-install script, and not a distribution package that trails upstream.",
                 "macos": "The installer from https://dotnet.microsoft.com/download, or Homebrew's dotnet-sdk cask.",
-                "windows": "winget (Microsoft.DotNet.SDK.10), or the installer from https://dotnet.microsoft.com/download."
+                "windows": "winget (Microsoft.DotNet.SDK.11), or the installer from https://dotnet.microsoft.com/download."
             }
         }
     ]
