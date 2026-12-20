@@ -19,26 +19,19 @@ public sealed class OrphanSidecarTests : IDisposable
         string sidecarFile = SidecarFile.GetSidecarName(Path.Combine(_directory, "name.mkv"));
         File.WriteAllText(sidecarFile, "");
 
-        _ = Process
-            .ProcessFile(
-                sidecarFile,
-                out bool modified,
-                out bool ignored,
-                out SidecarFile.StatesType state,
-                out _,
-                out string? failedOperation,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeTrue();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            sidecarFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        _ = fileResult.Result.Should().BeTrue();
 
         _ = File.Exists(sidecarFile).Should().BeFalse();
-        _ = modified.Should().BeTrue();
-        _ = ignored.Should().BeFalse();
-        _ = state.Should().HaveFlag(SidecarFile.StatesType.FileDeleted);
-        _ = failedOperation.Should().BeNull();
+        _ = fileResult.Modified.Should().BeTrue();
+        _ = fileResult.Ignored.Should().BeFalse();
+        _ = fileResult.State.Should().HaveFlag(SidecarFile.StatesType.FileDeleted);
+        _ = fileResult.FailedOperation.Should().BeNull();
     }
 
     [Fact]
@@ -49,22 +42,15 @@ public sealed class OrphanSidecarTests : IDisposable
         File.WriteAllText(mediaFile, "");
         File.WriteAllText(sidecarFile, "");
 
-        _ = Process
-            .ProcessFile(
-                sidecarFile,
-                out _,
-                out bool ignored,
-                out _,
-                out _,
-                out _,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeTrue();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            sidecarFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
-        _ = ignored.Should().BeTrue();
+        _ = fileResult.Result.Should().BeTrue();
+
+        _ = fileResult.Ignored.Should().BeTrue();
         _ = File.Exists(sidecarFile).Should().BeTrue();
     }
 }

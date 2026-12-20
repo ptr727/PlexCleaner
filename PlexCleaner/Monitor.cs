@@ -210,21 +210,18 @@ public class Monitor
     )
     {
         // Get file and directory list
-        if (
-            !ProcessDriver.GetFiles(
-                folderList,
-                out List<string> directoryList,
-                out List<string> fileList,
-                stopToken
-            )
-        )
+        (bool success, List<string> directoryList, List<string> fileList) = ProcessDriver.GetFiles(
+            folderList,
+            stopToken
+        );
+        if (!success)
         {
             return false;
         }
         directoryList.ForEach(item => Log.Information("Processing changes in : {Folder}", item));
 
         // Process files, a logged write failure does not end monitoring
-        if (!Process.ProcessFiles(fileList, out _, killToken, stopToken))
+        if (!Process.ProcessFiles(fileList, killToken, stopToken).Result)
         {
             return false;
         }

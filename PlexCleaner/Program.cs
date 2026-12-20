@@ -242,20 +242,18 @@ public static class Program
     )
     {
         // Get file and directory list
-        if (
-            !ProcessDriver.GetFiles(
-                mediaFiles,
-                out List<string> directoryList,
-                out List<string> fileList,
-                stopToken
-            )
-        )
+        (bool success, List<string> directoryList, List<string> fileList) = ProcessDriver.GetFiles(
+            mediaFiles,
+            stopToken
+        );
+        if (!success)
         {
             return MakeExitCode(ExitCode.Error);
         }
 
         // Process files
-        if (!Process.ProcessFiles(fileList, out bool writeFailed, killToken, stopToken))
+        (bool processed, bool writeFailed) = Process.ProcessFiles(fileList, killToken, stopToken);
+        if (!processed)
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -293,14 +291,11 @@ public static class Program
         }
 
         // Get file and directory list
-        if (
-            !ProcessDriver.GetFiles(
-                Options.MediaFiles,
-                out List<string> _,
-                out List<string> fileList,
-                stopToken
-            )
-        )
+        (bool success, _, List<string> fileList) = ProcessDriver.GetFiles(
+            Options.MediaFiles,
+            stopToken
+        );
+        if (!success)
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -369,14 +364,11 @@ public static class Program
         }
 
         // Get file and directory list
-        if (
-            !ProcessDriver.GetFiles(
-                Options.MediaFiles,
-                out List<string> _,
-                out List<string> fileList,
-                stopToken
-            )
-        )
+        (bool success, _, List<string> fileList) = ProcessDriver.GetFiles(
+            Options.MediaFiles,
+            stopToken
+        );
+        if (!success)
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -406,14 +398,11 @@ public static class Program
         }
 
         // Get file and directory list
-        if (
-            !ProcessDriver.GetFiles(
-                Options.MediaFiles,
-                out List<string> _,
-                out List<string> fileList,
-                stopToken
-            )
-        )
+        (bool success, _, List<string> fileList) = ProcessDriver.GetFiles(
+            Options.MediaFiles,
+            stopToken
+        );
+        if (!success)
         {
             return MakeExitCode(ExitCode.Error);
         }

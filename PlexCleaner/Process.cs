@@ -12,25 +12,18 @@ namespace PlexCleaner;
 
 public static class Process
 {
-    internal static bool ProcessFile(
+    internal static ProcessFileResult ProcessFile(
         string fileName,
-        out bool modified,
-        out bool ignored,
-        out SidecarFile.StatesType state,
-        out string processName,
-        out string? failedOperation,
-        out string? invalidReason,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Init
-        modified = false;
-        ignored = false;
-        state = SidecarFile.StatesType.None;
-        processName = fileName;
-        failedOperation = null;
-        invalidReason = null;
+        bool ignored = false;
+        SidecarFile.StatesType state = SidecarFile.StatesType.None;
+        string processName = fileName;
+        string? failedOperation = null;
+        string? invalidReason = null;
         ProcessFile? processFile = null;
         bool result;
         bool skipped = false;
@@ -503,7 +496,7 @@ public static class Process
             skipped = true;
         }
 
-        modified = processFile?.Modified ?? false;
+        bool modified = processFile?.Modified ?? false;
         if (!result)
         {
             failedOperation = operation;
@@ -527,7 +520,15 @@ public static class Process
             state = processFile.State;
             processName = processFile.FileInfo.FullName;
         }
-        return result;
+        return new ProcessFileResult(
+            result,
+            ignored,
+            modified,
+            state,
+            processName,
+            failedOperation,
+            invalidReason
+        );
     }
 
     public static bool DeleteEmptyFolders(
@@ -559,10 +560,8 @@ public static class Process
                     stopToken.ThrowIfCancellationRequested();
 
                     // Delete empty folders
-                    int deleted = 0;
-                    int failed = 0;
                     Log.Debug("Looking for empty folders in {Folder}", folder);
-                    DeleteEmptyDirectories(folder, ref deleted, ref failed);
+                    (int deleted, int failed) = DeleteEmptyDirectories(folder);
                     _ = Interlocked.Add(ref totalDeleted, deleted);
                     _ = Interlocked.Add(ref totalFailed, failed);
                 });
@@ -583,8 +582,11 @@ public static class Process
         return !fatalError && totalFailed == 0;
     }
 
-    private static void DeleteEmptyDirectories(string directory, ref int deleted, ref int failed)
+    private static (int Deleted, int Failed) DeleteEmptyDirectories(string directory)
     {
+        int deleted = 0;
+        int failed = 0;
+
         // Find all directories in this directory, not all subdirectories, we will call recursively
         DirectoryInfo parentInfo = new(directory);
         foreach (
@@ -595,7 +597,9 @@ public static class Process
         )
         {
             // Call recursively for this directory
-            DeleteEmptyDirectories(dirInfo.FullName, ref deleted, ref failed);
+            (int subDeleted, int subFailed) = DeleteEmptyDirectories(dirInfo.FullName);
+            deleted += subDeleted;
+            failed += subFailed;
 
             // Test for files and directories, if none, delete this directory
             if (dirInfo.GetFiles().Length != 0 || dirInfo.GetDirectories().Length != 0)
@@ -618,11 +622,12 @@ public static class Process
             }
             deleted++;
         }
+
+        return (deleted, failed);
     }
 
-    public static bool ProcessFiles(
+    public static (bool Result, bool WriteFailed) ProcessFiles(
         List<string> fileList,
-        out bool writeFailed,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -648,17 +653,7 @@ public static class Process
             fileName =>
             {
                 // Process the file
-                bool processResult = ProcessFile(
-                    fileName,
-                    out bool modified,
-                    out bool ignored,
-                    out SidecarFile.StatesType state,
-                    out string processName,
-                    out string? failedOperation,
-                    out string? invalidReason,
-                    killToken,
-                    stopToken
-                );
+                ProcessFileResult fileResult = ProcessFile(fileName, killToken, stopToken);
 
                 // Cancelled
                 if (stopToken.IsCancellationRequested)
@@ -667,18 +662,18 @@ public static class Process
                 }
 
                 // Ignored do not add to results
-                if (ignored)
+                if (fileResult.Ignored)
                 {
-                    return processResult;
+                    return fileResult.Result;
                 }
 
                 // Per-outcome metrics: this is the only place the State flags are known
-                Metrics.RecordStates(state);
-                if (modified)
+                Metrics.RecordStates(fileResult.State);
+                if (fileResult.Modified)
                 {
                     Metrics.RecordModified();
                 }
-                if ((state & SidecarFile.StatesType.VerifyFailed) != 0)
+                if ((fileResult.State & SidecarFile.StatesType.VerifyFailed) != 0)
                 {
                     Metrics.RecordVerifyFailed();
                 }
@@ -689,24 +684,23 @@ public static class Process
                     resultsJson.Results.Results.Add(
                         new()
                         {
-                            Result = processResult,
+                            Result = fileResult.Result,
                             OriginalFileName = fileName,
-                            NewFileName = processName,
-                            Modified = modified,
-                            State = state,
-                            FailedOperation = failedOperation,
-                            InvalidReason = invalidReason,
+                            NewFileName = fileResult.ProcessName,
+                            Modified = fileResult.Modified,
+                            State = fileResult.State,
+                            FailedOperation = fileResult.FailedOperation,
+                            InvalidReason = fileResult.InvalidReason,
                         }
                     );
                 }
 
-                return processResult;
+                return fileResult.Result;
             },
             stopToken
         );
 
-        writeFailed = !FinishProcessing(resultsJson);
-        return ret;
+        return (ret, !FinishProcessing(resultsJson));
     }
 
     internal static bool FinishProcessing(ProcessResultJsonSchema resultsJson)

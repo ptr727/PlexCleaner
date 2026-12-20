@@ -53,22 +53,15 @@ public sealed class DeleteFailedFileTests : IDisposable
         string mediaFile = CreateFile("name.mkv", readOnly: true);
         string sidecarFile = CreateFile("name.PlexCleaner");
 
-        _ = Process
-            .ProcessFile(
-                mediaFile,
-                out _,
-                out _,
-                out _,
-                out _,
-                out string? failedOperation,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeFalse();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            mediaFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
-        _ = failedOperation.Should().Be(nameof(ProcessFile.IsWriteable));
+        _ = fileResult.Result.Should().BeFalse();
+
+        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.IsWriteable));
         _ = File.Exists(mediaFile).Should().BeTrue();
         _ = File.Exists(sidecarFile).Should().BeTrue();
     }
@@ -79,22 +72,15 @@ public sealed class DeleteFailedFileTests : IDisposable
         string mediaFile = CreateFile("name.mkv");
         string sidecarFile = CreateFile("name.PlexCleaner", readOnly: true);
 
-        _ = Process
-            .ProcessFile(
-                mediaFile,
-                out _,
-                out _,
-                out _,
-                out _,
-                out string? failedOperation,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeFalse();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            mediaFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
-        _ = failedOperation.Should().Be(nameof(ProcessFile.IsSidecarWriteable));
+        _ = fileResult.Result.Should().BeFalse();
+
+        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.IsSidecarWriteable));
         _ = File.Exists(mediaFile).Should().BeTrue();
         _ = File.Exists(sidecarFile).Should().BeTrue();
     }

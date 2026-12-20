@@ -5,17 +5,11 @@ namespace PlexCleaner;
 
 public static class ProcessDriver
 {
-    public static bool GetFiles(
+    public static (bool Success, List<string> DirectoryList, List<string> FileList) GetFiles(
         List<string> mediaFiles,
-        out List<string> directoryList,
-        out List<string> fileList,
         CancellationToken stopToken
     )
     {
-        // Init
-        directoryList = [];
-        fileList = [];
-
         // Trim quotes around input paths
         mediaFiles = [.. mediaFiles.Select(file => file.Trim('"'))];
 
@@ -86,18 +80,14 @@ public static class ProcessDriver
             error = true;
         }
 
-        // Assign results
-        directoryList = localDirectoryList;
-        fileList = localFileList;
-
         // Report
         Log.Information(
             "Discovered {FileCount} files from {DirectoryCount} directories",
-            fileList.Count,
-            directoryList.Count
+            localFileList.Count,
+            localDirectoryList.Count
         );
 
-        return !error;
+        return (!error, localDirectoryList, localFileList);
     }
 
     public static bool ProcessFiles(
