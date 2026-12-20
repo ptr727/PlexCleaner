@@ -40,11 +40,11 @@ public sealed partial class SignalTests : IDisposable
             {
                 _ = Kill(-_runner.Id, SigKill);
             }
-            if (ReadPid("tool.pid") is { } toolPid)
+            if (ReadPid("tool.pid") is { } toolPid && IsAlive(toolPid))
             {
                 _ = Kill(toolPid, SigKill);
             }
-            if (ReadPid("app.pid") is { } appPid)
+            if (ReadPid("app.pid") is { } appPid && IsAlive(appPid))
             {
                 _ = Kill(appPid, SigKill);
             }

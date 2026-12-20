@@ -156,7 +156,11 @@ if ((started == 0)); then
     exit 1
 fi
 RunChild docker kill --signal TERM "$SignalContainer"
-signal_status="$(timeout 60 docker wait "$SignalContainer")"
+if ! signal_status="$(timeout 60 docker wait "$SignalContainer")"; then
+    echo "integration-test.sh: the PID 1 run did not exit within 60 seconds of SIGTERM" >&2
+    docker logs "$SignalContainer" >&2
+    exit 1
+fi
 signal_logs="$(docker logs "$SignalContainer" 2>&1)"
 if [[ "$signal_status" != "143" || "$signal_logs" != *"Operation interrupted : SIGTERM"* ]]; then
     echo "integration-test.sh: the PID 1 run exited with $signal_status, expected 143 and a logged SIGTERM line" >&2

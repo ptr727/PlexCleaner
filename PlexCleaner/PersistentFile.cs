@@ -9,6 +9,11 @@ internal static class PersistentFile
     public static void WriteAllText(string path, string contents)
     {
         string fullPath = Path.GetFullPath(path);
+        FileInfo info = new(fullPath);
+        if (info.LinkTarget is not null && info.ResolveLinkTarget(true) is { } target)
+        {
+            fullPath = target.FullName;
+        }
         string tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -24,22 +29,24 @@ internal static class PersistentFile
                 stream.Write(s_encoding.GetBytes(contents));
                 stream.Flush(true);
             }
-            try
+            if (!OperatingSystem.IsWindows() && File.Exists(fullPath))
             {
-                File.Move(tempPath, fullPath, true);
+                File.SetUnixFileMode(tempPath, File.GetUnixFileMode(fullPath));
             }
-            catch (IOException) when (File.Exists(fullPath))
-            {
-                using FileStream stream = new(
-                    fullPath,
-                    FileMode.Create,
-                    FileAccess.Write,
-                    FileShare.None
-                );
-                stream.Write(s_encoding.GetBytes(contents));
-                stream.Flush(true);
-                File.Delete(tempPath);
-            }
+            File.Move(tempPath, fullPath, true);
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException && File.Exists(fullPath))
+        {
+            File.Delete(tempPath);
+            using FileStream stream = new(
+                fullPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.Read
+            );
+            stream.Write(s_encoding.GetBytes(contents));
+            stream.Flush(true);
         }
         catch
         {

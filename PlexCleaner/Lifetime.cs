@@ -22,7 +22,6 @@ internal sealed partial class Lifetime
     private int _killArmed;
     private int _signalNumber;
     private Exception? _fault;
-    private readonly Lock _decisionLock = new();
     private bool _decided;
     private int _decision;
     private int _decisionSignal;
@@ -81,44 +80,34 @@ internal sealed partial class Lifetime
 
     public int Decide(int exitCode)
     {
-        lock (_decisionLock)
+        if (_decided)
         {
-            if (_decided)
-            {
-                return _decision;
-            }
-            int number = Interlocked.CompareExchange(ref _signalNumber, ExitDecided, 0);
-            DecisionWindowHook?.Invoke();
-            if (Volatile.Read(ref _fault) is not null)
-            {
-                _decision = ErrorExitCode;
-                _decisionSignal = 0;
-            }
-            else if (number > 0)
-            {
-                _decision = 128 + number;
-                _decisionSignal = number;
-            }
-            else
-            {
-                _decision = exitCode;
-                _decisionSignal = 0;
-            }
-            _decided = true;
             return _decision;
         }
+        int number = Interlocked.CompareExchange(ref _signalNumber, ExitDecided, 0);
+        DecisionWindowHook?.Invoke();
+        if (Volatile.Read(ref _fault) is not null)
+        {
+            _decision = ErrorExitCode;
+        }
+        else if (number > 0)
+        {
+            _decision = 128 + number;
+            _decisionSignal = number;
+        }
+        else
+        {
+            _decision = exitCode;
+        }
+        _decided = true;
+        return _decision;
     }
 
     public int Exit()
     {
         _cleanupDone.Set();
-        int status;
-        int number;
-        lock (_decisionLock)
-        {
-            status = _decided ? _decision : Decide(ErrorExitCode);
-            number = _decisionSignal;
-        }
+        int status = Decide(ErrorExitCode);
+        int number = _decisionSignal;
         if (number == 0)
         {
             return status;
