@@ -2,9 +2,9 @@ namespace PlexCleaner;
 
 public class TagMapSet
 {
-    private Dictionary<string, TagMap> Video { get; } = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, TagMap> Audio { get; } = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, TagMap> Subtitle { get; } = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, TagMap> Video { get; } = [with(StringComparer.OrdinalIgnoreCase)];
+    private Dictionary<string, TagMap> Audio { get; } = [with(StringComparer.OrdinalIgnoreCase)];
+    private Dictionary<string, TagMap> Subtitle { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     public void Add(MediaProps prime, MediaProps sec1, MediaProps sec2)
     {

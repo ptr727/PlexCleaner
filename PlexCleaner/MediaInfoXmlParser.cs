@@ -63,9 +63,10 @@ public static class MediaInfoXmlParser
         if (!isEmpty)
         {
             // First pass: collect all children to detect arrays
-            Dictionary<string, List<ElementData>> childrenByName = new(
-                StringComparer.OrdinalIgnoreCase
-            );
+            Dictionary<string, List<ElementData>> childrenByName =
+            [
+                with(StringComparer.OrdinalIgnoreCase),
+            ];
 
             while (reader.Read() && reader.Depth > elementDepth)
             {

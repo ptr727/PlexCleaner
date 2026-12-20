@@ -21,9 +21,7 @@ public sealed class PostRunWriteTests : IDisposable
     public PostRunWriteTests()
     {
         _ = Directory.CreateDirectory(_directory);
-        Program.Config.ProcessOptions.FileIgnoreList = new HashSet<string>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        Program.Config.ProcessOptions.FileIgnoreList = [with(StringComparer.OrdinalIgnoreCase)];
         Program.Options.ThreadCount = 1;
         Process.s_ignoreListWritePending = false;
 

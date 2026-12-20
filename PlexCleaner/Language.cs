@@ -21,7 +21,7 @@ public class Language
     public static List<string> GetLanguageList(IEnumerable<TrackProps> tracks)
     {
         // Create case insensitive set
-        HashSet<string> languages = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> languages = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (TrackProps item in tracks)
         {
             _ = languages.Add(item.LanguageIetf);

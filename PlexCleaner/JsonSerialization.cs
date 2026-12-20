@@ -15,12 +15,7 @@ internal static class JsonSerialization
     public static string SerializeIgnoreEmptyStrings<T>(T value, JsonSerializerContext context)
     {
         JsonSerializerOptions options = s_writeOptions.GetValue(context, CreateWriteOptions);
-        JsonTypeInfo<T> typeInfo =
-            options.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
-            ?? throw new InvalidOperationException(
-                $"Json type info not found for {typeof(T).FullName}"
-            );
-        return JsonSerializer.Serialize(value, typeInfo);
+        return JsonSerializer.Serialize(value, options.GetTypeInfo<T>());
     }
 
     private static JsonSerializerOptions CreateWriteOptions(JsonSerializerContext context)

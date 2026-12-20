@@ -54,7 +54,7 @@ RUN apt update \
 # Install .NET SDK
 # https://documentation.ubuntu.com/ubuntu-for-developers/howto/dotnet-setup
 # https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu-install
-RUN apt install -y --install-suggests dotnet-sdk-10.0
+RUN apt install -y --install-suggests dotnet-sdk-11.0
 
 # Copy source
 COPY ./Samples/. ./Samples/.
@@ -108,7 +108,7 @@ ENV TZ=Etc/UTC \
     LC_ALL=en_US.UTF-8
 
 # Install .NET Runtime
-RUN apt install -y --install-suggests dotnet-runtime-10.0
+RUN apt install -y --install-suggests dotnet-runtime-11.0
 
 # Install media tools
 # https://packages.ubuntu.com/stonking/ffmpeg

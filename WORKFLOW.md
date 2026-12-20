@@ -241,7 +241,7 @@ flowchart TD
     FI -- "no" --> ISK(["integration skipped<br/>passes the aggregator"]):::stop
     FI -- "yes" --> I["Integration coverage job<br/>image built with --load, test.sh under dotnet-coverage<br/>results checked, Codecov flag integration"]
     subgraph VT ["hub validate-task.yml @pin (checks out github.sha)"]
-        U["Unit test job (.NET 10.0)<br/>dotnet test under MTP + coverage, Codecov upload"]
+        U["Unit test job (.NET 11.0)<br/>dotnet test under MTP + coverage, Codecov upload"]
         UP["Unit test job (Python X.Y)<br/>RegressionTests unittest under coverage"]
         L["Lint sources job<br/>CSharpier, dotnet format, markdownlint, cspell,<br/>actionlint, editorconfig-checker, shellcheck, shfmt,<br/>ruff, mypy, prose gate, repo gate"]
     end
@@ -399,8 +399,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D1.6 Unit tests run under coverage.** Output: the validator's `unit-test-dotnet` job runs `dotnet test`, built
   with `TreatWarningsAsErrors` from `Directory.Build.props`, so analyzer and style warnings fail here. The step
   fails when the run writes no non-empty Cobertura report. [`global.json`](./global.json) opts the run
-  into Microsoft.Testing.Platform, which the .NET 10 SDK requires of a test project carrying
-  `Microsoft.Testing.Platform.MSBuild`, and `--coverage --coverage-output-format cobertura` drives
+  into Microsoft.Testing.Platform, which the SDK it selects requires of a test project carrying
+  `Microsoft.Testing.Platform.MSBuild`. `--coverage --coverage-output-format cobertura` drives
   `Microsoft.Testing.Extensions.CodeCoverage` to emit the Cobertura XML the Codecov upload reads. Two details
   of that invocation are load-bearing and neither fails the job on its own, so both are asserted in 5A.
   `--coverage-output` stays unset, because pinning one filename gives every test project in the solution the
@@ -416,11 +416,11 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   reporting full coverage, so only the non-zero exit says the run reported nothing. Second, the floor is
   the first release where every test project writes into the one shared `--results-directory` the
   invocation names. The rename loop's glob depends on that, rather than on a path resolved per project.
-  The validator runs one `Unit test job (.NET 10.0)` leg per declared .NET line. Each leg runs
+  The validator runs one `Unit test job (.NET 11.0)` leg per declared .NET line. Each leg runs
   `--framework` and `--project` over every tracked `*Tests*.csproj` declaring that line, whatever the root
   holds. A leg where no test project declares its line fails, so a declared line never passes by running
   nothing. This repo passes no `dotnet-versions` input, so the line comes from `global.json`. The test
-  project declares it by inheriting `net10.0` from `Directory.Build.props`.
+  project declares it by inheriting `net11.0` from `Directory.Build.props`.
 - **D1.7 The image's test commands run under coverage, and their results are checked.** Input: a pull
   request whose `integration` filter entry matched, a `workflow_dispatch` of CI, or a publish run. Output: the
   `integration` job calls the repo's own `.github/actions/integration-coverage` action. It builds the image

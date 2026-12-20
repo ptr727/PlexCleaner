@@ -181,9 +181,10 @@ public class CommandLineParser
 
     private RootCommand CreateRootCommand()
     {
-        RootCommand rootCommand = new(
-            "Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc."
-        );
+        RootCommand rootCommand =
+        [
+            with("Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc."),
+        ];
 
         // Global options
         rootCommand.Options.Add(_logLevelOption);

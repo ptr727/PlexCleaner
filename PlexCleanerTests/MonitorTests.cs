@@ -24,9 +24,7 @@ public sealed class MonitorTests : IDisposable
     public MonitorTests()
     {
         _ = Directory.CreateDirectory(_directory);
-        Program.Config.ProcessOptions.FileIgnoreList = new HashSet<string>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        Program.Config.ProcessOptions.FileIgnoreList = [with(StringComparer.OrdinalIgnoreCase)];
         Program.Config.ProcessOptions.DeleteEmptyFolders = true;
         Program.Options.PreProcess = false;
         Program.Options.ResultsFile = string.Empty;
