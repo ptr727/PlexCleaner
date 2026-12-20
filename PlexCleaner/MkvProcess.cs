@@ -9,8 +9,7 @@ public static class MkvProcess
     )
     {
         ProcessFile processFile = new(fileName);
-        bool modified = false;
-        return processFile.RemuxByExtension(false, ref modified, killToken, stopToken);
+        return processFile.RemuxByExtension(false, killToken, stopToken);
     }
 
     public static bool ReEncode(
@@ -20,12 +19,8 @@ public static class MkvProcess
     )
     {
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps(killToken, stopToken))
-        {
-            return false;
-        }
-        bool modified = false;
-        return processFile.ReEncode(false, ref modified, killToken, stopToken);
+        return processFile.GetMediaProps(killToken, stopToken)
+            && processFile.ReEncode(false, killToken, stopToken);
     }
 
     public static bool Verify(
@@ -36,7 +31,7 @@ public static class MkvProcess
     {
         ProcessFile processFile = new(fileName);
         return processFile.GetMediaProps(killToken, stopToken)
-            && processFile.Verify(false, out _, killToken, stopToken);
+            && processFile.Verify(false, killToken, stopToken).Verified;
     }
 
     public static bool DeInterlace(
@@ -46,12 +41,8 @@ public static class MkvProcess
     )
     {
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps(killToken, stopToken))
-        {
-            return false;
-        }
-        bool modified = false;
-        return processFile.DeInterlace(false, ref modified, killToken, stopToken);
+        return processFile.GetMediaProps(killToken, stopToken)
+            && processFile.DeInterlace(false, killToken, stopToken);
     }
 
     public static bool RemoveSubtitles(
@@ -61,12 +52,8 @@ public static class MkvProcess
     )
     {
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps(killToken, stopToken))
-        {
-            return false;
-        }
-        bool modified = false;
-        return processFile.RemoveSubtitles(ref modified, killToken, stopToken);
+        return processFile.GetMediaProps(killToken, stopToken)
+            && processFile.RemoveSubtitles(killToken, stopToken);
     }
 
     public static bool RemoveClosedCaptions(
@@ -76,11 +63,7 @@ public static class MkvProcess
     )
     {
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps(killToken, stopToken))
-        {
-            return false;
-        }
-        bool modified = false;
-        return processFile.RemoveClosedCaptions(false, ref modified, killToken, stopToken);
+        return processFile.GetMediaProps(killToken, stopToken)
+            && processFile.RemoveClosedCaptions(false, killToken, stopToken);
     }
 }

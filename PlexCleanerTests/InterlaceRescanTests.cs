@@ -157,27 +157,17 @@ public sealed class InterlaceRescanTests : IDisposable
                 rescanInterlaced ? InterlacedIdet : ProgressiveIdet
             );
 
-        bool modified = false;
         ProcessFile processFile = new(mediaFile);
         _ = processFile
             .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         SidecarFile.StatesType saved = (SidecarFile.StatesType)FakeTools.ReadSidecarState(sidecar);
@@ -190,11 +180,7 @@ public sealed class InterlaceRescanTests : IDisposable
             _ = measured.HasFlag(SidecarFile.StatesType.Verified).Should().Be(!skipped);
         }
         _ = processFile
-            .DeInterlaceAfterRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -217,7 +203,7 @@ public sealed class InterlaceRescanTests : IDisposable
             .Should()
             .Be(processFile.State);
         _ = ToolErrorScope.Count.Should().Be(0);
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
     }
 
     [Fact]
@@ -234,35 +220,21 @@ public sealed class InterlaceRescanTests : IDisposable
             "echo 'no idet output' >&2"
         );
 
-        bool modified = false;
         ProcessFile processFile = new(mediaFile);
         _ = processFile
             .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .DeInterlaceAfterRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeFalse();
 
@@ -296,35 +268,21 @@ public sealed class InterlaceRescanTests : IDisposable
             InterlacedIdet + "\nexit 69"
         );
 
-        bool modified = false;
         ProcessFile processFile = new(mediaFile);
         _ = processFile
             .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .DeInterlaceAfterRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeFalse();
         _ = processFile
@@ -387,36 +345,21 @@ public sealed class InterlaceRescanTests : IDisposable
             true
         );
 
-        bool modified = false;
         ProcessFile processFile = new(mediaFile);
         _ = processFile
             .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .ReEncode(
-                false,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .ReEncode(false, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = ((SidecarFile.StatesType)FakeTools.ReadSidecarState(sidecar))
@@ -425,11 +368,7 @@ public sealed class InterlaceRescanTests : IDisposable
             .BeFalse();
 
         _ = processFile
-            .DeInterlaceAfterRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .Be(!rescanSkipped);
         _ = File.ReadAllText(ffMpeg + ".idet").Trim().Should().Be("2");

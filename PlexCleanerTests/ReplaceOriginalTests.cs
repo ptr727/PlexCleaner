@@ -100,18 +100,12 @@ public sealed class ReplaceOriginalTests : IDisposable
         });
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        bool modified = false;
         _ = processFile
-            .DeInterlace(
-                false,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(false, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .Be(undefinedVideo);
 
-        _ = modified.Should().Be(undefinedVideo);
+        _ = processFile.Modified.Should().Be(undefinedVideo);
         if (undefinedVideo)
         {
             _ = File.ReadAllText(propEditLog)
@@ -152,17 +146,12 @@ public sealed class ReplaceOriginalTests : IDisposable
                 + "echo '[aist#0:1/none @ 0x0] Decoding requested, but no decoder found for: none' >&2\nexit 234\n"
         );
 
-        bool modified = false;
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeFalse();
 
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = processFile
             .State.Should()
             .Be(SidecarFile.StatesType.VerifyFailed | SidecarFile.StatesType.RepairFailed);
@@ -278,16 +267,14 @@ public sealed class ReplaceOriginalTests : IDisposable
         FakeTools.WriteSampleToolData(_directory);
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        bool modified = false;
         bool deInterlaced = processFile.DeInterlace(
             false,
-            ref modified,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
 
         _ = deInterlaced.Should().Be(success);
-        _ = modified.Should().Be(success);
+        _ = processFile.Modified.Should().Be(success);
         _ = File.ReadAllText(propEditLog).Should().Contain("name.tmp9");
         if (success)
         {
@@ -332,15 +319,9 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        bool modified = false;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
             processFile
-                .DeInterlace(
-                    false,
-                    ref modified,
-                    CancellationToken.None,
-                    TestContext.Current.CancellationToken
-                )
+                .DeInterlace(false, CancellationToken.None, TestContext.Current.CancellationToken)
                 .Should()
                 .BeTrue()
         );
@@ -386,14 +367,8 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        bool modified = false;
         _ = processFile
-            .DeInterlace(
-                false,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(false, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -486,15 +461,13 @@ public sealed class ReplaceOriginalTests : IDisposable
                 + $"exit {propEditExit}\n"
         );
 
-        bool modified = false;
         bool repaired = processFile.RepairTimestamps(
-            ref modified,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
 
         _ = repaired.Should().Be(success);
-        _ = modified.Should().Be(success);
+        _ = processFile.Modified.Should().Be(success);
         _ = ToolErrorScope.Count.Should().Be(0);
         _ = File.ReadAllLines(mkvPropEdit + ".log").Should().Equal("name.tmp14 mkvmerge");
         SidecarFile.StatesType expected = success
@@ -535,14 +508,8 @@ public sealed class ReplaceOriginalTests : IDisposable
             StringComparer.OrdinalIgnoreCase
         );
 
-        bool modified = false;
         _ = processFile
-            .ReEncode(
-                false,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .ReEncode(false, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -550,7 +517,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             SidecarFile.StatesType.ReEncoded
             | SidecarFile.StatesType.ReMuxed
             | (state & SidecarFile.StatesType.Repaired);
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
         _ = processFile.State.Should().Be(expected);
         _ = FakeTools
             .ReadSidecarState(SidecarFile.GetSidecarName(processFile.FileInfo))
@@ -707,16 +674,14 @@ public sealed class ReplaceOriginalTests : IDisposable
         processFile.FfProbeProps.Video[0].ClosedCaptions = true;
         processFile.FfProbeProps.Video[0].Format = "h264";
 
-        bool modified = false;
         bool removed = processFile.RemoveClosedCaptions(
             false,
-            ref modified,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
 
         _ = removed.Should().Be(success);
-        _ = modified.Should().Be(success);
+        _ = processFile.Modified.Should().Be(success);
         _ = File.ReadAllText(propEditLog).Should().Contain("name.tmp10");
         if (success)
         {
@@ -777,18 +742,12 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
 
         ProcessFile processFile = new(aviFile);
-        bool modified = false;
         _ = processFile
-            .RemuxByExtension(
-                false,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .RemuxByExtension(false, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
         _ = processFile.FileInfo.FullName.Should().Be(mkvFile);
         _ = File.ReadAllText(mkvFile).Should().StartWith("mkvmerge");
         _ = File.Exists(aviFile).Should().BeFalse();

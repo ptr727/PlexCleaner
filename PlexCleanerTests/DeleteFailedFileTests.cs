@@ -234,10 +234,9 @@ public sealed class DeleteFailedFileTests : IDisposable
         Exception? thrown = null;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
         {
-            bool modified = false;
             try
             {
-                _ = new ProcessFile(nonMkvName).DeleteNonMkvFile(ref modified);
+                _ = new ProcessFile(nonMkvName).DeleteNonMkvFile();
             }
             catch (UnauthorizedAccessException e)
             {

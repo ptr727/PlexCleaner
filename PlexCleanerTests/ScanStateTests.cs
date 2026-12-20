@@ -77,12 +77,10 @@ public sealed class ScanStateTests : IDisposable
         string ffProbe = Tools.FfProbe.GetToolPath();
         FakeTools.WriteScript(ffProbe, "echo '{ \"streams\": [ { \"closed_captions\": 0 } ] }'\n");
 
-        bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
         _ = processFile
             .RemoveClosedCaptions(
                 true,
-                ref modified,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -96,14 +94,14 @@ public sealed class ScanStateTests : IDisposable
         _ = nextRun
             .RemoveClosedCaptions(
                 true,
-                ref modified,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
             .Should()
             .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
+        _ = nextRun.Modified.Should().BeFalse();
     }
 
     [Fact]
@@ -123,15 +121,9 @@ public sealed class ScanStateTests : IDisposable
             """
         );
 
-        bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
         _ = processFile
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
@@ -140,16 +132,12 @@ public sealed class ScanStateTests : IDisposable
         ProcessFile nextRun = OpenProcessFile(mediaFile);
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
         _ = nextRun
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
+        _ = nextRun.Modified.Should().BeFalse();
     }
 
     [Fact]
@@ -171,20 +159,14 @@ public sealed class ScanStateTests : IDisposable
         );
         string handBrakeMarker = WriteFailingTool(Tools.HandBrake.GetToolPath());
 
-        bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
         _ = processFile
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
         _ = File.Exists(handBrakeMarker).Should().BeFalse();
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
     }
 
     [Fact]
@@ -206,14 +188,8 @@ public sealed class ScanStateTests : IDisposable
         ProcessFile processFile = OpenProcessFile(mediaFile);
         Program.Config.ProcessOptions.UseSidecarFiles = false;
 
-        bool modified = false;
         _ = processFile
-            .DeInterlace(
-                true,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
@@ -228,12 +204,10 @@ public sealed class ScanStateTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         _ = WriteFailingTool(Tools.FfProbe.GetToolPath());
 
-        bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
         _ = processFile
             .RemoveClosedCaptions(
                 true,
-                ref modified,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -255,12 +229,10 @@ public sealed class ScanStateTests : IDisposable
             "echo '{ \"streams\": [ { \"closed_captions\": 0 } ] }'\n"
         );
 
-        bool modified = false;
         ProcessFile processFile = OpenProcessFile(mediaFile);
         _ = processFile
             .RemoveClosedCaptions(
                 true,
-                ref modified,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )

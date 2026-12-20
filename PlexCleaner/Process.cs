@@ -34,7 +34,6 @@ public static class Process
         ProcessFile? processFile = null;
         bool result;
         bool skipped = false;
-        bool modifiedBeforeCleanup = false;
 
         // Current step, reported as the failure reason on error
         string? operation = null;
@@ -92,7 +91,7 @@ public static class Process
 
                 // Delete the sidecar file if matching MKV file not found
                 operation = nameof(processFile.DeleteMismatchedSidecarFile);
-                if (!processFile.DeleteMismatchedSidecarFile(ref modified))
+                if (!processFile.DeleteMismatchedSidecarFile())
                 {
                     result = true;
                     break;
@@ -111,7 +110,7 @@ public static class Process
                 // Conditional on ReMux option
                 operation = nameof(processFile.RemuxByExtension);
                 if (
-                    !processFile.RemuxByExtension(true, ref modified, killToken, stopToken)
+                    !processFile.RemuxByExtension(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -123,7 +122,7 @@ public static class Process
                 // Delete or skip non-MKV files
                 // Conditional on DeleteUnwantedExtensions option
                 operation = nameof(processFile.DeleteNonMkvFile);
-                if (!processFile.DeleteNonMkvFile(ref modified))
+                if (!processFile.DeleteNonMkvFile())
                 {
                     // Ok
                     result = true;
@@ -150,7 +149,7 @@ public static class Process
                 // Make sure the file extension is lowercase for case sensitive filesystems
                 // Always changes extension to lowercase
                 operation = nameof(processFile.MakeExtensionLowercase);
-                if (!processFile.MakeExtensionLowercase(ref modified, killToken, stopToken))
+                if (!processFile.MakeExtensionLowercase(killToken, stopToken))
                 {
                     // Error
                     result = false;
@@ -173,7 +172,7 @@ public static class Process
                 // Conditional on ReMux option, fails if not Matroska and ReMux is not enabled
                 operation = nameof(processFile.RemuxNonMkvContainer);
                 if (
-                    !processFile.RemuxNonMkvContainer(ref modified, killToken, stopToken)
+                    !processFile.RemuxNonMkvContainer(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -186,7 +185,7 @@ public static class Process
                 // Conditional on ReMux option, fails if more than one video track and ReMux not enabled
                 operation = nameof(processFile.RemuxRemoveExtraVideoTracks);
                 if (
-                    !processFile.RemuxRemoveExtraVideoTracks(ref modified, killToken, stopToken)
+                    !processFile.RemuxRemoveExtraVideoTracks(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -205,14 +204,13 @@ public static class Process
                     break;
                 }
 
-                modifiedBeforeCleanup = modified;
-                modified = false;
+                int changesBeforeCleanup = processFile.ChangeCount;
 
                 // Remove all cover art attachments or video tracks that interfere with processing logic
                 // Conditional on ReMux option, fails if cover art is present and ReMux not enabled
                 operation = nameof(processFile.RemoveCoverArt);
                 if (
-                    !processFile.RemoveCoverArt(ref modified, killToken, stopToken)
+                    !processFile.RemoveCoverArt(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -225,7 +223,7 @@ public static class Process
                 // Conditional on RemoveTags option
                 operation = nameof(processFile.RemoveTags);
                 if (
-                    !processFile.RemoveTags(ref modified, killToken, stopToken)
+                    !processFile.RemoveTags(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -247,7 +245,7 @@ public static class Process
                 // Conditional on AutoRepair option
                 operation = nameof(processFile.RepairMetadataErrors);
                 if (
-                    !processFile.RepairMetadataErrors(ref modified, killToken, stopToken)
+                    !processFile.RepairMetadataErrors(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -260,7 +258,7 @@ public static class Process
                 // Conditional on Verify option
                 operation = nameof(processFile.RepairMatroskaStructure);
                 if (
-                    !processFile.RepairMatroskaStructure(ref modified, killToken, stopToken)
+                    !processFile.RepairMatroskaStructure(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -273,7 +271,7 @@ public static class Process
                 // Conditional on RemoveClosedCaptions option
                 operation = nameof(processFile.RemoveClosedCaptions);
                 if (
-                    !processFile.RemoveClosedCaptions(true, ref modified, killToken, stopToken)
+                    !processFile.RemoveClosedCaptions(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -286,7 +284,7 @@ public static class Process
                 // Conditional on DeInterlace option
                 operation = nameof(processFile.DeInterlace);
                 if (
-                    !processFile.DeInterlace(true, ref modified, killToken, stopToken)
+                    !processFile.DeInterlace(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -299,7 +297,7 @@ public static class Process
                 // Conditional on SetUnknownLanguage option
                 operation = nameof(processFile.SetUnknownLanguageTracks);
                 if (
-                    !processFile.SetUnknownLanguageTracks(ref modified, killToken, stopToken)
+                    !processFile.SetUnknownLanguageTracks(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -312,7 +310,7 @@ public static class Process
                 // Conditional on RemoveUnwantedLanguageTracks option
                 operation = nameof(processFile.RemoveUnwantedLanguageTracks);
                 if (
-                    !processFile.RemoveUnwantedLanguageTracks(ref modified, killToken, stopToken)
+                    !processFile.RemoveUnwantedLanguageTracks(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -328,7 +326,7 @@ public static class Process
                 // Conditional on RemoveDuplicateTracks option
                 operation = nameof(processFile.RemoveDuplicateTracks);
                 if (
-                    !processFile.RemoveDuplicateTracks(ref modified, killToken, stopToken)
+                    !processFile.RemoveDuplicateTracks(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -341,7 +339,7 @@ public static class Process
                 // Conditional on SetTrackFlags option
                 operation = nameof(processFile.RepairDefaultFlags);
                 if (
-                    !processFile.RepairDefaultFlags(ref modified, killToken, stopToken)
+                    !processFile.RepairDefaultFlags(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -354,7 +352,7 @@ public static class Process
                 // Conditional on ReEncode option
                 operation = nameof(processFile.ReEncode);
                 if (
-                    !processFile.ReEncode(true, ref modified, killToken, stopToken)
+                    !processFile.ReEncode(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -367,7 +365,7 @@ public static class Process
                 // Conditional on Verify and AutoRepair options
                 operation = nameof(processFile.VerifyAndRepair);
                 if (
-                    !processFile.VerifyAndRepair(ref modified, killToken, stopToken)
+                    !processFile.VerifyAndRepair(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -378,11 +376,11 @@ public static class Process
 
                 // FfMpeg or HandBrake could undo the previous cleanup, repeat cleanup
                 // Split so the reported operation names the actual failing step
-                if (modified)
+                if (processFile.ChangeCount > changesBeforeCleanup)
                 {
                     operation = nameof(processFile.DeInterlaceAfterRepair);
                     if (
-                        !processFile.DeInterlaceAfterRepair(ref modified, killToken, stopToken)
+                        !processFile.DeInterlaceAfterRepair(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -391,7 +389,7 @@ public static class Process
                     }
                     operation = nameof(processFile.RemoveCoverArt);
                     if (
-                        !processFile.RemoveCoverArt(ref modified, killToken, stopToken)
+                        !processFile.RemoveCoverArt(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -400,7 +398,7 @@ public static class Process
                     }
                     operation = nameof(processFile.RemoveTags);
                     if (
-                        !processFile.RemoveTags(ref modified, killToken, stopToken)
+                        !processFile.RemoveTags(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -409,7 +407,7 @@ public static class Process
                     }
                     operation = nameof(processFile.RepairMetadataErrors);
                     if (
-                        !processFile.RepairMetadataErrors(ref modified, killToken, stopToken)
+                        !processFile.RepairMetadataErrors(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -418,7 +416,7 @@ public static class Process
                     }
                     operation = nameof(processFile.RepairMatroskaStructure);
                     if (
-                        !processFile.RepairMatroskaStructure(ref modified, killToken, stopToken)
+                        !processFile.RepairMatroskaStructure(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -427,7 +425,7 @@ public static class Process
                     }
                     operation = nameof(processFile.RemoveClosedCaptions);
                     if (
-                        !processFile.RemoveClosedCaptions(true, ref modified, killToken, stopToken)
+                        !processFile.RemoveClosedCaptions(true, killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -436,7 +434,7 @@ public static class Process
                     }
                     operation = nameof(processFile.SetUnknownLanguageTracks);
                     if (
-                        !processFile.SetUnknownLanguageTracks(ref modified, killToken, stopToken)
+                        !processFile.SetUnknownLanguageTracks(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -445,11 +443,8 @@ public static class Process
                     }
                     operation = nameof(processFile.RemoveUnwantedLanguageTracks);
                     if (
-                        !processFile.RemoveUnwantedLanguageTracks(
-                            ref modified,
-                            killToken,
-                            stopToken
-                        ) || stopToken.IsCancellationRequested
+                        !processFile.RemoveUnwantedLanguageTracks(killToken, stopToken)
+                        || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
@@ -457,7 +452,7 @@ public static class Process
                     }
                     operation = nameof(processFile.RemoveDuplicateTracks);
                     if (
-                        !processFile.RemoveDuplicateTracks(ref modified, killToken, stopToken)
+                        !processFile.RemoveDuplicateTracks(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -466,7 +461,7 @@ public static class Process
                     }
                     operation = nameof(processFile.RepairDefaultFlags);
                     if (
-                        !processFile.RepairDefaultFlags(ref modified, killToken, stopToken)
+                        !processFile.RepairDefaultFlags(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -508,7 +503,7 @@ public static class Process
             skipped = true;
         }
 
-        modified |= modifiedBeforeCleanup;
+        modified = processFile?.Modified ?? false;
         if (!result)
         {
             failedOperation = operation;
