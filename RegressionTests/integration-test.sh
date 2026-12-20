@@ -137,10 +137,11 @@ fi
 
 mkdir -p "$work/signal/media"
 cp "$repo/Docker/PlexCleaner.coverage.json" "$work/signal/PlexCleaner.json"
-SignalContainer="plexcleaner-signal-$$"
-RunChild docker run --detach --name "$SignalContainer" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+signal_container="plexcleaner-signal-$$"
+RunChild docker run --detach --name "$signal_container" --user "$(id -u):$(id -g)" --env HOME=/tmp \
     --volume "$work/signal/media:/Test/Media" --volume "$work/signal/PlexCleaner.json:/Test/PlexCleaner.json" \
     --entrypoint /PlexCleaner/PlexCleaner "$image" monitor --settingsfile /Test/PlexCleaner.json --mediafiles /Test/Media
+SignalContainer="$signal_container"
 started=0
 for ((attempt = 0; attempt < 120; attempt++)); do
     logs="$(docker logs "$SignalContainer" 2>&1)"
@@ -156,11 +157,12 @@ if ((started == 0)); then
     exit 1
 fi
 RunChild docker kill --signal TERM "$SignalContainer"
-if ! signal_status="$(timeout 60 docker wait "$SignalContainer")"; then
+if ! RunChild timeout 60 docker wait "$SignalContainer" >"$work/signal/status"; then
     echo "integration-test.sh: the PID 1 run did not exit within 60 seconds of SIGTERM" >&2
     docker logs "$SignalContainer" >&2
     exit 1
 fi
+signal_status="$(<"$work/signal/status")"
 signal_logs="$(docker logs "$SignalContainer" 2>&1)"
 if [[ "$signal_status" != "143" || "$signal_logs" != *"Operation interrupted : SIGTERM"* ]]; then
     echo "integration-test.sh: the PID 1 run exited with $signal_status, expected 143 and a logged SIGTERM line" >&2

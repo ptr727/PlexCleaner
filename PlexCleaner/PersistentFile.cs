@@ -14,44 +14,53 @@ internal static class PersistentFile
         {
             fullPath = target.FullName;
         }
-        string tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+        byte[] bytes = s_encoding.GetBytes(contents);
+        string tempPath = $"{fullPath}.{Guid.NewGuid().ToString("N")[..8]}.tmp";
         try
         {
-            using (
-                FileStream stream = new(
-                    tempPath,
-                    FileMode.CreateNew,
-                    FileAccess.Write,
-                    FileShare.None
-                )
-            )
-            {
-                stream.Write(s_encoding.GetBytes(contents));
-                stream.Flush(true);
-            }
+            WriteTemp(tempPath, bytes);
             if (!OperatingSystem.IsWindows() && File.Exists(fullPath))
             {
                 File.SetUnixFileMode(tempPath, File.GetUnixFileMode(fullPath));
             }
-            File.Move(tempPath, fullPath, true);
         }
-        catch (Exception exception)
-            when (exception is IOException or UnauthorizedAccessException && File.Exists(fullPath))
+        catch (UnauthorizedAccessException) when (File.Exists(fullPath))
         {
-            File.Delete(tempPath);
-            using FileStream stream = new(
-                fullPath,
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.Read
-            );
-            stream.Write(s_encoding.GetBytes(contents));
-            stream.Flush(true);
+            WriteInPlace(fullPath, bytes);
+            return;
         }
         catch
         {
             File.Delete(tempPath);
             throw;
         }
+        try
+        {
+            File.Move(tempPath, fullPath, true);
+        }
+        catch (IOException) when (File.Exists(fullPath))
+        {
+            File.Delete(tempPath);
+            WriteInPlace(fullPath, bytes);
+        }
+        catch
+        {
+            File.Delete(tempPath);
+            throw;
+        }
+    }
+
+    private static void WriteTemp(string path, byte[] bytes)
+    {
+        using FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        stream.Write(bytes);
+        stream.Flush(true);
+    }
+
+    private static void WriteInPlace(string path, byte[] bytes)
+    {
+        using FileStream stream = new(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        stream.Write(bytes);
+        stream.Flush(true);
     }
 }

@@ -36,17 +36,21 @@ public sealed partial class SignalTests : IDisposable
     {
         if (!OperatingSystem.IsWindows())
         {
-            if (_runner is not null)
+            int? toolPid = ReadPid("tool.pid");
+            int? appPid = ReadPid("app.pid");
+            bool toolAlive = toolPid is { } tool && IsAlive(tool);
+            bool appAlive = appPid is { } app && IsAlive(app);
+            if (_runner is not null && (!_runner.HasExited || toolAlive || appAlive))
             {
                 _ = Kill(-_runner.Id, SigKill);
             }
-            if (ReadPid("tool.pid") is { } toolPid && IsAlive(toolPid))
+            if (toolAlive)
             {
-                _ = Kill(toolPid, SigKill);
+                _ = Kill(toolPid!.Value, SigKill);
             }
-            if (ReadPid("app.pid") is { } appPid && IsAlive(appPid))
+            if (appAlive)
             {
-                _ = Kill(appPid, SigKill);
+                _ = Kill(appPid!.Value, SigKill);
             }
         }
         _runner?.Dispose();
@@ -208,7 +212,7 @@ public sealed partial class SignalTests : IDisposable
     {
         _ = _runner!.WaitForExit(s_bound).Should().BeTrue("the run should end within the bound");
 
-        _runner.WaitForExit();
+        _ = _runner.WaitForExit(s_bound).Should().BeTrue("the output should reach its end");
     }
 
     private int? ReadPid(string name)

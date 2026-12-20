@@ -1038,7 +1038,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Windows: the SIGHUP and SIGTERM handlers cancel both tokens and wait for up to 4 seconds until `Main()` signals that cleanup finished.
 - Faults: a watcher error, a watcher callback exception, and a keep-awake timer exception report a fault to the owner. The fault stops the run with exit code 1. A cancellation caught while the stop token is cancelled ends the callback quietly.
 - Unhandled exceptions: the owner writes the exception to standard error, cancels the kill token, and flushes the log for up to 3 seconds. The runtime then aborts. A faulted unobserved task is logged as an error.
-- Exit decision: `Lifetime.Decide()` records the exit status once. A fault comes first, then a signal, then the command result. The fault is read after the signal exchange, so a fault recorded before that read counts. `Main()` logs that status in the `Exit Code` line. `Lifetime.Exit()` then ends the app with the same status. A fault reported after the decision is logged and does not change it. After the log is flushed, a signal stop restores the default action and re-sends the signal. As PID 1 and on Windows `Main()` returns 128 plus the signal number.
+- Exit decision: `Lifetime.Decide()` records the exit status once. A fault comes first, then a signal, then the command result. The fault is read after the signal exchange, so a fault recorded before that read counts. `Main()` logs that status in the `Exit Code` line. `Lifetime.Exit()` then ends the app with the same status. A fault reported after the decision does not change it. After the log is flushed, a signal stop restores the default action and re-sends the signal. As PID 1 and on Windows `Main()` returns 128 plus the signal number.
 - Command line: `System.CommandLine` signal and exception handling is off, every PlexCleaner action is asynchronous, and `InvokeAsync` receives the stop token.
 - Token access: no static accessor exposes a token. Each action receives the kill token from the owner and the stop token from `InvokeAsync`, and passes both down as parameters.
 - Token parameters: code that only checks for a stop takes `stopToken`. Code that runs a child tool takes `killToken, stopToken`, as does every caller on the path to it.
@@ -1051,10 +1051,10 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 
 ### Persistent State Writes
 
-- `PersistentFile.WriteAllText()` writes a temporary file beside the target, flushes it to disk with `Flush(true)`, then replaces the target with `File.Move()` and overwrite. An interrupt leaves the old content or the new, never a mix.
+- `PersistentFile.WriteAllText()` writes a temporary file beside the target, flushes it to disk with `Flush(true)`, then replaces the target with `File.Move()` and overwrite. An interrupt leaves the old content or the new, never a mix, except in the in-place case below.
 - Every persistent state file goes through it, namely the sidecar, settings, settings schema, results, and tool information files. The append-only log, media files, and tool output are exempt.
 - The temporary file takes the target's Unix mode, and a link is written through to its target.
-- A target that cannot be replaced, such as a bind mounted file or a file in a read-only folder, is written in place instead.
+- A target that cannot be replaced, such as a bind mounted file or a file in a read-only folder, is written in place instead. An interrupt then can leave a partial file.
 
 ## Testing
 
