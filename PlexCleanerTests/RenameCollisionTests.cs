@@ -107,24 +107,17 @@ public sealed class RenameCollisionTests : IDisposable
         string mediaFile = CreateFile("name.MKV");
         string otherFile = CreateFile("name.mkv");
 
-        _ = Process
-            .ProcessFile(
-                mediaFile,
-                out bool modified,
-                out _,
-                out _,
-                out string processName,
-                out string? failedOperation,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeFalse();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            mediaFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
-        _ = failedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
-        _ = modified.Should().BeFalse();
-        _ = processName.Should().Be(mediaFile);
+        _ = fileResult.Result.Should().BeFalse();
+
+        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
+        _ = fileResult.Modified.Should().BeFalse();
+        _ = fileResult.ProcessName.Should().Be(mediaFile);
         _ = File.ReadAllText(mediaFile).Should().Be("name.MKV");
         _ = File.ReadAllText(otherFile).Should().Be("name.mkv");
     }
@@ -136,24 +129,17 @@ public sealed class RenameCollisionTests : IDisposable
         string mediaFile = CreateFile("name.avi");
         string otherFile = CreateFile("name.mkv");
 
-        _ = Process
-            .ProcessFile(
-                mediaFile,
-                out bool modified,
-                out _,
-                out _,
-                out string processName,
-                out string? failedOperation,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeFalse();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            mediaFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
-        _ = failedOperation.Should().Be(nameof(ProcessFile.RemuxByExtension));
-        _ = modified.Should().BeFalse();
-        _ = processName.Should().Be(mediaFile);
+        _ = fileResult.Result.Should().BeFalse();
+
+        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.RemuxByExtension));
+        _ = fileResult.Modified.Should().BeFalse();
+        _ = fileResult.ProcessName.Should().Be(mediaFile);
         _ = File.ReadAllText(mediaFile).Should().Be("name.avi");
         _ = File.ReadAllText(otherFile).Should().Be("name.mkv");
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
@@ -240,12 +226,6 @@ public sealed class RenameCollisionTests : IDisposable
 
         _ = Process.ProcessFile(
             stepFile,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
@@ -282,18 +262,15 @@ public sealed class RenameCollisionTests : IDisposable
         bool result = true;
         string? failedOperation = null;
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            result = Process.ProcessFile(
+        {
+            ProcessFileResult fileResult = Process.ProcessFile(
                 mediaFile,
-                out _,
-                out _,
-                out _,
-                out _,
-                out failedOperation,
-                out _,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
-            )
-        );
+            );
+            result = fileResult.Result;
+            failedOperation = fileResult.FailedOperation;
+        });
 
         _ = result.Should().BeFalse();
         _ = failedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
@@ -325,22 +302,15 @@ public sealed class RenameCollisionTests : IDisposable
             $"for a; do case $a in *.tmp2) echo mkvmerge > \"$a\" ;; esac; done\necho newcomer > \"{outputFile}\"\n"
         );
 
-        _ = Process
-            .ProcessFile(
-                mediaFile,
-                out _,
-                out _,
-                out _,
-                out _,
-                out string? failedOperation,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeFalse();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            mediaFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
-        _ = failedOperation.Should().Be(nameof(ProcessFile.RemuxByExtension));
+        _ = fileResult.Result.Should().BeFalse();
+
+        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.RemuxByExtension));
         _ = File.ReadAllText(outputFile).Should().StartWith("newcomer");
         _ = File.ReadAllText(mediaFile).Should().Be("name.avi");
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();

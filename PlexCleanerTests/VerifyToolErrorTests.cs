@@ -882,22 +882,15 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = CreateFile("name.mkv");
 
-        _ = Process
-            .ProcessFile(
-                mediaFile,
-                out _,
-                out _,
-                out _,
-                out _,
-                out string? failedOperation,
-                out _,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeFalse();
+        ProcessFileResult fileResult = Process.ProcessFile(
+            mediaFile,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
 
-        _ = failedOperation.Should().Be(nameof(ProcessFile.GetMediaProps));
+        _ = fileResult.Result.Should().BeFalse();
+
+        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.GetMediaProps));
         _ = File.Exists(mediaFile).Should().BeTrue();
     }
 

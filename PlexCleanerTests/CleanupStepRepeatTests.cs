@@ -464,20 +464,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
         AudioProperties(mkvMerge)["flag_commentary"] = true;
         File.WriteAllText(flagged, mkvMerge.ToJsonString());
 
-        bool result = Process.ProcessFile(
+        ProcessFileResult fileResult = Process.ProcessFile(
             processFile.FileInfo.FullName,
-            out _,
-            out _,
-            out _,
-            out _,
-            out string? failedOperation,
-            out _,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
 
-        _ = result.Should().BeTrue();
-        _ = failedOperation.Should().BeNull();
+        _ = fileResult.Result.Should().BeTrue();
+        _ = fileResult.FailedOperation.Should().BeNull();
         _ = Calls.Should().Equal("mkvpropedit", "mkvpropedit");
         ProcessFile reloaded = Load(processFile.FileInfo.FullName);
         _ = reloaded.State.Should().HaveFlag(SidecarFile.StatesType.SetFlags);

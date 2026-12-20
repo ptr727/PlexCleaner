@@ -91,22 +91,15 @@ public sealed class PerFileExceptionTests : IDisposable
         File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            _ = Process
-                .ProcessFile(
-                    mediaFile,
-                    out _,
-                    out _,
-                    out _,
-                    out _,
-                    out string? failedOperation,
-                    out _,
-                    CancellationToken.None,
-                    TestContext.Current.CancellationToken
-                )
-                .Should()
-                .BeFalse();
+            ProcessFileResult fileResult = Process.ProcessFile(
+                mediaFile,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            );
 
-            _ = failedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
+            _ = fileResult.Result.Should().BeFalse();
+
+            _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
             _ = File.Exists(mediaFile).Should().BeTrue();
         }
         finally

@@ -158,15 +158,12 @@ public sealed class PostRunWriteTests : IDisposable
         Program.Config.VerifyOptions.RegisterInvalidFiles = false;
         Program.Options.ResultsFile = Path.Combine(_directory, "missing", "results.json");
 
-        _ = Process
-            .ProcessFiles(
-                [],
-                out bool writeFailed,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeTrue();
+        (bool result, bool writeFailed) = Process.ProcessFiles(
+            [],
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+        _ = result.Should().BeTrue();
         _ = writeFailed.Should().BeTrue();
     }
 
@@ -176,15 +173,12 @@ public sealed class PostRunWriteTests : IDisposable
         Program.Config.VerifyOptions.RegisterInvalidFiles = false;
         Program.Options.ResultsFile = Path.Combine(_directory, "results.json");
 
-        _ = Process
-            .ProcessFiles(
-                [],
-                out bool writeFailed,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-            .Should()
-            .BeTrue();
+        (bool result, bool writeFailed) = Process.ProcessFiles(
+            [],
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+        _ = result.Should().BeTrue();
         _ = writeFailed.Should().BeFalse();
         _ = File.Exists(Program.Options.ResultsFile).Should().BeTrue();
     }
