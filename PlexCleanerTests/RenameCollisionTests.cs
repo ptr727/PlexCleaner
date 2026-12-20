@@ -167,14 +167,12 @@ public sealed class RenameCollisionTests : IDisposable
         ProcessFile processFile = new(mediaFile);
 
         // No tool is faked, so the Refresh() after the rename fails and the result is not asserted
-        bool modified = false;
         _ = processFile.MakeExtensionLowercase(
-            ref modified,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
 
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
         _ = processFile.FileInfo.FullName.Should().Be(lowerFile);
         _ = Directory
             .GetFiles(_directory, "name.*")
@@ -193,11 +191,9 @@ public sealed class RenameCollisionTests : IDisposable
         string mediaFile = CreateFile(new string('a', 250) + ".MKV");
         ProcessFile processFile = new(mediaFile);
 
-        bool modified = false;
         _ = processFile
             .Invoking(item =>
                 item.MakeExtensionLowercase(
-                    ref modified,
                     CancellationToken.None,
                     TestContext.Current.CancellationToken
                 )
@@ -205,7 +201,7 @@ public sealed class RenameCollisionTests : IDisposable
             .Should()
             .Throw<IOException>();
 
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = processFile.FileInfo.FullName.Should().Be(mediaFile);
         _ = Directory.GetFiles(_directory).Should().Equal(mediaFile);
     }
@@ -219,11 +215,9 @@ public sealed class RenameCollisionTests : IDisposable
         string mediaFile = CreateFile(new string('a', 240) + "." + new string('\u023A', 6));
         ProcessFile processFile = new(mediaFile);
 
-        bool modified = false;
         _ = processFile
             .Invoking(item =>
                 item.MakeExtensionLowercase(
-                    ref modified,
                     CancellationToken.None,
                     TestContext.Current.CancellationToken
                 )
@@ -231,7 +225,7 @@ public sealed class RenameCollisionTests : IDisposable
             .Should()
             .Throw<IOException>();
 
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = processFile.FileInfo.FullName.Should().Be(mediaFile);
         _ = Directory.GetFiles(_directory).Should().Equal(mediaFile);
     }
@@ -267,17 +261,12 @@ public sealed class RenameCollisionTests : IDisposable
         File.WriteAllText(stepFile, "step");
         ProcessFile processFile = new(mediaFile);
 
-        bool modified = false;
         _ = processFile
-            .MakeExtensionLowercase(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .MakeExtensionLowercase(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeFalse();
 
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = File.ReadAllText(mediaFile).Should().Be("name.MKV");
         _ = File.ReadAllText(stepFile).Should().Be("step");
     }
@@ -374,15 +363,13 @@ public sealed class RenameCollisionTests : IDisposable
         ProcessFile processFile = new(mediaFile);
 
         // MediaInfo has no fake, so the Refresh() after the remux fails and the result is not asserted
-        bool modified = false;
         _ = processFile.RemuxByExtension(
             false,
-            ref modified,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
 
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
         _ = processFile.FileInfo.FullName.Should().Be(outputFile);
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.ReMuxed);
         _ = File.ReadAllText(outputFile).Should().StartWith("mkvmerge");

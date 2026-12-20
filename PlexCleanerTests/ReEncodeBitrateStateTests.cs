@@ -130,19 +130,13 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "touch \"$0.ran\"\nexit 1\n");
 
-        bool modified = false;
         _ = processFile
-            .ReEncode(
-                conditional,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .ReEncode(conditional, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .Be(conditional);
 
         _ = File.Exists(ffMpeg + ".ran").Should().Be(!conditional);
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ReEncoded);
     }
 
@@ -158,19 +152,13 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         string handBrake = Tools.HandBrake.GetToolPath();
         FakeTools.WriteScript(handBrake, "touch \"$0.ran\"\nexit 1\n");
 
-        bool modified = false;
         _ = processFile
-            .DeInterlace(
-                conditional,
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .DeInterlace(conditional, CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .Be(conditional);
 
         _ = File.Exists(handBrake + ".ran").Should().Be(!conditional);
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.DeInterlaced);
     }
 
@@ -189,13 +177,8 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         WriteFakeFfProbe(packets, packets);
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n");
 
-        bool modified = false;
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -204,7 +187,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             | (exceeded ? SidecarFile.StatesType.BitrateExceeded : SidecarFile.StatesType.None);
         _ = processFile.State.Should().Be(expected);
         _ = NextRun(processFile).State.Should().Be(expected);
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
     }
 
     [Fact]
@@ -216,13 +199,8 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n");
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n");
 
-        bool modified = false;
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -242,13 +220,8 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         FakeTools.WriteScript(ffMpeg, "echo >> \"$0.step\"\nexit 0\n");
 
         // FfProbe has no fake, so the packet analysis fails to launch
-        bool modified = false;
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = ToolErrorScope.Count.Should().BeGreaterThan(0);
@@ -258,15 +231,11 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         ProcessFile nextRun = NextRun(processFile);
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.BitrateExceeded);
         _ = nextRun
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
         _ = File.ReadAllLines(ffMpeg + ".step").Should().HaveCount(2);
-        _ = modified.Should().BeFalse();
+        _ = nextRun.Modified.Should().BeFalse();
     }
 
     [Theory]
@@ -304,13 +273,8 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             """
         );
 
-        bool modified = false;
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -320,7 +284,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         _ = ToolErrorScope.Count.Should().Be(reMeasureToolError ? 1 : 0);
         _ = processFile.State.Should().Be(expected);
         _ = NextRun(processFile).State.Should().Be(expected);
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
     }
 
     [Theory]
@@ -371,13 +335,8 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             """
         );
 
-        bool modified = false;
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -401,7 +360,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         _ = File.ReadAllText(processFile.FileInfo.FullName).Should().StartWith("mkvmerge");
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.Repaired);
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
     }
 
     // The original and the rewritten file then both carry a subtitle track after the sample tracks
@@ -449,13 +408,8 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             """
         );
 
-        bool modified = false;
         _ = processFile
-            .VerifyAndRepair(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeTrue();
 
@@ -464,7 +418,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         _ = ToolErrorScope.Count.Should().Be(1);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.Repaired);
         _ = NextRun(processFile).State.Should().Be(SidecarFile.StatesType.Repaired);
-        _ = modified.Should().BeTrue();
+        _ = processFile.Modified.Should().BeTrue();
     }
 
     [Fact]
@@ -487,13 +441,8 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         );
 
         // FfProbe has no fake, so the packet analysis fails to launch
-        bool modified = false;
         _ = processFile
-            .RepairTimestamps(
-                ref modified,
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
+            .RepairTimestamps(CancellationToken.None, TestContext.Current.CancellationToken)
             .Should()
             .BeFalse();
 
@@ -509,6 +458,6 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             )
             .Should()
             .BeFalse();
-        _ = modified.Should().BeFalse();
+        _ = processFile.Modified.Should().BeFalse();
     }
 }

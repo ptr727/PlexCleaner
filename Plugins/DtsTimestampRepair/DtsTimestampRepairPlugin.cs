@@ -87,7 +87,6 @@ public sealed class DtsTimestampRepairPlugin : IProcessPlugin
 
         // Re-verify and losslessly repair a demux-visible DTS. Clear RepairFailed only on success.
         // An unrepairable DTS stays reported. RepairTimestamps keeps the sidecar in sync.
-        bool modified = false;
-        return Task.FromResult(processFile.RepairTimestamps(ref modified, killToken, stopToken));
+        return Task.FromResult(processFile.RepairTimestamps(killToken, stopToken));
     }
 }
