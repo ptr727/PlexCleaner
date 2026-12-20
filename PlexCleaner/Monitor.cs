@@ -172,8 +172,8 @@ public class Monitor
             // Process changes in the watched folders
             if (!ProcessChanges(watchList, killToken, stopToken))
             {
-                // Fatal error
-                return false;
+                // A stop that ends a pass is the end of monitoring, any other failure is fatal
+                return stopToken.IsCancellationRequested;
             }
 
             LogMonitorMessage();
