@@ -311,9 +311,13 @@ def compare_runs(baseline: Path, results: Path) -> int:
     """Compare a results file against a baseline run's, warning first of each input that differs."""
     baseline_log, results_log = read_log(baseline.parent), read_log(results.parent)
     for run, log in ((baseline.parent, baseline_log), (results.parent, results_log)):
-        if log is not None and exit_code(log) != 0:
+        if log is None:
+            continue
+        status = exit_code(log)
+        if status != 0:
+            recorded = "no exit code" if status is None else f"exit code {status}"
             print(
-                f"{run}: the process log does not end on exit code 0, so the run is incomplete",
+                f"{run}: the process log records {recorded}, so the run is incomplete",
                 file=sys.stderr,
             )
             return 2

@@ -201,6 +201,7 @@ class BaselineTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = cr.main(["--baseline", str(self.baseline), "--results", str(candidate)])
+        self.stdout, self.stderr = out.getvalue(), err.getvalue()
         return code, out.getvalue() + err.getvalue()
 
     def test_match(self) -> None:
@@ -296,38 +297,46 @@ class BaselineTests(unittest.TestCase):
         self.assertIn("::warning::input Mode: not recorded by the results run", text)
 
     def cut_run(self, name: str, log_tail: str) -> Path:
-        run = self.write_run(name, build_info())
-        results_file = run
-        results_file.write_text(json.dumps(results()), encoding="utf-8")
-        log = run.parent / "PlexCleaner_process.log"
+        found = self.write_run(name, build_info())
+        found.write_text(json.dumps(results()), encoding="utf-8")
+        log = found.parent / "PlexCleaner_process.log"
         log.write_text(LOG.format(ffmpeg="8.1") + log_tail, encoding="utf-8")
-        return run
+        return found
+
+    def assert_refused(self, code: int, run: Path, detail: str) -> None:
+        self.assertEqual(code, 2)
+        self.assertEqual(self.stdout, "")
+        self.assertEqual(len(self.stderr.splitlines()), 1)
+        self.assertIn(str(run.parent), self.stderr)
+        self.assertIn(detail, self.stderr)
 
     def test_interrupted_baseline_refused(self) -> None:
         self.baseline = self.cut_run("cut", exit_line(130))
-        code, text = self.compare(self.write_run("whole", build_info()))
-        self.assertEqual(code, 2)
-        self.assertIn(str(self.baseline.parent), text)
-        self.assertEqual(len(text.splitlines()), 1)
+        code, _ = self.compare(self.write_run("whole", build_info()))
+        self.assert_refused(code, self.baseline, "exit code 130")
 
     def test_interrupted_candidate_refused(self) -> None:
         candidate = self.cut_run("cut", exit_line(130))
-        code, text = self.compare(candidate)
-        self.assertEqual(code, 2)
-        self.assertIn(str(candidate.parent), text)
-        self.assertEqual(len(text.splitlines()), 1)
+        code, _ = self.compare(candidate)
+        self.assert_refused(code, candidate, "exit code 130")
 
     def test_log_without_exit_code_refused(self) -> None:
         candidate = self.cut_run("noexit", "")
-        code, text = self.compare(candidate)
-        self.assertEqual(code, 2)
-        self.assertIn(str(candidate.parent), text)
+        code, _ = self.compare(candidate)
+        self.assert_refused(code, candidate, "no exit code")
 
     def test_last_exit_code_decides(self) -> None:
-        candidate = self.cut_run("twice", exit_line(130) + exit_line(0))
-        candidate.write_text(json.dumps(results(result("a.mkv", "Verified"))), encoding="utf-8")
-        code, _ = self.compare(candidate)
-        self.assertEqual(code, 0)
+        for name, tail, want in (
+            ("late", exit_line(130) + exit_line(0), 0),
+            ("early", exit_line(0) + exit_line(130), 2),
+        ):
+            with self.subTest(name=name):
+                candidate = self.cut_run(name, tail)
+                candidate.write_text(
+                    json.dumps(results(result("a.mkv", "Verified"))), encoding="utf-8"
+                )
+                code, _ = self.compare(candidate)
+                self.assertEqual(code, want)
 
     def test_write_with_baseline_refused(self) -> None:
         candidate = self.write_run("write", build_info())
