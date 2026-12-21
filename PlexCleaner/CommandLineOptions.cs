@@ -167,7 +167,7 @@ public class CommandLineParser
 
     // FileInfo with AcceptExistingOnly validates the path exists at parse time, so the plugin loader
     // does not need to re-check it. Both Required and the existence check are gated to non-AOT builds so
-    // that under AOT the custom command still reaches CustomCommand and emits the non-AOT error.
+    // that under AOT the custom command reaches CustomCommandAsync and emits the non-AOT error.
 #if PLUGINS
     private readonly Option<FileInfo> _pluginAssemblyOption = new Option<FileInfo>(
         "--pluginassembly"
