@@ -128,6 +128,12 @@ TOOLS_LOG = """\
 2026-01-01 00:00:00.000 +00:00 [INF] <1> HandBrake : Version: "3.0", Path: "HandBrakeCLI"
 2026-01-01 00:00:00.000 +00:00 [INF] <1> SevenZip : Version: "4.0", Path: "7z"
 """
+
+
+def exit_line(code: int) -> str:
+    return f"2026-01-01 00:01:00.000 +00:00 [INF] <1> Exit Code : {code}\n"
+
+
 LOG = TOOLS_LOG + "".join(
     f"2026-01-01 00:00:01.000 +00:00 [DBG] <2> {text}\n"
     for text in (
@@ -179,12 +185,14 @@ class BaselineTests(unittest.TestCase):
         info: dict[str, Any] | None,
         state: str = "Verified",
         ffmpeg: str = "8.1",
+        exit_status: int = 0,
     ) -> Path:
         run = self.root / name
         run.mkdir()
         if info is not None:
             (run / "buildinfo.json").write_text(json.dumps(info), encoding="utf-8")
-        (run / "PlexCleaner_process.log").write_text(LOG.format(ffmpeg=ffmpeg), encoding="utf-8")
+        log = LOG.format(ffmpeg=ffmpeg) + exit_line(exit_status)
+        (run / "PlexCleaner_process.log").write_text(log, encoding="utf-8")
         found = run / "Results_process.json"
         found.write_text(json.dumps(results(result("a.mkv", state))), encoding="utf-8")
         return found
@@ -286,6 +294,40 @@ class BaselineTests(unittest.TestCase):
         code, text = self.compare(self.write_run("bare", None))
         self.assertEqual(code, 0)
         self.assertIn("::warning::input Mode: not recorded by the results run", text)
+
+    def cut_run(self, name: str, log_tail: str) -> Path:
+        run = self.write_run(name, build_info())
+        results_file = run
+        results_file.write_text(json.dumps(results()), encoding="utf-8")
+        log = run.parent / "PlexCleaner_process.log"
+        log.write_text(LOG.format(ffmpeg="8.1") + log_tail, encoding="utf-8")
+        return run
+
+    def test_interrupted_baseline_refused(self) -> None:
+        self.baseline = self.cut_run("cut", exit_line(130))
+        code, text = self.compare(self.write_run("whole", build_info()))
+        self.assertEqual(code, 2)
+        self.assertIn(str(self.baseline.parent), text)
+        self.assertEqual(len(text.splitlines()), 1)
+
+    def test_interrupted_candidate_refused(self) -> None:
+        candidate = self.cut_run("cut", exit_line(130))
+        code, text = self.compare(candidate)
+        self.assertEqual(code, 2)
+        self.assertIn(str(candidate.parent), text)
+        self.assertEqual(len(text.splitlines()), 1)
+
+    def test_log_without_exit_code_refused(self) -> None:
+        candidate = self.cut_run("noexit", "")
+        code, text = self.compare(candidate)
+        self.assertEqual(code, 2)
+        self.assertIn(str(candidate.parent), text)
+
+    def test_last_exit_code_decides(self) -> None:
+        candidate = self.cut_run("twice", exit_line(130) + exit_line(0))
+        candidate.write_text(json.dumps(results(result("a.mkv", "Verified"))), encoding="utf-8")
+        code, _ = self.compare(candidate)
+        self.assertEqual(code, 0)
 
     def test_write_with_baseline_refused(self) -> None:
         candidate = self.write_run("write", build_info())
@@ -409,6 +451,7 @@ class LogComparisonTests(unittest.TestCase):
         run.mkdir()
         (run / "buildinfo.json").write_text(json.dumps(build_info()), encoding="utf-8")
         log = TOOLS_LOG.format(ffmpeg="8.1") + "\n".join(log_line(text) for text in texts) + "\n"
+        log += exit_line(0)
         (run / "PlexCleaner_process.log").write_text(log, encoding="utf-8")
         found = run / "Results_process.json"
         found.write_text(json.dumps(results(result("a.mkv", state))), encoding="utf-8")

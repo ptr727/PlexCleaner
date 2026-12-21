@@ -3,6 +3,7 @@
 Each file is keyed by its original file name, without its directory, so a run in any media path compares.
 Writing the expected file from a results file records an intended change in one step.
 With --baseline, two regression harness runs compare directly, after a warning for each input that differs.
+Either run whose process log does not end on exit code 0 refuses with exit 2, before any outcome compares.
 The two runs' process logs then compare too, for each file's output tracks and as normalized line sets.
 """
 
@@ -32,6 +33,7 @@ INPUT_FIELDS = (
     "SettingsSha256",
     "Coverage",
 )
+EXIT_CODE = re.compile(r"Exit Code : (\d+)\s*$", re.MULTILINE)
 TOOLS = ("FfMpeg", "FfProbe", "MkvMerge", "MkvPropEdit", "MediaInfo", "HandBrake", "SevenZip")
 TOOL_VERSION = re.compile(r'> (?P<tool>\w+) : Version: "?(?P<version>[^",]*)"?, Path: ')
 QUOTED = r'"(?:[^"\\]|\\.)*"'
@@ -113,6 +115,12 @@ def read_log(run_dir: Path) -> str | None:
     """Return a run's process log text, or None when the run wrote no log."""
     log = run_dir / PROCESS_LOG
     return log.read_text(encoding="utf-8") if log.is_file() else None
+
+
+def exit_code(log: str) -> int | None:
+    """Return the last exit code a process log records, or None when it records none."""
+    codes = EXIT_CODE.findall(log)
+    return int(codes[-1]) if codes else None
 
 
 def run_inputs(run_dir: Path, log: str | None) -> dict[str, Any]:
@@ -302,6 +310,13 @@ def compare_logs(
 def compare_runs(baseline: Path, results: Path) -> int:
     """Compare a results file against a baseline run's, warning first of each input that differs."""
     baseline_log, results_log = read_log(baseline.parent), read_log(results.parent)
+    for run, log in ((baseline.parent, baseline_log), (results.parent, results_log)):
+        if log is not None and exit_code(log) != 0:
+            print(
+                f"{run}: the process log does not end on exit code 0, so the run is incomplete",
+                file=sys.stderr,
+            )
+            return 2
     warnings, notes = input_checks(
         run_inputs(baseline.parent, baseline_log), run_inputs(results.parent, results_log)
     )
