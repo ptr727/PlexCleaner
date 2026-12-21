@@ -927,7 +927,7 @@ For formatter, EditorConfig, pre-commit hooks, line endings, and charset details
 ### Async and Concurrency
 
 - Main loop: `MonitorFolders` polls the stop token it is passed between processing cycles instead of using async/await. Processing itself observes the stop token it is passed.
-- Tool execution: Synchronous wrappers around CliWrap async operations
+- Tool execution: the tool layer awaits CliWrap in `...Async` methods. Application callers block on them until stage 2 of #1316
 - Parallel processing: PLINQ with `AsParallel()`, `WithDegreeOfParallelism()`
 - Lock-based synchronization: `Lock` instances for collection access
 - Cancellation: the stop token and the kill token are parameters, from the actions down to the tool run
