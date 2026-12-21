@@ -26,9 +26,10 @@ internal static class PersistentFile
             Path.GetDirectoryName(fullPath)!,
             $"{Guid.NewGuid().ToString("N")[..8]}.tmp"
         );
+        bool created = false;
         try
         {
-            WriteTemp(tempPath, bytes);
+            WriteTemp(tempPath, bytes, ref created);
             if (!OperatingSystem.IsWindows() && File.Exists(fullPath))
             {
                 File.SetUnixFileMode(tempPath, File.GetUnixFileMode(fullPath));
@@ -36,11 +37,14 @@ internal static class PersistentFile
         }
         catch (UnauthorizedAccessException) when (File.Exists(fullPath))
         {
-            File.Delete(tempPath);
+            if (created)
+            {
+                File.Delete(tempPath);
+            }
             WriteInPlace(fullPath, bytes);
             return;
         }
-        catch
+        catch when (created)
         {
             File.Delete(tempPath);
             throw;
@@ -62,9 +66,10 @@ internal static class PersistentFile
         }
     }
 
-    private static void WriteTemp(string path, byte[] bytes)
+    private static void WriteTemp(string path, byte[] bytes, ref bool created)
     {
         using FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        created = true;
         stream.Write(bytes);
         stream.Flush(true);
     }
