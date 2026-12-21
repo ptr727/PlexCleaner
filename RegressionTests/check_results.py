@@ -200,7 +200,8 @@ def normalized_lines(log: str) -> Counter[str]:
     """Return a log's lines with the fields that differ between two runs of one build normalized.
 
     A parallel run interleaves files differently each time, so the lines compare as a multiset.
-    A bitrate summary names no file, so it gains the file its thread last began processing.
+    A bitrate summary names its file without the directory.
+    One from a build that named no file gains the file its thread last began processing.
     """
     thread_file: dict[str, str] = {}
     found: Counter[str] = Counter()
@@ -208,8 +209,11 @@ def normalized_lines(log: str) -> Counter[str]:
         if thread := LINE_RE.match(line):
             if before := BEFORE_RE.search(thread[2]):
                 thread_file[thread[1]] = Path(before[1]).name
-            elif BITRATE_SUMMARY.search(line) and thread[1] in thread_file:
-                line = f'{line} : "{thread_file[thread[1]]}"'
+            elif BITRATE_SUMMARY.search(line):
+                if file := LINE_FILE_RE.search(line):
+                    line = f'{line[: file.start()]}"{Path(file[1]).name}"'
+                elif thread[1] in thread_file:
+                    line = f'{line} : "{thread_file[thread[1]]}"'
         for pattern, repl in NORMALIZE:
             line = pattern.sub(repl, line)
         found[line] += 1

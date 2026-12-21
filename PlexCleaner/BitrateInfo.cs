@@ -47,11 +47,11 @@ public class BitrateInfo(long videoStream, long audioStream, int maxBps)
         CombinedBitrate.Add(packet.PtsTime, packet.Size);
     }
 
-    public void WriteLine()
+    public void WriteLine(string fileName)
     {
-        VideoBitrate.WriteLine("Video");
-        AudioBitrate.WriteLine("Audio");
-        CombinedBitrate.WriteLine("Combined");
+        VideoBitrate.WriteLine("Video", fileName);
+        AudioBitrate.WriteLine("Audio", fileName);
+        CombinedBitrate.WriteLine("Combined", fileName);
     }
 
     private bool ShouldCompute(FfMpegToolJsonSchema.Packet packet)

@@ -49,10 +49,11 @@ public sealed class PerFileExceptionTests : IDisposable
                 ["first.mkv", "second.mkv"],
                 taskName,
                 false,
-                fileName =>
+                async fileName =>
                 {
                     processed.Add(fileName);
-                    return Task.FromResult(fileName == "first.mkv" ? throw exception : true);
+                    await Task.Yield();
+                    return fileName == "first.mkv" ? throw exception : true;
                 },
                 TestContext.Current.CancellationToken
             )

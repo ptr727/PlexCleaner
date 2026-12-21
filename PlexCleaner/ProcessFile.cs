@@ -2552,7 +2552,7 @@ public class ProcessFile
         }
 
         // Print bitrate
-        bitrateInfo.WriteLine();
+        bitrateInfo.WriteLine(FileInfo.FullName);
 
         // Combined bitrate exceeded threshold
         if (bitrateInfo.CombinedBitrate.Exceeded > 0)
