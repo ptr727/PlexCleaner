@@ -37,6 +37,31 @@ public static class LoggerFactory
             Elevate = options.LogElevate,
         };
 
+    // The file sink resumes the highest existing segment, so --logclear deletes the rolled segments too
+    internal static void ClearLogFiles(FileInfo file)
+    {
+        if (file.Exists)
+        {
+            file.Delete();
+        }
+
+        if (file.Directory is not { Exists: true } directory)
+        {
+            return;
+        }
+
+        string stem = Path.GetFileNameWithoutExtension(file.Name);
+        string extension = file.Extension;
+        foreach (FileInfo segment in directory.EnumerateFiles($"{stem}_*{extension}"))
+        {
+            string number = segment.Name[(stem.Length + 1)..^extension.Length];
+            if (number.Length >= 3 && number.All(char.IsAsciiDigit))
+            {
+                segment.Delete();
+            }
+        }
+    }
+
     public static ILogger Create(Options? options = null)
     {
         LogEventLevel userLevel = options?.Level ?? LogEventLevel.Information;
@@ -80,9 +105,9 @@ public static class LoggerFactory
         if (options?.File is { } file)
         {
             // Clear is opt-in; the default is to append to any existing log file
-            if (options.FileClear && file.Exists)
+            if (options.FileClear)
             {
-                file.Delete();
+                ClearLogFiles(file);
             }
 
             // Roll to a numbered file (<base>_001.<ext>) when the 1 GiB size limit is reached

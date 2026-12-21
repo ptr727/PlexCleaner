@@ -559,4 +559,45 @@ public class CommandLineTests
         _ = logOptions.Elevate.Should().BeTrue();
         _ = logOptions.FileClear.Should().BeTrue();
     }
+
+    [Fact]
+    public void ClearLogFiles_DeletesBaseAndRolledSegmentsOnly()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("logclear");
+        try
+        {
+            string[] names =
+            [
+                "PlexCleaner_process.log",
+                "PlexCleaner_process_001.log",
+                "PlexCleaner_process_1000.log",
+                "PlexCleaner_process_note.log",
+                "PlexCleaner_process_01.log",
+                "PlexCleaner_process_001.txt",
+                "Other_001.log",
+            ];
+            foreach (string name in names)
+            {
+                File.WriteAllText(Path.Combine(directory.FullName, name), "x");
+            }
+
+            LoggerFactory.ClearLogFiles(
+                new FileInfo(Path.Combine(directory.FullName, "PlexCleaner_process.log"))
+            );
+
+            string[] remaining = [.. directory.EnumerateFiles().Select(f => f.Name).Order()];
+            _ = remaining
+                .Should()
+                .Equal(
+                    "Other_001.log",
+                    "PlexCleaner_process_001.txt",
+                    "PlexCleaner_process_01.log",
+                    "PlexCleaner_process_note.log"
+                );
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
 }

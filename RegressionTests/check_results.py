@@ -111,10 +111,48 @@ def tool_versions(log: str) -> dict[str, str]:
     return found
 
 
+def numbered_segments(run_dir: Path) -> dict[int, Path]:
+    """Return a run's rolled log segments by sequence number, PlexCleaner_process_001.log and on."""
+    base = Path(PROCESS_LOG)
+    found: dict[int, Path] = {}
+    for path in run_dir.glob(f"{base.stem}_*{base.suffix}"):
+        number = path.name[len(base.stem) + 1 : len(path.name) - len(base.suffix)]
+        if re.fullmatch(r"[0-9]{3,}", number) and path.is_file():
+            found[int(number)] = path
+    return found
+
+
+def log_segments(run_dir: Path) -> list[Path]:
+    """Return a run's process log files in write order, or an empty list when it wrote no base log.
+
+    The Serilog file sink rolls the base log to numbered segments, and it resumes the highest
+    existing segment on startup. So a run's log is the base followed by the contiguous segments from 001.
+    """
+    base = run_dir / PROCESS_LOG
+    if not base.is_file():
+        return []
+    segments = numbered_segments(run_dir)
+    chain = [base]
+    while len(chain) in segments:
+        chain.append(segments[len(chain)])
+    return chain
+
+
+def orphan_segments(run_dir: Path) -> bool:
+    """Return whether a run holds rolled log segments but no base log.
+
+    A build whose --logclear deleted only the base leaves the sink resuming the old highest segment.
+    That segment then holds an earlier run's lines before this run's, so the run cannot be read.
+    """
+    return not (run_dir / PROCESS_LOG).is_file() and bool(numbered_segments(run_dir))
+
+
 def read_log(run_dir: Path) -> str | None:
-    """Return a run's process log text, or None when the run wrote no log."""
-    log = run_dir / PROCESS_LOG
-    return log.read_text(encoding="utf-8") if log.is_file() else None
+    """Return a run's process log text, rolled segments included, or None when it wrote no log."""
+    segments = log_segments(run_dir)
+    if not segments:
+        return None
+    return "".join(path.read_text(encoding="utf-8") for path in segments)
 
 
 def exit_code(log: str) -> int | None:
@@ -309,6 +347,13 @@ def compare_logs(
 
 def compare_runs(baseline: Path, results: Path) -> int:
     """Compare a results file against a baseline run's, warning first of each input that differs."""
+    for run in (baseline.parent, results.parent):
+        if orphan_segments(run):
+            print(
+                f"{run}: rolled log segments without a base log, so the run is incomplete",
+                file=sys.stderr,
+            )
+            return 2
     baseline_log, results_log = read_log(baseline.parent), read_log(results.parent)
     for run, log in ((baseline.parent, baseline_log), (results.parent, results_log)):
         if log is None:
