@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using AwesomeAssertions;
 using PlexCleaner;
+using Serilog.Events;
 using Xunit;
 
 namespace PlexCleanerTests;
@@ -102,6 +103,32 @@ public sealed class PerFileExceptionTests : IDisposable
 
         _ = result.Should().BeFalse();
         _ = processed.Should().Equal("a.avi");
+    }
+
+    [Fact]
+    public async Task ProcessFiles_ThrowsAfterStop_LogsTheException()
+    {
+        using CancellationTokenSource stopSource = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        bool result = true;
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            result = await ProcessDriver.ProcessFilesAsync(
+                ["a.mkv"],
+                nameof(ProcessFiles_ThrowsAfterStop_LogsTheException),
+                false,
+                async fileName =>
+                {
+                    await stopSource.CancelAsync();
+                    throw new IOException(fileName);
+                },
+                stopSource.Token
+            )
+        );
+
+        _ = result.Should().BeFalse();
+        _ = events.Should().ContainSingle(item => item.Exception is IOException);
     }
 
     [Fact]
