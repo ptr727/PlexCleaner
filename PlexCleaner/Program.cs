@@ -666,6 +666,10 @@ public static class Program
 
         // Warn if a newer version has been released
         await VerifyLatestVersionAsync(stopToken);
+        if (stopToken.IsCancellationRequested)
+        {
+            return false;
+        }
 
         // Configure thread count for parallel processing
         Options.ThreadCount = Options.Parallel
@@ -690,6 +694,11 @@ public static class Program
                 && !await Tools.CheckForNewToolsAsync(killToken, stopToken)
             )
             {
+                if (stopToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+
                 // Ignore error, do not stop execution in case of e.g. a site being down
                 Log.Error(
                     "Checking for new tools failed but continuing with existing tool versions"
