@@ -53,13 +53,17 @@ public static class LoggerFactory
         string stem = Path.GetFileNameWithoutExtension(file.Name);
         string extension = file.Extension;
         // Match names literally, since the configured name may hold wildcard characters
+        StringComparison comparison =
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
         foreach (FileInfo segment in directory.EnumerateFiles())
         {
             string name = segment.Name;
             if (
                 name.Length > stem.Length + 1 + extension.Length
-                && name.StartsWith($"{stem}_", StringComparison.Ordinal)
-                && name.EndsWith(extension, StringComparison.Ordinal)
+                && name.StartsWith($"{stem}_", comparison)
+                && name.EndsWith(extension, comparison)
                 && name[(stem.Length + 1)..^extension.Length] is { Length: >= 3 } number
                 && number.All(char.IsAsciiDigit)
             )

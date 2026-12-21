@@ -625,4 +625,29 @@ public class CommandLineTests
             directory.Delete(true);
         }
     }
+
+    [Fact]
+    public void ClearLogFiles_CaseInsensitiveFileSystemMatchesSegmentsIgnoringCase()
+    {
+        Assert.SkipUnless(
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(),
+            "The file system is case sensitive"
+        );
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("logclear");
+        try
+        {
+            File.WriteAllText(Path.Combine(directory.FullName, "clean.log"), "x");
+            File.WriteAllText(Path.Combine(directory.FullName, "clean_001.log"), "x");
+
+            LoggerFactory.ClearLogFiles(
+                new FileInfo(Path.Combine(directory.FullName, "CLEAN.LOG"))
+            );
+
+            _ = directory.EnumerateFiles().Should().BeEmpty();
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
 }
