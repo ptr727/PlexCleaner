@@ -22,10 +22,7 @@ internal static class PersistentFile
             fullPath = target.FullName;
         }
         byte[] bytes = s_encoding.GetBytes(contents);
-        string tempPath = Path.Combine(
-            Path.GetDirectoryName(fullPath)!,
-            $"{Guid.NewGuid().ToString("N")[..8]}.tmp"
-        );
+        string tempPath = Path.Combine(Path.GetDirectoryName(fullPath)!, $"{Guid.NewGuid():N}.tmp");
         bool created = false;
         try
         {
@@ -37,11 +34,11 @@ internal static class PersistentFile
         }
         catch (UnauthorizedAccessException) when (File.Exists(fullPath))
         {
+            WriteInPlace(fullPath, bytes);
             if (created)
             {
-                File.Delete(tempPath);
+                TryDelete(tempPath);
             }
-            WriteInPlace(fullPath, bytes);
             return;
         }
         catch when (created)
@@ -56,8 +53,8 @@ internal static class PersistentFile
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException && File.Exists(fullPath))
         {
-            File.Delete(tempPath);
             WriteInPlace(fullPath, bytes);
+            TryDelete(tempPath);
         }
         catch
         {
@@ -72,6 +69,16 @@ internal static class PersistentFile
         created = true;
         stream.Write(bytes);
         stream.Flush(true);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        { }
     }
 
     private static void WriteInPlace(string path, byte[] bytes)
