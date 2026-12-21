@@ -286,7 +286,7 @@ flowchart TD
   N -->|no| C
   E -->|"exception escaping ProcessFileAsync() while no cancel is requested"| E1["Log it and fail the file, no result row"]
   E1 --> K
-  E -->|"exception after a cancel request"| X3["The exception leaves ForEachAsync"]
+  E -->|"exception after a cancel request"| X3["Record the first exception, the cancel handler logs it once"]
   X1 --> RF["Run result false"]
   X3 --> RF
   C -->|all groups done| RT["Run result true, whatever the error count"]
