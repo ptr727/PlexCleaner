@@ -52,10 +52,17 @@ public static class LoggerFactory
 
         string stem = Path.GetFileNameWithoutExtension(file.Name);
         string extension = file.Extension;
-        foreach (FileInfo segment in directory.EnumerateFiles($"{stem}_*{extension}"))
+        // Match names literally, since the configured name may hold wildcard characters
+        foreach (FileInfo segment in directory.EnumerateFiles())
         {
-            string number = segment.Name[(stem.Length + 1)..^extension.Length];
-            if (number.Length >= 3 && number.All(char.IsAsciiDigit))
+            string name = segment.Name;
+            if (
+                name.Length > stem.Length + 1 + extension.Length
+                && name.StartsWith($"{stem}_", StringComparison.Ordinal)
+                && name.EndsWith(extension, StringComparison.Ordinal)
+                && name[(stem.Length + 1)..^extension.Length] is { Length: >= 3 } number
+                && number.All(char.IsAsciiDigit)
+            )
             {
                 segment.Delete();
             }

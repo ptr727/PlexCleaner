@@ -600,4 +600,29 @@ public class CommandLineTests
             directory.Delete(true);
         }
     }
+
+    [Fact]
+    public void ClearLogFiles_WildcardCharactersInNameMatchLiterally()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows file names cannot hold wildcards");
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("logclear");
+        try
+        {
+            foreach (string name in new[] { "clean?.log", "clean?_001.log", "cleanX_001.log" })
+            {
+                File.WriteAllText(Path.Combine(directory.FullName, name), "x");
+            }
+
+            LoggerFactory.ClearLogFiles(
+                new FileInfo(Path.Combine(directory.FullName, "clean?.log"))
+            );
+
+            string[] remaining = [.. directory.EnumerateFiles().Select(f => f.Name)];
+            _ = remaining.Should().Equal("cleanX_001.log");
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
 }
