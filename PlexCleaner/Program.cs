@@ -305,11 +305,7 @@ public static class Program
                 fileList,
                 plugin.Name,
                 false,
-                fileName =>
-                    plugin
-                        .ProcessFileAsync(fileName, killToken, stopToken)
-                        .GetAwaiter()
-                        .GetResult(),
+                fileName => plugin.ProcessFileAsync(fileName, killToken, stopToken),
                 stopToken
             )
         )
@@ -386,7 +382,7 @@ public static class Program
     private static int ProcessFiles(
         bool mkvOnly,
         string taskName,
-        Func<string, bool> taskFunc,
+        Func<string, Task<bool>> taskFunc,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -420,8 +416,8 @@ public static class Program
     public static int ReMuxCommand(CancellationToken killToken, CancellationToken stopToken) =>
         ProcessFiles(
             false,
-            nameof(MkvProcess.ReMux),
-            fileName => MkvProcess.ReMux(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(MkvProcess.ReMuxAsync)),
+            fileName => MkvProcess.ReMuxAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );
@@ -429,8 +425,8 @@ public static class Program
     public static int ReEncodeCommand(CancellationToken killToken, CancellationToken stopToken) =>
         ProcessFiles(
             true,
-            nameof(MkvProcess.ReEncode),
-            fileName => MkvProcess.ReEncode(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(MkvProcess.ReEncodeAsync)),
+            fileName => MkvProcess.ReEncodeAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );
@@ -441,8 +437,8 @@ public static class Program
     ) =>
         ProcessFiles(
             true,
-            nameof(MkvProcess.DeInterlace),
-            fileName => MkvProcess.DeInterlace(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(MkvProcess.DeInterlaceAsync)),
+            fileName => MkvProcess.DeInterlaceAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );
@@ -450,8 +446,8 @@ public static class Program
     public static int VerifyCommand(CancellationToken killToken, CancellationToken stopToken) =>
         ProcessFiles(
             true,
-            nameof(MkvProcess.Verify),
-            fileName => MkvProcess.Verify(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(MkvProcess.VerifyAsync)),
+            fileName => MkvProcess.VerifyAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );
@@ -462,8 +458,8 @@ public static class Program
     ) =>
         ProcessFiles(
             true,
-            nameof(SidecarFile.Create),
-            fileName => SidecarFile.Create(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(SidecarFile.CreateAsync)),
+            fileName => SidecarFile.CreateAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );
@@ -475,7 +471,7 @@ public static class Program
         ProcessFiles(
             true,
             nameof(SidecarFile.GetInformation),
-            SidecarFile.GetInformation,
+            fileName => Task.FromResult(SidecarFile.GetInformation(fileName)),
             killToken,
             stopToken
         );
@@ -486,8 +482,8 @@ public static class Program
     ) =>
         ProcessFiles(
             true,
-            nameof(SidecarFile.Update),
-            fileName => SidecarFile.Update(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(SidecarFile.UpdateAsync)),
+            fileName => SidecarFile.UpdateAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );
@@ -498,8 +494,8 @@ public static class Program
     ) =>
         ProcessFiles(
             true,
-            nameof(MkvProcess.RemoveSubtitles),
-            fileName => MkvProcess.RemoveSubtitles(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(MkvProcess.RemoveSubtitlesAsync)),
+            fileName => MkvProcess.RemoveSubtitlesAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );
@@ -547,8 +543,8 @@ public static class Program
     ) =>
         ProcessFiles(
             true,
-            nameof(MkvProcess.RemoveClosedCaptions),
-            fileName => MkvProcess.RemoveClosedCaptions(fileName, killToken, stopToken),
+            MediaTool.OperationName(nameof(MkvProcess.RemoveClosedCaptionsAsync)),
+            fileName => MkvProcess.RemoveClosedCaptionsAsync(fileName, killToken, stopToken),
             killToken,
             stopToken
         );

@@ -4,7 +4,8 @@ namespace PlexCleaner.Plugins.DtsTimestampRepair;
 
 // Revisit files a previous run marked RepairFailed and losslessly repair a demux-visible non-monotonic
 // DTS with the setts filter, clearing the flag only on a successful repair or a clean re-verify. A
-// detected DTS that cannot be repaired stays RepairFailed. Reuses PlexCleaner.ProcessFile.RepairTimestamps.
+// detected DTS that cannot be repaired stays RepairFailed.
+// Reuses PlexCleaner.ProcessFile.RepairTimestampsAsync.
 public sealed class DtsTimestampRepairPlugin : IProcessPlugin
 {
     private ILogger _logger = Log.Logger;
@@ -61,7 +62,7 @@ public sealed class DtsTimestampRepairPlugin : IProcessPlugin
         return parts.Length >= 2 ? $"{parts[0]}.{parts[1]}" : version;
     }
 
-    public Task<bool> ProcessFileAsync(
+    public async Task<bool> ProcessFileAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -70,23 +71,24 @@ public sealed class DtsTimestampRepairPlugin : IProcessPlugin
         // The driver passes every file, skip anything that is not a Matroska file
         if (!SidecarFile.IsMkvFile(fileName))
         {
-            return Task.FromResult(true);
+            return true;
         }
 
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps(killToken, stopToken))
+        if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
         {
-            return Task.FromResult(false);
+            return false;
         }
 
         // Only revisit files a previous run gave up on
         if (!processFile.State.HasFlag(SidecarFile.StatesType.RepairFailed))
         {
-            return Task.FromResult(true);
+            return true;
         }
 
         // Re-verify and losslessly repair a demux-visible DTS. Clear RepairFailed only on success.
-        // An unrepairable DTS stays reported. RepairTimestamps keeps the sidecar in sync.
-        return Task.FromResult(processFile.RepairTimestamps(killToken, stopToken));
+        // An unrepairable DTS stays reported.
+        // RepairTimestampsAsync keeps the sidecar in sync.
+        return await processFile.RepairTimestampsAsync(killToken, stopToken);
     }
 }

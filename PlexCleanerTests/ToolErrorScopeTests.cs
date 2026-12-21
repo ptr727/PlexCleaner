@@ -53,7 +53,7 @@ public sealed class ToolErrorScopeTests
                     {
                         ToolErrorScope.Record();
                         counts.Add(ToolErrorScope.Count);
-                        return true;
+                        return Task.FromResult(true);
                     },
                     TestContext.Current.CancellationToken
                 )

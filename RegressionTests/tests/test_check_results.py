@@ -381,6 +381,22 @@ class NormalizedLinesTests(unittest.TestCase):
             cr.normalized_lines(log),
         )
 
+    def test_named_bitrate_summary_matches_thread_attributed_one(self) -> None:
+        summary = '"Video" : Length: 00:00:10, Minimum: 1 Mbps'
+        unnamed = "\n".join(
+            [
+                log_line('ProcessFiles (0.00%) Before : "/Test/Media/a.mkv"', thread=3),
+                log_line(summary, thread=3),
+            ]
+        )
+        named = "\n".join(
+            [
+                log_line('ProcessFiles (0.00%) Before : "/Test/Media/a.mkv"', thread=3),
+                log_line(f'{summary} : "/Test/Media/a.mkv"', thread=9),
+            ]
+        )
+        self.assertEqual(cr.normalized_lines(named), cr.normalized_lines(unnamed))
+
 
 class LogComparisonTests(unittest.TestCase):
     def setUp(self) -> None:

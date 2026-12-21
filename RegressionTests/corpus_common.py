@@ -366,16 +366,20 @@ def parse_log(path):
                 bucket(target)["detections"].add(d.group(1).strip())
             continue
         t = TRACK_RE.search(msg)
-        if t and stem:
+        if t:
+            target = line_target(msg, stem)
+            if not target:
+                continue
             entry = {"type": t.group(1), "format": t.group(2), "interlaced": t.group(3) == "True"}
-            trk = bucket(stem)["tracks"]
+            trk = bucket(target)["tracks"]
             if entry not in trk:
                 trk.append(entry)
             continue
         f = FAIL_RE.search(msg)
-        if f and stem:
+        target = line_target(msg, stem) if f else None
+        if f and target:
             errs = extract_errors(f.group(2))
-            bucket(stem)["errors"] |= errs if errs else {"<silent-nonzero-exit>"}
+            bucket(target)["errors"] |= errs if errs else {"<silent-nonzero-exit>"}
     return result
 
 

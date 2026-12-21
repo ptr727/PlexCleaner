@@ -96,16 +96,17 @@ public class Bitrate
         BytesPerSecond[index] += size;
     }
 
-    public void WriteLine(string prefix) =>
+    public void WriteLine(string prefix, string fileName) =>
         Log.Debug(
-            "{Prefix} : Length: {Length}, Minimum: {Minimum}, Maximum: {Maximum}, Average: {Average}, Exceeded: {Exceeded}, Duration: {Duration}",
+            "{Prefix} : Length: {Length}, Minimum: {Minimum}, Maximum: {Maximum}, Average: {Average}, Exceeded: {Exceeded}, Duration: {Duration} : {FileName}",
             prefix,
             TimeSpan.FromSeconds(BytesPerSecond.Count),
             ToBitsPerSecond(Minimum),
             ToBitsPerSecond(Maximum),
             ToBitsPerSecond(Average),
             Exceeded,
-            TimeSpan.FromSeconds(Duration)
+            TimeSpan.FromSeconds(Duration),
+            fileName
         );
 
     public static string ToBitsPerSecond(long byteRate) => Format.BytesToKilo(byteRate * 8, "bps");

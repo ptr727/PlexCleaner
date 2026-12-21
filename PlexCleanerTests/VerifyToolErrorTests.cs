@@ -161,7 +161,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         true
     )]
     [InlineData("exit 183", false, SidecarFile.StatesType.VerifyFailed, true)]
-    public void VerifyAndRepair_VerifyFails_SetsStateAndDeletesOnlyWithoutSignal(
+    public async Task VerifyAndRepair_VerifyFails_SetsStateAndDeletesOnlyWithoutSignalAsync(
         string firstVerify,
         bool autoRepair,
         SidecarFile.StatesType state,
@@ -174,8 +174,12 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -194,22 +198,30 @@ public sealed class VerifyToolErrorTests : IDisposable
             true
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = ToolErrorScope.SignalCount.Should().Be(deleted ? 0 : 1);
         _ = ToolErrorScope.Count.Should().Be(0);
         _ = processFile.State.Should().Be(state);
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .Be(deleted);
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be(autoRepair ? "2" : "1");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be(autoRepair ? "2" : "1");
 
         _ = processFile.Modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().Be(!deleted);
@@ -221,7 +233,7 @@ public sealed class VerifyToolErrorTests : IDisposable
     [InlineData("exit 2\n", "kill -9 $$", "exit 1\n")]
     [InlineData("exit 2\n", "exit 255", "exit 1\n")]
     [InlineData("exit 2\n", "exit 1", "kill -9 $$\n")]
-    public void VerifyAndRepair_RepairSignalExit_KeepsStateAndFiles(
+    public async Task VerifyAndRepair_RepairSignalExit_KeepsStateAndFiles(
         string mkvMerge,
         string reEncode,
         string handBrake
@@ -232,8 +244,12 @@ public sealed class VerifyToolErrorTests : IDisposable
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -252,22 +268,30 @@ public sealed class VerifyToolErrorTests : IDisposable
             true
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = ToolErrorScope.Count.Should().Be(1);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("2");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("2");
 
         _ = processFile.Modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -275,15 +299,19 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_TimestampReVerifySignalExit_KeepsStateAndFiles()
+    public async Task VerifyAndRepair_TimestampReVerifySignalExit_KeepsStateAndFiles()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -310,19 +338,24 @@ public sealed class VerifyToolErrorTests : IDisposable
             true
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = ToolErrorScope.SignalCount.Should().Be(1);
         _ = ToolErrorScope.Count.Should().Be(0);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
 
@@ -332,15 +365,19 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_PacketAnalysisSignalExit_KeepsStateAndFiles()
+    public async Task VerifyAndRepair_PacketAnalysisSignalExit_KeepsStateAndFiles()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -360,19 +397,24 @@ public sealed class VerifyToolErrorTests : IDisposable
             true
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = ToolErrorScope.Count.Should().BeGreaterThan(0);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
 
@@ -382,15 +424,19 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_PostDecodeTimestampRepairFails_MarksProcessFailedAndSkipsNextRun()
+    public async Task VerifyAndRepair_PostDecodeTimestampRepairFails_MarksProcessFailedAndSkipsNextRun()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -414,8 +460,12 @@ public sealed class VerifyToolErrorTests : IDisposable
             true
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = ToolErrorScope.Count.Should().Be(0);
@@ -428,9 +478,9 @@ public sealed class VerifyToolErrorTests : IDisposable
                     | SidecarFile.StatesType.PostDecodeTimestamps
             );
         bool deleted = true;
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            deleted = processFile.HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            deleted = await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -443,23 +493,35 @@ public sealed class VerifyToolErrorTests : IDisposable
             .ContainSingle()
             .Which.Should()
             .StartWith("Keeping failed file, marking as ProcessFailed : VerifyAndRepair : ");
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("2");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("2");
 
         ProcessFile nextRun = new(mediaFile);
-        _ = nextRun
-            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeFalse();
-        _ = nextRun.State.Should().HaveFlag(SidecarFile.StatesType.ProcessFailed);
-        _ = nextRun
-            .HandleFailedFile(
-                nameof(ProcessFile.GetMediaProps),
+        _ = (
+            await nextRun.GetMediaPropsAsync(
+                true,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("2");
+        _ = nextRun.State.Should().HaveFlag(SidecarFile.StatesType.ProcessFailed);
+        _ = (
+            await nextRun.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.GetMediaPropsAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("2");
 
         _ = processFile.Modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -467,7 +529,7 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void RepairTimestamps_CleanVerify_ClearsPostDecode()
+    public async Task RepairTimestamps_CleanVerify_ClearsPostDecode()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -478,22 +540,34 @@ public sealed class VerifyToolErrorTests : IDisposable
                 | SidecarFile.StatesType.PostDecodeTimestamps
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n", true);
 
-        _ = processFile
-            .RepairTimestamps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairTimestampsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.Verified);
 
         ProcessFile nextRun = new(mediaFile);
-        _ = nextRun
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await nextRun.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.Verified);
@@ -502,7 +576,7 @@ public sealed class VerifyToolErrorTests : IDisposable
     [Theory]
     [InlineData(true, SidecarFile.StatesType.Verified)]
     [InlineData(false, SidecarFile.StatesType.PostDecodeTimestamps)]
-    public void VerifyAndRepair_VerifyPasses_ClearsPostDecodeOnlyWhenVerifyRuns(
+    public async Task VerifyAndRepair_VerifyPasses_ClearsPostDecodeOnlyWhenVerifyRuns(
         bool verify,
         SidecarFile.StatesType state
     )
@@ -515,15 +589,23 @@ public sealed class VerifyToolErrorTests : IDisposable
             SidecarFile.StatesType.PostDecodeTimestamps
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n", true);
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(state);
@@ -531,7 +613,7 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_VerifyFails_RegisterWinsOverDelete()
+    public async Task VerifyAndRepair_VerifyFails_RegisterWinsOverDelete()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.VerifyOptions.AutoRepair = false;
@@ -539,20 +621,28 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 183\n", true);
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         bool deleted = true;
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            deleted = processFile.HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            deleted = await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -571,7 +661,7 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void HandleFailedFile_ToolErrorAfterVerdict_ClearsInvalidReason()
+    public async Task HandleFailedFile_ToolErrorAfterVerdict_ClearsInvalidReason()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.VerifyOptions.AutoRepair = false;
@@ -579,24 +669,33 @@ public sealed class VerifyToolErrorTests : IDisposable
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 183\n", true);
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = processFile.InvalidReason.Should().Be("Verify failed");
         ToolErrorScope.Record();
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
 
@@ -606,13 +705,13 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void HandleFailedFile_MediaToolsReject_KeepsFileWithoutProbingAgain()
+    public async Task HandleFailedFile_MediaToolsReject_KeepsFileWithoutProbingAgain()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.VerifyOptions.DeleteInvalidFiles = false;
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = Path.Combine(_directory, "name.mkv");
-        File.WriteAllText(mediaFile, "");
+        await File.WriteAllTextAsync(mediaFile, "", TestContext.Current.CancellationToken);
         string mediaInfo = Tools.MediaInfo.GetToolPath();
         FakeTools.WriteScript(
             mediaInfo,
@@ -620,15 +719,20 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
 
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = processFile.InvalidReason.Should().Be("Media tools rejected the file");
         bool deleted = true;
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            deleted = processFile.HandleFailedFile(
-                nameof(ProcessFile.GetMediaProps),
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            deleted = await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.GetMediaPropsAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -636,12 +740,17 @@ public sealed class VerifyToolErrorTests : IDisposable
 
         _ = deleted.Should().BeFalse();
         _ = LogCapture.Messages(events, LogEventLevel.Error).Should().BeEmpty();
-        _ = File.ReadAllText(mediaInfo + ".runs").Trim().Should().Be("1");
+        _ = (
+            await File.ReadAllTextAsync(mediaInfo + ".runs", TestContext.Current.CancellationToken)
+        )
+            .Trim()
+            .Should()
+            .Be("1");
         _ = File.Exists(mediaFile).Should().BeTrue();
     }
 
     [Fact]
-    public void RepairTimestamps_Clean_ClearsProcessFailed()
+    public async Task RepairTimestamps_Clean_ClearsProcessFailed()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -652,26 +761,39 @@ public sealed class VerifyToolErrorTests : IDisposable
                 | SidecarFile.StatesType.ProcessFailed
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n", true);
 
-        _ = processFile
-            .RepairTimestamps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairTimestampsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
         _ = processFile.State.Should().Be(SidecarFile.StatesType.Verified);
-        _ = new ProcessFile(mediaFile)
-            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await new ProcessFile(mediaFile).GetMediaPropsAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
     }
 
     [Fact]
-    public void VerifyAndRepair_CarriedVerifyFailed_KeepsFileAndMarksProcessFailed()
+    public async Task VerifyAndRepair_CarriedVerifyFailed_KeepsFileAndMarksProcessFailed()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -681,24 +803,33 @@ public sealed class VerifyToolErrorTests : IDisposable
         );
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "touch \"$0.ran\"\nexit 1\n");
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeFalse();
-        _ = processFile.InvalidReason.Should().BeNull();
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.VerifyAndRepairAsync(
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
+            .Should()
+            .BeFalse();
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
 
@@ -708,18 +839,27 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = FakeTools.ReadSidecarState(sidecarFile).Should().Be((int)expected);
         _ = File.Exists(ffMpeg + ".ran").Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
-        _ = new ProcessFile(mediaFile)
-            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await new ProcessFile(mediaFile).GetMediaPropsAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
-        _ = new ProcessFile(mediaFile)
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await new ProcessFile(mediaFile).GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
     }
 
     [Fact]
-    public void VerifyAndRepair_VerifyOff_LeavesVerifyFailedAndRunsNoTool()
+    public async Task VerifyAndRepair_VerifyOff_LeavesVerifyFailedAndRunsNoTool()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.ProcessOptions.Verify = false;
@@ -729,16 +869,24 @@ public sealed class VerifyToolErrorTests : IDisposable
             SidecarFile.StatesType.VerifyFailed
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "touch \"$0.ran\"\nexit 1\n");
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.VerifyFailed);
@@ -746,15 +894,19 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = processFile.Modified.Should().BeFalse();
 
         ProcessFile nextRun = new(mediaFile);
-        _ = nextRun
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await nextRun.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.VerifyFailed);
     }
 
     [Fact]
-    public void RepairTimestamps_PacketAnalysisFailsRepairFails_KeepsPostDecodeAndFiles()
+    public async Task RepairTimestamps_PacketAnalysisFailsRepairFails_KeepsPostDecodeAndFiles()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -765,14 +917,23 @@ public sealed class VerifyToolErrorTests : IDisposable
                 | SidecarFile.StatesType.PostDecodeTimestamps
         );
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
         FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n", true);
-        _ = processFile
-            .GetPacketAnalysis(false, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetPacketAnalysisAsync(
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeNull();
         FakeTools.WriteScript(
@@ -795,8 +956,12 @@ public sealed class VerifyToolErrorTests : IDisposable
             true
         );
 
-        _ = processFile
-            .RepairTimestamps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairTimestampsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = ToolErrorScope.Count.Should().Be(0);
@@ -808,13 +973,17 @@ public sealed class VerifyToolErrorTests : IDisposable
                     | SidecarFile.StatesType.RepairFailed
                     | SidecarFile.StatesType.PostDecodeTimestamps
             );
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("3");
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("3");
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
 
@@ -824,28 +993,37 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_ToolError_KeepsStateAndFiles()
+    public async Task VerifyAndRepair_ToolError_KeepsStateAndFiles()
     {
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeTrue();
-
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeFalse();
-        _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.GetMediaPropsAsync(
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
 
@@ -855,23 +1033,28 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void RepairTimestamps_ToolError_KeepsFiles()
+    public async Task RepairTimestamps_ToolError_KeepsFiles()
     {
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = CreateFile("name.mkv");
         string sidecarFile = CreateFile("name.PlexCleaner");
         ProcessFile processFile = new(mediaFile);
 
-        _ = processFile
-            .RepairTimestamps(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeFalse();
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.RepairTimestampsAsync(
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
+            .Should()
+            .BeFalse();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
 
@@ -880,12 +1063,12 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFile_MediaPropsToolError_KeepsFiles()
+    public async Task ProcessFile_MediaPropsToolError_KeepsFiles()
     {
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = CreateFile("name.mkv");
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             mediaFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -893,20 +1076,26 @@ public sealed class VerifyToolErrorTests : IDisposable
 
         _ = fileResult.Result.Should().BeFalse();
 
-        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.GetMediaProps));
+        _ = fileResult
+            .FailedOperation.Should()
+            .Be(MediaTool.OperationName(nameof(ProcessFile.GetMediaPropsAsync)));
         _ = File.Exists(mediaFile).Should().BeTrue();
     }
 
     [Fact]
-    public void VerifyAndRepair_RepairToolError_KeepsStateAndFiles()
+    public async Task VerifyAndRepair_RepairToolError_KeepsStateAndFiles()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake FfMpeg is a shell script");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -914,18 +1103,23 @@ public sealed class VerifyToolErrorTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "rm -f \"$0\"\nexit 1\n", true);
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = File.Exists(ffMpeg).Should().BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
 
@@ -935,14 +1129,18 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_RepairAfterToolError_SetsRepaired()
+    public async Task VerifyAndRepair_RepairAfterToolError_SetsRepaired()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -970,11 +1168,14 @@ public sealed class VerifyToolErrorTests : IDisposable
             true
         );
 
-        _ = processFile.VerifyAndRepair(
+        _ = await processFile.VerifyAndRepairAsync(
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("3");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("3");
         // The remux tier's MkvMerge, then the post-repair refresh's MediaInfo, fail to launch
         _ = ToolErrorScope.Count.Should().Be(2);
         _ = processFile

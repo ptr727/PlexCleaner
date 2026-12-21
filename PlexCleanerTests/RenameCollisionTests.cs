@@ -100,14 +100,14 @@ public sealed class RenameCollisionTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFile_LowercaseOntoOtherFile_FailsAndKeepsBoth()
+    public async Task ProcessFile_LowercaseOntoOtherFile_FailsAndKeepsBoth()
     {
         Assert.SkipUnless(IsCaseSensitive(), "Needs a case-sensitive file system");
         Program.Config.ProcessOptions.ReMux = false;
         string mediaFile = CreateFile("name.MKV");
         string otherFile = CreateFile("name.mkv");
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             mediaFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -115,21 +115,27 @@ public sealed class RenameCollisionTests : IDisposable
 
         _ = fileResult.Result.Should().BeFalse();
 
-        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
+        _ = fileResult
+            .FailedOperation.Should()
+            .Be(MediaTool.OperationName(nameof(ProcessFile.MakeExtensionLowercaseAsync)));
         _ = fileResult.Modified.Should().BeFalse();
         _ = fileResult.ProcessName.Should().Be(mediaFile);
-        _ = File.ReadAllText(mediaFile).Should().Be("name.MKV");
-        _ = File.ReadAllText(otherFile).Should().Be("name.mkv");
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.MKV");
+        _ = (await File.ReadAllTextAsync(otherFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.mkv");
     }
 
     [Fact]
-    public void ProcessFile_RemuxOntoOtherFile_FailsAndKeepsBoth()
+    public async Task ProcessFile_RemuxOntoOtherFile_FailsAndKeepsBoth()
     {
         Program.Config.ProcessOptions.ReMux = true;
         string mediaFile = CreateFile("name.avi");
         string otherFile = CreateFile("name.mkv");
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             mediaFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -137,23 +143,29 @@ public sealed class RenameCollisionTests : IDisposable
 
         _ = fileResult.Result.Should().BeFalse();
 
-        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.RemuxByExtension));
+        _ = fileResult
+            .FailedOperation.Should()
+            .Be(MediaTool.OperationName(nameof(ProcessFile.RemuxByExtensionAsync)));
         _ = fileResult.Modified.Should().BeFalse();
         _ = fileResult.ProcessName.Should().Be(mediaFile);
-        _ = File.ReadAllText(mediaFile).Should().Be("name.avi");
-        _ = File.ReadAllText(otherFile).Should().Be("name.mkv");
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.avi");
+        _ = (await File.ReadAllTextAsync(otherFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.mkv");
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
 
     [Fact]
-    public void MakeExtensionLowercase_NoOtherFile_Renames()
+    public async Task MakeExtensionLowercase_NoOtherFile_Renames()
     {
         string mediaFile = CreateFile("name.MKV");
         string lowerFile = Path.Combine(_directory, "name.mkv");
         ProcessFile processFile = new(mediaFile);
 
-        // No tool is faked, so the Refresh() after the rename fails and the result is not asserted
-        _ = processFile.MakeExtensionLowercase(
+        // No tool is faked, so the RefreshAsync() after the rename fails and the result is not asserted
+        _ = await processFile.MakeExtensionLowercaseAsync(
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
@@ -165,11 +177,13 @@ public sealed class RenameCollisionTests : IDisposable
             .Select(Path.GetFileName)
             .Should()
             .Equal("name.mkv");
-        _ = File.ReadAllText(lowerFile).Should().Be("name.MKV");
+        _ = (await File.ReadAllTextAsync(lowerFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.MKV");
     }
 
     [Fact]
-    public void MakeExtensionLowercase_FirstMoveFails_KeepsOriginalName()
+    public async Task MakeExtensionLowercase_FirstMoveFails_KeepsOriginalName()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Needs the Linux 255-byte file name limit");
 
@@ -177,15 +191,15 @@ public sealed class RenameCollisionTests : IDisposable
         string mediaFile = CreateFile(new string('a', 250) + ".MKV");
         ProcessFile processFile = new(mediaFile);
 
-        _ = processFile
-            .Invoking(item =>
-                item.MakeExtensionLowercase(
+        _ = await processFile
+            .Awaiting(item =>
+                item.MakeExtensionLowercaseAsync(
                     CancellationToken.None,
                     TestContext.Current.CancellationToken
                 )
             )
             .Should()
-            .Throw<IOException>();
+            .ThrowAsync<IOException>();
 
         _ = processFile.Modified.Should().BeFalse();
         _ = processFile.FileInfo.FullName.Should().Be(mediaFile);
@@ -193,7 +207,7 @@ public sealed class RenameCollisionTests : IDisposable
     }
 
     [Fact]
-    public void MakeExtensionLowercase_SecondMoveFails_RestoresOriginalName()
+    public async Task MakeExtensionLowercase_SecondMoveFails_RestoresOriginalName()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Needs the Linux 255-byte file name limit");
 
@@ -201,15 +215,15 @@ public sealed class RenameCollisionTests : IDisposable
         string mediaFile = CreateFile(new string('a', 240) + "." + new string('\u023A', 6));
         ProcessFile processFile = new(mediaFile);
 
-        _ = processFile
-            .Invoking(item =>
-                item.MakeExtensionLowercase(
+        _ = await processFile
+            .Awaiting(item =>
+                item.MakeExtensionLowercaseAsync(
                     CancellationToken.None,
                     TestContext.Current.CancellationToken
                 )
             )
             .Should()
-            .Throw<IOException>();
+            .ThrowAsync<IOException>();
 
         _ = processFile.Modified.Should().BeFalse();
         _ = processFile.FileInfo.FullName.Should().Be(mediaFile);
@@ -217,53 +231,63 @@ public sealed class RenameCollisionTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFile_StrandedStepName_KeepsFile()
+    public async Task ProcessFile_StrandedStepName_KeepsFile()
     {
         Program.Config.ProcessOptions.DeleteUnwantedExtensions = true;
         Program.Config.VerifyOptions.DeleteInvalidFiles = false;
         string stepFile = ProcessFile.GetRenameStepName(Path.Combine(_directory, "name.mkv"));
-        File.WriteAllText(stepFile, "step");
+        await File.WriteAllTextAsync(stepFile, "step", TestContext.Current.CancellationToken);
 
-        _ = Process.ProcessFile(
+        _ = await Process.ProcessFileAsync(
             stepFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
 
-        _ = File.ReadAllText(stepFile).Should().Be("step");
+        _ = (await File.ReadAllTextAsync(stepFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("step");
     }
 
     [Fact]
-    public void MakeExtensionLowercase_StepNameTaken_FailsWithoutThrowing()
+    public async Task MakeExtensionLowercase_StepNameTaken_FailsWithoutThrowing()
     {
         string mediaFile = CreateFile("name.MKV");
         string stepFile = ProcessFile.GetRenameStepName(Path.Combine(_directory, "name.mkv"));
-        File.WriteAllText(stepFile, "step");
+        await File.WriteAllTextAsync(stepFile, "step", TestContext.Current.CancellationToken);
         ProcessFile processFile = new(mediaFile);
 
-        _ = processFile
-            .MakeExtensionLowercase(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.MakeExtensionLowercaseAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
 
         _ = processFile.Modified.Should().BeFalse();
-        _ = File.ReadAllText(mediaFile).Should().Be("name.MKV");
-        _ = File.ReadAllText(stepFile).Should().Be("step");
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.MKV");
+        _ = (await File.ReadAllTextAsync(stepFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("step");
     }
 
     [Fact]
-    public void ProcessFile_LowercaseOntoStepName_FailsAndKeepsBoth()
+    public async Task ProcessFile_LowercaseOntoStepName_FailsAndKeepsBoth()
     {
         Program.Config.ProcessOptions.ReMux = false;
         string mediaFile = CreateFile("name.MKV");
         string stepFile = ProcessFile.GetRenameStepName(Path.Combine(_directory, "name.mkv"));
-        File.WriteAllText(stepFile, "step");
+        await File.WriteAllTextAsync(stepFile, "step", TestContext.Current.CancellationToken);
 
         bool result = true;
         string? failedOperation = null;
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
         {
-            ProcessFileResult fileResult = Process.ProcessFile(
+            ProcessFileResult fileResult = await Process.ProcessFileAsync(
                 mediaFile,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
@@ -273,9 +297,15 @@ public sealed class RenameCollisionTests : IDisposable
         });
 
         _ = result.Should().BeFalse();
-        _ = failedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
-        _ = File.ReadAllText(mediaFile).Should().Be("name.MKV");
-        _ = File.ReadAllText(stepFile).Should().Be("step");
+        _ = failedOperation
+            .Should()
+            .Be(MediaTool.OperationName(nameof(ProcessFile.MakeExtensionLowercaseAsync)));
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.MKV");
+        _ = (await File.ReadAllTextAsync(stepFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("step");
         _ = LogCapture
             .Messages(events, LogEventLevel.Information)
             .Should()
@@ -288,7 +318,7 @@ public sealed class RenameCollisionTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFile_OutputCreatedDuringRemux_FailsAndKeepsBoth()
+    public async Task ProcessFile_OutputCreatedDuringRemux_FailsAndKeepsBoth()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.ProcessOptions.ReMux = true;
@@ -302,7 +332,7 @@ public sealed class RenameCollisionTests : IDisposable
             $"for a; do case $a in *.tmp2) echo mkvmerge > \"$a\" ;; esac; done\necho newcomer > \"{outputFile}\"\n"
         );
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             mediaFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -310,14 +340,20 @@ public sealed class RenameCollisionTests : IDisposable
 
         _ = fileResult.Result.Should().BeFalse();
 
-        _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.RemuxByExtension));
-        _ = File.ReadAllText(outputFile).Should().StartWith("newcomer");
-        _ = File.ReadAllText(mediaFile).Should().Be("name.avi");
+        _ = fileResult
+            .FailedOperation.Should()
+            .Be(MediaTool.OperationName(nameof(ProcessFile.RemuxByExtensionAsync)));
+        _ = (await File.ReadAllTextAsync(outputFile, TestContext.Current.CancellationToken))
+            .Should()
+            .StartWith("newcomer");
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("name.avi");
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
 
     [Fact]
-    public void RemuxByExtension_InputDeleteFails_ReportsOutputAndModified()
+    public async Task RemuxByExtension_InputDeleteFails_ReportsOutputAndModified()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Tools.MkvMerge.Info = new MediaToolInfo(Tools.MkvMerge) { Version = "96.0" };
@@ -332,8 +368,8 @@ public sealed class RenameCollisionTests : IDisposable
         string outputFile = Path.ChangeExtension(mediaFile, ".mkv");
         ProcessFile processFile = new(mediaFile);
 
-        // MediaInfo has no fake, so the Refresh() after the remux fails and the result is not asserted
-        _ = processFile.RemuxByExtension(
+        // MediaInfo has no fake, so the RefreshAsync() after the remux fails and the result is not asserted
+        _ = await processFile.RemuxByExtensionAsync(
             false,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -342,7 +378,9 @@ public sealed class RenameCollisionTests : IDisposable
         _ = processFile.Modified.Should().BeTrue();
         _ = processFile.FileInfo.FullName.Should().Be(outputFile);
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.ReMuxed);
-        _ = File.ReadAllText(outputFile).Should().StartWith("mkvmerge");
+        _ = (await File.ReadAllTextAsync(outputFile, TestContext.Current.CancellationToken))
+            .Should()
+            .StartWith("mkvmerge");
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
 }

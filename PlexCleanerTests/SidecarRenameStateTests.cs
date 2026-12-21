@@ -37,7 +37,7 @@ public sealed class SidecarRenameStateTests : IDisposable
     }
 
     [Fact]
-    public void Open_SeededStateOverMatchingSidecar_KeepsBothStates()
+    public async Task Open_SeededStateOverMatchingSidecar_KeepsBothStates()
     {
         // The sidecar name ignores the extension case, so the hash matches
         string mediaFile = FakeTools.CopyUnverifiedSample(
@@ -49,8 +49,12 @@ public sealed class SidecarRenameStateTests : IDisposable
         File.Move(mediaFile, renamed);
 
         SidecarFile sidecarFile = new(renamed) { State = Seeded };
-        _ = sidecarFile
-            .Open(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await sidecarFile.OpenAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -60,7 +64,7 @@ public sealed class SidecarRenameStateTests : IDisposable
     }
 
     [Fact]
-    public void Open_SeededStateOverStaleSidecar_KeepsSeededAndMarksModified()
+    public async Task Open_SeededStateOverStaleSidecar_KeepsSeededAndMarksModified()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         // A remuxed file meets the stale sidecar of the file it replaced
@@ -69,13 +73,18 @@ public sealed class SidecarRenameStateTests : IDisposable
             SidecarFile.StatesType.Verified
         );
         string sidecarPath = Path.Combine(_directory, "name.PlexCleaner");
-        File.AppendAllText(mediaFile, "changed");
+        await File.AppendAllTextAsync(mediaFile, "changed", TestContext.Current.CancellationToken);
 
         FakeTools.WriteSampleToolData(_directory);
 
         SidecarFile sidecarFile = new(mediaFile) { State = Seeded };
-        _ = sidecarFile
-            .Open(CancellationToken.None, TestContext.Current.CancellationToken, true)
+        _ = (
+            await sidecarFile.OpenAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken,
+                true
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -86,7 +95,7 @@ public sealed class SidecarRenameStateTests : IDisposable
     }
 
     [Fact]
-    public void Open_SeededVerifyStatesOverStaleSidecar_DropsVerifyStates()
+    public async Task Open_SeededVerifyStatesOverStaleSidecar_DropsVerifyStates()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         string mediaFile = FakeTools.CopyUnverifiedSample(
@@ -94,7 +103,7 @@ public sealed class SidecarRenameStateTests : IDisposable
             SidecarFile.StatesType.Verified
         );
         string sidecarPath = Path.Combine(_directory, "name.PlexCleaner");
-        File.AppendAllText(mediaFile, "changed");
+        await File.AppendAllTextAsync(mediaFile, "changed", TestContext.Current.CancellationToken);
 
         FakeTools.WriteSampleToolData(_directory);
 
@@ -109,8 +118,13 @@ public sealed class SidecarRenameStateTests : IDisposable
                 | SidecarFile.StatesType.BitrateExceeded
                 | SidecarFile.StatesType.PostDecodeTimestamps,
         };
-        _ = sidecarFile
-            .Open(CancellationToken.None, TestContext.Current.CancellationToken, true)
+        _ = (
+            await sidecarFile.OpenAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken,
+                true
+            )
+        )
             .Should()
             .BeTrue();
 

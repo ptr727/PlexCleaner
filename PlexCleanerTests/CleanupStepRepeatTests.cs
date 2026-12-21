@@ -73,12 +73,23 @@ public sealed class CleanupStepRepeatTests : IDisposable
     private string[] Calls => File.Exists(CallsFile) ? File.ReadAllLines(CallsFile) : [];
 
     // The sidecar and the tools report the same edited media, and every edit is logged
-    private ProcessFile CreateProcessFile(
+    private Task<ProcessFile> CreateProcessFileAsync(
         SidecarFile.StatesType state,
         Action<JsonNode>? mkvMerge = null,
         Action<JsonNode>? mediaInfo = null,
         string mkvPropEditBody = "",
         string mkvMergeRemuxBody = ""
+    ) =>
+        LoadAsync(
+            PrepareProcessFile(state, mkvMerge, mediaInfo, mkvPropEditBody, mkvMergeRemuxBody)
+        );
+
+    private string PrepareProcessFile(
+        SidecarFile.StatesType state,
+        Action<JsonNode>? mkvMerge,
+        Action<JsonNode>? mediaInfo,
+        string mkvPropEditBody,
+        string mkvMergeRemuxBody
     )
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory, state);
@@ -119,14 +130,18 @@ public sealed class CleanupStepRepeatTests : IDisposable
             $"echo mkvpropedit >> \"{CallsFile}\"\n{mkvPropEditBody}\n"
         );
 
-        return Load(mediaFile);
+        return mediaFile;
     }
 
-    private static ProcessFile Load(string mediaFile)
+    private static async Task<ProcessFile> LoadAsync(string mediaFile)
     {
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         return processFile;
@@ -164,16 +179,20 @@ public sealed class CleanupStepRepeatTests : IDisposable
         $"t=; for a; do case $a in track:@*) t=${{a#track:@}} ;; flag-commentary=1) [ \"$t\" = 2 ] && cp \"{flagged}\" \"{_directory}/MkvMergeInfoData.json\" ;; esac; done";
 
     [Fact]
-    public void RemoveCoverArt_MediaInfoCoverArtRemains_RemuxesOnceAcrossRuns()
+    public async Task RemoveCoverArt_MediaInfoCoverArtRemains_RemuxesOnceAcrossRuns()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
-        ProcessFile processFile = CreateProcessFile(
+        ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
             mediaInfo: AddMediaInfoCoverArt
         );
 
-        _ = processFile
-            .RemoveCoverArt(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.Modified.Should().BeTrue();
@@ -182,17 +201,25 @@ public sealed class CleanupStepRepeatTests : IDisposable
 
         // The cleanup re-run in the same run does not remux again
         int changesBefore = processFile.ChangeCount;
-        _ = processFile
-            .RemoveCoverArt(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.ChangeCount.Should().Be(changesBefore);
 
         // A later run does not remux again either, and needs no ReMux option for that
         Program.Config.ProcessOptions.ReMux = false;
-        ProcessFile nextRun = Load(processFile.FileInfo.FullName);
-        _ = nextRun
-            .RemoveCoverArt(CancellationToken.None, TestContext.Current.CancellationToken)
+        ProcessFile nextRun = await LoadAsync(processFile.FileInfo.FullName);
+        _ = (
+            await nextRun.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = nextRun.Modified.Should().BeFalse();
@@ -200,12 +227,12 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Fact]
-    public void RemoveCoverArt_MediaInfoCoverArtAttachment_RemovesInPlaceWithoutRemux()
+    public async Task RemoveCoverArt_MediaInfoCoverArtAttachment_RemovesInPlaceWithoutRemux()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
 
         // Clearing the attachment also clears what MediaInfo reports
-        ProcessFile processFile = CreateProcessFile(
+        ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
             mkvMerge: data =>
                 data["attachments"]!
@@ -215,8 +242,12 @@ public sealed class CleanupStepRepeatTests : IDisposable
             mkvPropEditBody: $"cd \"{_directory}\" && for k in MkvMergeInfoData MediaInfoData; do cp $k.orig.json $k.json; done"
         );
 
-        _ = processFile
-            .RemoveCoverArt(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.Modified.Should().BeTrue();
@@ -227,15 +258,20 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Fact]
-    public void RepairMetadataErrors_TrackFlagsDoNotStick_SetsOnceAcrossRuns()
+    public async Task RepairMetadataErrors_TrackFlagsDoNotStick_SetsOnceAcrossRuns()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.None, mkvMerge: data =>
-            AudioProperties(data)["track_name"] = "Commentary"
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data => AudioProperties(data)["track_name"] = "Commentary"
         );
 
-        _ = processFile
-            .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairMetadataErrorsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.Modified.Should().BeTrue();
@@ -244,16 +280,24 @@ public sealed class CleanupStepRepeatTests : IDisposable
 
         // The cleanup re-run in the same run does not set them again
         int changesBefore = processFile.ChangeCount;
-        _ = processFile
-            .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairMetadataErrorsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.ChangeCount.Should().Be(changesBefore);
 
         // A later run does not set them again either
-        ProcessFile nextRun = Load(processFile.FileInfo.FullName);
-        _ = nextRun
-            .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        ProcessFile nextRun = await LoadAsync(processFile.FileInfo.FullName);
+        _ = (
+            await nextRun.RepairMetadataErrorsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = nextRun.Modified.Should().BeFalse();
@@ -264,7 +308,7 @@ public sealed class CleanupStepRepeatTests : IDisposable
     [InlineData("ReMux", LogEventLevel.Warning)]
     [InlineData("SetIetfLanguageTags", LogEventLevel.Information)]
     [InlineData("SetTrackFlags", LogEventLevel.Warning)]
-    public void RepairMetadataErrors_RepairOptionOff_ReportsAndContinuesWithoutEditing(
+    public async Task RepairMetadataErrors_RepairOptionOff_ReportsAndContinuesWithoutEditing(
         string option,
         LogEventLevel level
     )
@@ -273,30 +317,37 @@ public sealed class CleanupStepRepeatTests : IDisposable
         Program.Config.ProcessOptions.ReMux = option != "ReMux";
         Program.Config.ProcessOptions.SetIetfLanguageTags = option != "SetIetfLanguageTags";
         Program.Config.ProcessOptions.SetTrackFlags = option != "SetTrackFlags";
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.None, mkvMerge: data =>
-        {
-            JsonNode properties = AudioProperties(data);
-            switch (option)
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data =>
             {
-                // A language tag that does not match its IETF tag needs a remux
-                case "ReMux":
-                    properties["language"] = "eng";
-                    properties["language_ietf"] = "de";
-                    break;
-                // A language tag with no IETF tag needs one set
-                case "SetIetfLanguageTags":
-                    properties["language"] = "eng";
-                    _ = properties.AsObject().Remove("language_ietf");
-                    break;
-                default:
-                    properties["track_name"] = "Commentary";
-                    break;
+                JsonNode properties = AudioProperties(data);
+                switch (option)
+                {
+                    // A language tag that does not match its IETF tag needs a remux
+                    case "ReMux":
+                        properties["language"] = "eng";
+                        properties["language_ietf"] = "de";
+                        break;
+                    // A language tag with no IETF tag needs one set
+                    case "SetIetfLanguageTags":
+                        properties["language"] = "eng";
+                        _ = properties.AsObject().Remove("language_ietf");
+                        break;
+                    default:
+                        properties["track_name"] = "Commentary";
+                        break;
+                }
             }
-        });
+        );
 
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            processFile
-                .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            (
+                await processFile.RepairMetadataErrorsAsync(
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
                 .Should()
                 .BeTrue()
         );
@@ -314,26 +365,33 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Fact]
-    public void RepairMetadataErrors_TrackNeedsRemuxAndFlags_ReportsBoth()
+    public async Task RepairMetadataErrors_TrackNeedsRemuxAndFlags_ReportsBoth()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.ProcessOptions.ReMux = false;
         Program.Config.ProcessOptions.SetTrackFlags = false;
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.None, mkvMerge: data =>
-        {
-            JsonNode properties = AudioProperties(data);
-            properties["language"] = "eng";
-            properties["language_ietf"] = "de";
-            properties["track_name"] = "Commentary";
-        });
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data =>
+            {
+                JsonNode properties = AudioProperties(data);
+                properties["language"] = "eng";
+                properties["language_ietf"] = "de";
+                properties["track_name"] = "Commentary";
+            }
+        );
         _ = processFile
             .MkvMergeProps.Audio.Single()
             .Actions.Should()
             .Be(TrackProps.ActionsType.ReMux | TrackProps.ActionsType.SetFlags);
 
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            processFile
-                .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            (
+                await processFile.RepairMetadataErrorsAsync(
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
                 .Should()
                 .BeTrue()
         );
@@ -351,14 +409,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Fact]
-    public void RepairMetadataErrors_TrackNeedsRemuxAndFlags_RemuxesThenSetsFlags()
+    public async Task RepairMetadataErrors_TrackNeedsRemuxAndFlags_RemuxesThenSetsFlags()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
 
         // The remux fixes the language tags and keeps the title that asks for a flag
         string remuxed = Path.Combine(_directory, "remuxed.json");
         string flagged = Path.Combine(_directory, "flagged.json");
-        ProcessFile processFile = CreateProcessFile(
+        ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
             mkvMerge: data =>
             {
@@ -371,15 +429,30 @@ public sealed class CleanupStepRepeatTests : IDisposable
             mkvPropEditBody: SetsCommentaryFlag(flagged)
         );
         JsonNode mkvMerge = JsonNode.Parse(
-            File.ReadAllText(Path.Combine(_directory, "MkvMergeInfoData.orig.json"))
+            await File.ReadAllTextAsync(
+                Path.Combine(_directory, "MkvMergeInfoData.orig.json"),
+                TestContext.Current.CancellationToken
+            )
         )!;
         AudioProperties(mkvMerge)["track_name"] = "Commentary";
-        File.WriteAllText(remuxed, mkvMerge.ToJsonString());
+        await File.WriteAllTextAsync(
+            remuxed,
+            mkvMerge.ToJsonString(),
+            TestContext.Current.CancellationToken
+        );
         AudioProperties(mkvMerge)["flag_commentary"] = true;
-        File.WriteAllText(flagged, mkvMerge.ToJsonString());
+        await File.WriteAllTextAsync(
+            flagged,
+            mkvMerge.ToJsonString(),
+            TestContext.Current.CancellationToken
+        );
 
-        _ = processFile
-            .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairMetadataErrorsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -396,38 +469,61 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Fact]
-    public void RepairMetadataErrors_RewriteDropsFlagsInRun_SetsThemInCleanupReRun()
+    public async Task RepairMetadataErrors_RewriteDropsFlagsInRun_SetsThemInCleanupReRun()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
 
         // The remux stands in for a rewrite that drops a flag
         string dropped = Path.Combine(_directory, "dropped.json");
         string flagged = Path.Combine(_directory, "flagged.json");
-        ProcessFile processFile = CreateProcessFile(
+        ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
             mediaInfo: AddMediaInfoCoverArt,
             mkvPropEditBody: SetsCommentaryFlag(flagged),
             mkvMergeRemuxBody: $"cp \"{dropped}\" \"{_directory}/MkvMergeInfoData.json\"; cp \"{_directory}/MediaInfoData.orig.json\" \"{_directory}/MediaInfoData.json\""
         );
         JsonNode mkvMerge = JsonNode.Parse(
-            File.ReadAllText(Path.Combine(_directory, "MkvMergeInfoData.json"))
+            await File.ReadAllTextAsync(
+                Path.Combine(_directory, "MkvMergeInfoData.json"),
+                TestContext.Current.CancellationToken
+            )
         )!;
         AudioProperties(mkvMerge)["track_name"] = "Commentary";
-        File.WriteAllText(dropped, mkvMerge.ToJsonString());
+        await File.WriteAllTextAsync(
+            dropped,
+            mkvMerge.ToJsonString(),
+            TestContext.Current.CancellationToken
+        );
         AudioProperties(mkvMerge)["flag_commentary"] = true;
-        File.WriteAllText(flagged, mkvMerge.ToJsonString());
+        await File.WriteAllTextAsync(
+            flagged,
+            mkvMerge.ToJsonString(),
+            TestContext.Current.CancellationToken
+        );
 
-        _ = processFile
-            .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairMetadataErrorsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
-        _ = processFile
-            .RemoveCoverArt(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.HasMetadataErrors(TrackProps.ActionsType.SetFlags).Should().BeTrue();
-        _ = processFile
-            .RepairMetadataErrors(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairMetadataErrorsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -436,14 +532,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFile_RewriteDropsFlagsInRun_SetsThemInCleanupReRun()
+    public async Task ProcessFile_RewriteDropsFlagsInRun_SetsThemInCleanupReRun()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
 
         // The unknown language edit stands in for a rewrite that drops a flag
         string dropped = Path.Combine(_directory, "dropped.json");
         string flagged = Path.Combine(_directory, "flagged.json");
-        ProcessFile processFile = CreateProcessFile(
+        ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
             mkvMerge: data =>
             {
@@ -455,16 +551,27 @@ public sealed class CleanupStepRepeatTests : IDisposable
             mkvPropEditBody: $"if [ ! -e \"{_directory}/dropped.done\" ]; then touch \"{_directory}/dropped.done\"; cp \"{dropped}\" \"{_directory}/MkvMergeInfoData.json\"; else {SetsCommentaryFlag(flagged)}; fi"
         );
         JsonNode mkvMerge = JsonNode.Parse(
-            File.ReadAllText(Path.Combine(_directory, "MkvMergeInfoData.json"))
+            await File.ReadAllTextAsync(
+                Path.Combine(_directory, "MkvMergeInfoData.json"),
+                TestContext.Current.CancellationToken
+            )
         )!;
         AudioProperties(mkvMerge)["language"] = "eng";
         AudioProperties(mkvMerge)["language_ietf"] = "en";
         AudioProperties(mkvMerge)["track_name"] = "Commentary";
-        File.WriteAllText(dropped, mkvMerge.ToJsonString());
+        await File.WriteAllTextAsync(
+            dropped,
+            mkvMerge.ToJsonString(),
+            TestContext.Current.CancellationToken
+        );
         AudioProperties(mkvMerge)["flag_commentary"] = true;
-        File.WriteAllText(flagged, mkvMerge.ToJsonString());
+        await File.WriteAllTextAsync(
+            flagged,
+            mkvMerge.ToJsonString(),
+            TestContext.Current.CancellationToken
+        );
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             processFile.FileInfo.FullName,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -473,7 +580,7 @@ public sealed class CleanupStepRepeatTests : IDisposable
         _ = fileResult.Result.Should().BeTrue();
         _ = fileResult.FailedOperation.Should().BeNull();
         _ = Calls.Should().Equal("mkvpropedit", "mkvpropedit");
-        ProcessFile reloaded = Load(processFile.FileInfo.FullName);
+        ProcessFile reloaded = await LoadAsync(processFile.FileInfo.FullName);
         _ = reloaded.State.Should().HaveFlag(SidecarFile.StatesType.SetFlags);
         _ = reloaded.HasMetadataErrors(TrackProps.ActionsType.SetFlags).Should().BeFalse();
     }

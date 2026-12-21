@@ -48,12 +48,12 @@ public sealed class DeleteFailedFileTests : IDisposable
     }
 
     [Fact]
-    public void ReadOnlyMediaFile_IsSkippedNotDeleted()
+    public async Task ReadOnlyMediaFile_IsSkippedNotDeleted()
     {
         string mediaFile = CreateFile("name.mkv", readOnly: true);
         string sidecarFile = CreateFile("name.PlexCleaner");
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             mediaFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -67,12 +67,12 @@ public sealed class DeleteFailedFileTests : IDisposable
     }
 
     [Fact]
-    public void ReadOnlySidecarFile_IsSkippedNotDeleted()
+    public async Task ReadOnlySidecarFile_IsSkippedNotDeleted()
     {
         string mediaFile = CreateFile("name.mkv");
         string sidecarFile = CreateFile("name.PlexCleaner", readOnly: true);
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             mediaFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -92,7 +92,7 @@ public sealed class DeleteFailedFileTests : IDisposable
         string sidecarFile = CreateFile("name.PlexCleaner");
 
         _ = new ProcessFile(mediaFile)
-            .DeleteFailedFile(nameof(ProcessFile.VerifyAndRepair))
+            .DeleteFailedFile(MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)))
             .Should()
             .BeTrue();
 
@@ -107,7 +107,7 @@ public sealed class DeleteFailedFileTests : IDisposable
         string sidecarFile = CreateFile("name.PlexCleaner");
 
         _ = new ProcessFile(mediaFile)
-            .DeleteFailedFile(nameof(ProcessFile.VerifyAndRepair))
+            .DeleteFailedFile(MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)))
             .Should()
             .BeTrue();
 
@@ -122,7 +122,10 @@ public sealed class DeleteFailedFileTests : IDisposable
         _ = Directory.CreateDirectory(Path.Combine(_directory, "name.PlexCleaner"));
 
         ProcessFile processFile = new(mediaFile);
-        _ = processFile.DeleteFailedFile(nameof(ProcessFile.VerifyAndRepair)).Should().BeTrue();
+        _ = processFile
+            .DeleteFailedFile(MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)))
+            .Should()
+            .BeTrue();
 
         _ = File.Exists(mediaFile).Should().BeFalse();
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.FileDeleted);
@@ -157,12 +160,12 @@ public sealed class DeleteFailedFileTests : IDisposable
     [Theory]
     [InlineData(false, "Tool error")]
     [InlineData(true, "Tool signal")]
-    public void ToolFailure_LogsKeepReason(bool signal, string reason)
+    public async Task ToolFailure_LogsKeepReason(bool signal, string reason)
     {
         string mediaFile = CreateFile("name.mkv");
 
         bool deleted = true;
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
         {
             using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
             if (signal)
@@ -173,8 +176,8 @@ public sealed class DeleteFailedFileTests : IDisposable
             {
                 ToolErrorScope.Record();
             }
-            deleted = new ProcessFile(mediaFile).HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+            deleted = await new ProcessFile(mediaFile).HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             );
@@ -198,7 +201,9 @@ public sealed class DeleteFailedFileTests : IDisposable
         _ = Directory.CreateDirectory(sidecarName);
 
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            new ProcessFile(mediaFile).DeleteFailedFile(nameof(ProcessFile.VerifyAndRepair))
+            new ProcessFile(mediaFile).DeleteFailedFile(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync))
+            )
         );
 
         _ = LogCapture

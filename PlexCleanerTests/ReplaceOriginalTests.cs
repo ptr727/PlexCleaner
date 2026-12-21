@@ -76,15 +76,18 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DeInterlace_HandBrakeOutput_RestoresUndefinedVideoRefusesDroppedAudio(
+    public async Task DeInterlace_HandBrakeOutput_RestoresUndefinedVideoRefusesDroppedAudio(
         bool undefinedVideo
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(VerifiedState);
+        ProcessFile processFile = await CreateProcessFileAsync(VerifiedState);
         string mediaFile = processFile.FileInfo.FullName;
-        byte[] original = File.ReadAllBytes(mediaFile);
+        byte[] original = await File.ReadAllBytesAsync(
+            mediaFile,
+            TestContext.Current.CancellationToken
+        );
         VideoProps video = processFile.MkvMergeProps.Video[0];
         string propEditLog = WriteFakeTools("*.tmp8|*.tmp9", 0);
         WriteRewriteIdentify("name.tmp9", identify =>
@@ -100,37 +103,49 @@ public sealed class ReplaceOriginalTests : IDisposable
         });
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        _ = processFile
-            .DeInterlace(false, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAsync(
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .Be(undefinedVideo);
 
         _ = processFile.Modified.Should().Be(undefinedVideo);
         if (undefinedVideo)
         {
-            _ = File.ReadAllText(propEditLog)
+            _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
                 .Should()
                 .Contain($" --edit track:@{video.Number} --set language={video.LanguageAny} ");
-            _ = File.ReadAllText(mediaFile).Should().StartWith("mkvmerge");
+            _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .StartWith("mkvmerge");
         }
         else
         {
             _ = File.Exists(propEditLog).Should().BeFalse();
-            _ = File.ReadAllBytes(mediaFile).Should().Equal(original);
+            _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .Equal(original);
             _ = processFile.State.Should().Be(VerifiedState);
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
 
     [Fact]
-    public void VerifyAndRepair_UndecodableAudio_HandBrakeDropsTrack_KeepsOriginal()
+    public async Task VerifyAndRepair_UndecodableAudio_HandBrakeDropsTrack_KeepsOriginal()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.VerifyOptions.AutoRepair = true;
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile();
+        ProcessFile processFile = await CreateProcessFileAsync();
         string mediaFile = processFile.FileInfo.FullName;
-        byte[] original = File.ReadAllBytes(mediaFile);
+        byte[] original = await File.ReadAllBytesAsync(
+            mediaFile,
+            TestContext.Current.CancellationToken
+        );
         string propEditLog = WriteFakeTools("*.tmp8", 0);
         WriteRewriteIdentify("name.tmp12", identify => Drop(identify, "audio"));
         string handBrake = Tools.HandBrake.GetToolPath();
@@ -146,8 +161,12 @@ public sealed class ReplaceOriginalTests : IDisposable
                 + "echo '[aist#0:1/none @ 0x0] Decoding requested, but no decoder found for: none' >&2\nexit 234\n"
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
 
@@ -157,7 +176,9 @@ public sealed class ReplaceOriginalTests : IDisposable
             .Be(SidecarFile.StatesType.VerifyFailed | SidecarFile.StatesType.RepairFailed);
         _ = File.Exists(handBrake + ".log").Should().BeTrue();
         _ = File.Exists(propEditLog).Should().BeFalse();
-        _ = File.ReadAllBytes(mediaFile).Should().Equal(original);
+        _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Equal(original);
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
 
@@ -166,13 +187,17 @@ public sealed class ReplaceOriginalTests : IDisposable
         | SidecarFile.StatesType.Repaired
         | SidecarFile.StatesType.BitrateExceeded;
 
-    private ProcessFile CreateProcessFile(
+    private async Task<ProcessFile> CreateProcessFileAsync(
         SidecarFile.StatesType state = SidecarFile.StatesType.None
     )
     {
         ProcessFile processFile = new(FakeTools.CopyUnverifiedSample(_directory, state));
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         return processFile;
@@ -198,19 +223,22 @@ public sealed class ReplaceOriginalTests : IDisposable
     [InlineData(0, 0, true)]
     [InlineData(0, 2, false)]
     [InlineData(2, 0, false)]
-    public void ConvertToMkv_ReplacesInputOnlyAfterEveryStep(
+    public async Task ConvertToMkv_ReplacesInputOnlyAfterEveryStep(
         int mkvMergeExit,
         int propEditExit,
         bool success
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
-        ProcessFile processFile = CreateProcessFile();
+        ProcessFile processFile = await CreateProcessFileAsync();
         string mediaFile = processFile.FileInfo.FullName;
-        byte[] original = File.ReadAllBytes(mediaFile);
+        byte[] original = await File.ReadAllBytesAsync(
+            mediaFile,
+            TestContext.Current.CancellationToken
+        );
         string propEditLog = WriteFakeTools("*.tmp1|*.tmp4", propEditExit, mkvMergeExit);
 
-        (bool converted, string outputName) = PlexCleaner.Convert.ConvertToMkv(
+        (bool converted, string outputName) = await PlexCleaner.Convert.ConvertToMkvAsync(
             mediaFile,
             new SelectMediaProps(processFile.FfProbeProps, true),
             processFile.MkvMergeProps,
@@ -222,8 +250,9 @@ public sealed class ReplaceOriginalTests : IDisposable
         _ = outputName.Should().Be(mediaFile);
         if (mkvMergeExit == 0)
         {
-            string[] propEditArgs = File.ReadAllText(propEditLog)
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            string[] propEditArgs = (
+                await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken)
+            ).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             _ = propEditArgs.Should().Contain(arg => arg.EndsWith("name.tmp1"));
             List<TrackProps> tracks = processFile
                 .MkvMergeProps.GetTrackList()
@@ -244,11 +273,15 @@ public sealed class ReplaceOriginalTests : IDisposable
         }
         if (success)
         {
-            _ = File.ReadAllText(mediaFile).Should().StartWith("mkvmerge");
+            _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .StartWith("mkvmerge");
         }
         else
         {
-            _ = File.ReadAllBytes(mediaFile).Should().Equal(original);
+            _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .Equal(original);
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
@@ -256,18 +289,24 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData(0, true)]
     [InlineData(2, false)]
-    public void DeInterlace_ReplacesOriginalOnlyAfterLanguageRestore(int propEditExit, bool success)
+    public async Task DeInterlace_ReplacesOriginalOnlyAfterLanguageRestore(
+        int propEditExit,
+        bool success
+    )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(VerifiedState);
+        ProcessFile processFile = await CreateProcessFileAsync(VerifiedState);
         string mediaFile = processFile.FileInfo.FullName;
-        byte[] original = File.ReadAllBytes(mediaFile);
+        byte[] original = await File.ReadAllBytesAsync(
+            mediaFile,
+            TestContext.Current.CancellationToken
+        );
         string propEditLog = WriteFakeTools("*.tmp8|*.tmp9", propEditExit);
         FakeTools.WriteSampleToolData(_directory);
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        bool deInterlaced = processFile.DeInterlace(
+        bool deInterlaced = await processFile.DeInterlaceAsync(
             false,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -275,14 +314,18 @@ public sealed class ReplaceOriginalTests : IDisposable
 
         _ = deInterlaced.Should().Be(success);
         _ = processFile.Modified.Should().Be(success);
-        _ = File.ReadAllText(propEditLog).Should().Contain("name.tmp9");
+        _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
+            .Should()
+            .Contain("name.tmp9");
         if (success)
         {
             SidecarFile.StatesType expected =
                 SidecarFile.StatesType.DeInterlaced
                 | SidecarFile.StatesType.ReMuxed
                 | SidecarFile.StatesType.Repaired;
-            _ = File.ReadAllText(mediaFile).Should().StartWith("mkvmerge");
+            _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .StartWith("mkvmerge");
             _ = processFile.State.Should().Be(expected);
             _ = FakeTools
                 .ReadSidecarState(SidecarFile.GetSidecarName(processFile.FileInfo))
@@ -291,7 +334,9 @@ public sealed class ReplaceOriginalTests : IDisposable
         }
         else
         {
-            _ = File.ReadAllBytes(mediaFile).Should().Equal(original);
+            _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .Equal(original);
             _ = processFile.State.Should().Be(VerifiedState);
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
@@ -302,14 +347,14 @@ public sealed class ReplaceOriginalTests : IDisposable
     [InlineData("echo '{ \"streams\": [ { \"closed_captions\": 0 } ] }'", null)]
     [InlineData("exit 1", "Unknown if HandBrake drops")]
     [InlineData("kill -9 $$", "Unknown if HandBrake drops")]
-    public void DeInterlace_ClosedCaptions_WarnsWithoutRecordingScan(
+    public async Task DeInterlace_ClosedCaptions_WarnsWithoutRecordingScan(
         string captionProbe,
         string? warning
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(VerifiedState);
+        ProcessFile processFile = await CreateProcessFileAsync(VerifiedState);
         _ = WriteFakeTools("*.tmp8|*.tmp9", 0);
         FakeTools.WriteSampleToolData(_directory);
         string props = Path.Combine(_directory, "FfProbeInfoData.json");
@@ -319,9 +364,14 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            processFile
-                .DeInterlace(false, CancellationToken.None, TestContext.Current.CancellationToken)
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            (
+                await processFile.DeInterlaceAsync(
+                    false,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
                 .Should()
                 .BeTrue()
         );
@@ -352,11 +402,11 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData(SidecarFile.StatesType.ScannedCaptions)]
     [InlineData(SidecarFile.StatesType.ClearedCaptions)]
-    public void DeInterlace_CaptionsAlreadyScanned_SkipsScan(SidecarFile.StatesType scanned)
+    public async Task DeInterlace_CaptionsAlreadyScanned_SkipsScan(SidecarFile.StatesType scanned)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(scanned);
+        ProcessFile processFile = await CreateProcessFileAsync(scanned);
         _ = WriteFakeTools("*.tmp8|*.tmp9", 0);
         FakeTools.WriteSampleToolData(_directory);
         string ffProbe = Tools.FfProbe.GetToolPath();
@@ -367,8 +417,13 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
-        _ = processFile
-            .DeInterlace(false, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAsync(
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -414,16 +469,19 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData(0, true)]
     [InlineData(2, false)]
-    public void RepairTimestamps_LosslessRepair_ReplacesOriginalOnlyAfterLanguageRestore(
+    public async Task RepairTimestamps_LosslessRepair_ReplacesOriginalOnlyAfterLanguageRestore(
         int propEditExit,
         bool success
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile();
+        ProcessFile processFile = await CreateProcessFileAsync();
         string mediaFile = processFile.FileInfo.FullName;
-        byte[] original = File.ReadAllBytes(mediaFile);
+        byte[] original = await File.ReadAllBytesAsync(
+            mediaFile,
+            TestContext.Current.CancellationToken
+        );
         FakeTools.WriteSampleToolData(_directory);
         FakeTools.WriteScript(
             Tools.FfProbe.GetToolPath(),
@@ -461,7 +519,7 @@ public sealed class ReplaceOriginalTests : IDisposable
                 + $"exit {propEditExit}\n"
         );
 
-        bool repaired = processFile.RepairTimestamps(
+        bool repaired = await processFile.RepairTimestampsAsync(
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
@@ -469,7 +527,14 @@ public sealed class ReplaceOriginalTests : IDisposable
         _ = repaired.Should().Be(success);
         _ = processFile.Modified.Should().Be(success);
         _ = ToolErrorScope.Count.Should().Be(0);
-        _ = File.ReadAllLines(mkvPropEdit + ".log").Should().Equal("name.tmp14 mkvmerge");
+        _ = (
+            await File.ReadAllLinesAsync(
+                mkvPropEdit + ".log",
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .Equal("name.tmp14 mkvmerge");
         SidecarFile.StatesType expected = success
             ? SidecarFile.StatesType.Verified | SidecarFile.StatesType.Repaired
             : SidecarFile.StatesType.VerifyFailed | SidecarFile.StatesType.RepairFailed;
@@ -480,11 +545,15 @@ public sealed class ReplaceOriginalTests : IDisposable
             .Be((int)expected);
         if (success)
         {
-            _ = File.ReadAllText(mediaFile).Should().StartWith("mkvmerge");
+            _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .StartWith("mkvmerge");
         }
         else
         {
-            _ = File.ReadAllBytes(mediaFile).Should().Equal(original);
+            _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .Equal(original);
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
@@ -496,11 +565,13 @@ public sealed class ReplaceOriginalTests : IDisposable
             | SidecarFile.StatesType.RepairFailed
             | SidecarFile.StatesType.PostDecodeTimestamps
     )]
-    public void ReEncode_ReplacesOriginal_ClearsVerifyStates(SidecarFile.StatesType state)
+    public async Task ReEncode_ReplacesOriginal_ClearsVerifyStatesAsync(
+        SidecarFile.StatesType state
+    )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(state);
+        ProcessFile processFile = await CreateProcessFileAsync(state);
         _ = WriteFakeTools("*.tmp1", 0);
         FakeTools.WriteSampleToolData(_directory);
         Program.Config.ProcessOptions.ReEncodeAudioFormats = new HashSet<string>(
@@ -508,8 +579,13 @@ public sealed class ReplaceOriginalTests : IDisposable
             StringComparer.OrdinalIgnoreCase
         );
 
-        _ = processFile
-            .ReEncode(false, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.ReEncodeAsync(
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -533,10 +609,10 @@ public sealed class ReplaceOriginalTests : IDisposable
     [InlineData("dropped", false)]
     [InlineData("undefinedvideo", true)]
     [InlineData("undefinedaudio", false)]
-    public void RestoreLanguageTags_EditsOnlyWhenTracksMatch(string change, bool success)
+    public async Task RestoreLanguageTags_EditsOnlyWhenTracksMatch(string change, bool success)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
-        ProcessFile processFile = CreateProcessFile();
+        ProcessFile processFile = await CreateProcessFileAsync();
         string propEditLog = WriteFakeTools("*.tmp1", 0);
         if (change.StartsWith("undefined", StringComparison.Ordinal))
         {
@@ -545,7 +621,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             );
         }
         string tempName = Path.ChangeExtension(processFile.FileInfo.FullName, ".tmp1");
-        File.WriteAllText(tempName, "ffmpeg");
+        await File.WriteAllTextAsync(tempName, "ffmpeg", TestContext.Current.CancellationToken);
         MediaProps languageProps = processFile.MkvMergeProps;
         VideoProps video = languageProps.Video[0];
         switch (change)
@@ -573,24 +649,27 @@ public sealed class ReplaceOriginalTests : IDisposable
                 break;
         }
 
-        _ = PlexCleaner
-            .Convert.RestoreLanguageTags(
+        _ = (
+            await PlexCleaner.Convert.RestoreLanguageTagsAsync(
                 tempName,
                 languageProps,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .Be(success);
 
         _ = File.Exists(propEditLog).Should().Be(success);
         if (success)
         {
-            _ = File.ReadAllText(propEditLog).Should().Contain("name.tmp1");
+            _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
+                .Should()
+                .Contain("name.tmp1");
         }
         if (change == "undefinedvideo")
         {
-            _ = File.ReadAllText(propEditLog)
+            _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
                 .Should()
                 .Contain($" --edit track:@{video.Number} --set language={video.LanguageAny} ");
         }
@@ -635,22 +714,23 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData("exit 2\n")]
     [InlineData("echo '{'\n")]
-    public void RestoreLanguageTags_IdentifyFails_ReturnsFalse(string mkvMerge)
+    public async Task RestoreLanguageTags_IdentifyFails_ReturnsFalse(string mkvMerge)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
-        ProcessFile processFile = CreateProcessFile();
+        ProcessFile processFile = await CreateProcessFileAsync();
         string propEditLog = WriteFakeTools("*.tmp1", 0);
         FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), mkvMerge);
         string tempName = Path.ChangeExtension(processFile.FileInfo.FullName, ".tmp1");
-        File.WriteAllText(tempName, "ffmpeg");
+        await File.WriteAllTextAsync(tempName, "ffmpeg", TestContext.Current.CancellationToken);
 
-        _ = PlexCleaner
-            .Convert.RestoreLanguageTags(
+        _ = (
+            await PlexCleaner.Convert.RestoreLanguageTagsAsync(
                 tempName,
                 processFile.MkvMergeProps,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
         _ = File.Exists(propEditLog).Should().BeFalse();
@@ -659,22 +739,25 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData(0, true)]
     [InlineData(2, false)]
-    public void RemoveClosedCaptions_ReplacesOriginalOnlyAfterLanguageRestore(
+    public async Task RemoveClosedCaptions_ReplacesOriginalOnlyAfterLanguageRestore(
         int propEditExit,
         bool success
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile();
+        ProcessFile processFile = await CreateProcessFileAsync();
         string mediaFile = processFile.FileInfo.FullName;
-        byte[] original = File.ReadAllBytes(mediaFile);
+        byte[] original = await File.ReadAllBytesAsync(
+            mediaFile,
+            TestContext.Current.CancellationToken
+        );
         string propEditLog = WriteFakeTools("*.tmp10", propEditExit);
         FakeTools.WriteSampleToolData(_directory);
         processFile.FfProbeProps.Video[0].ClosedCaptions = true;
         processFile.FfProbeProps.Video[0].Format = "h264";
 
-        bool removed = processFile.RemoveClosedCaptions(
+        bool removed = await processFile.RemoveClosedCaptionsAsync(
             false,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -682,15 +765,21 @@ public sealed class ReplaceOriginalTests : IDisposable
 
         _ = removed.Should().Be(success);
         _ = processFile.Modified.Should().Be(success);
-        _ = File.ReadAllText(propEditLog).Should().Contain("name.tmp10");
+        _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
+            .Should()
+            .Contain("name.tmp10");
         if (success)
         {
-            _ = File.ReadAllText(mediaFile).Should().StartWith("mkvmerge");
+            _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .StartWith("mkvmerge");
             _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.ClearedCaptions);
         }
         else
         {
-            _ = File.ReadAllBytes(mediaFile).Should().Equal(original);
+            _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
+                .Should()
+                .Equal(original);
             _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
@@ -700,7 +789,7 @@ public sealed class ReplaceOriginalTests : IDisposable
     [InlineData("Matroska", 0, true)]
     [InlineData("AVI", 0, false)]
     [InlineData("Matroska", 2, false)]
-    public void RemuxByExtension_FfMpegFallback_RestoresLanguageOnlyForMatroska(
+    public async Task RemuxByExtension_FfMpegFallback_RestoresLanguageOnlyForMatroska(
         string container,
         int identifyExit,
         bool restored
@@ -742,23 +831,36 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
 
         ProcessFile processFile = new(aviFile);
-        _ = processFile
-            .RemuxByExtension(false, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RemuxByExtensionAsync(
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
         _ = processFile.Modified.Should().BeTrue();
         _ = processFile.FileInfo.FullName.Should().Be(mkvFile);
-        _ = File.ReadAllText(mkvFile).Should().StartWith("mkvmerge");
+        _ = (await File.ReadAllTextAsync(mkvFile, TestContext.Current.CancellationToken))
+            .Should()
+            .StartWith("mkvmerge");
         _ = File.Exists(aviFile).Should().BeFalse();
         _ = File.Exists(propEditLog).Should().Be(restored);
         if (restored)
         {
-            string propEditArgs = File.ReadAllText(propEditLog);
+            string propEditArgs = await File.ReadAllTextAsync(
+                propEditLog,
+                TestContext.Current.CancellationToken
+            );
             _ = propEditArgs.Should().Contain("name.tmp2");
-            long number = FirstTrack(JsonNode.Parse(File.ReadAllText(inputJson))!, "audio")[
-                "properties"
-            ]!["number"]!.GetValue<long>();
+            long number = FirstTrack(
+                JsonNode.Parse(
+                    await File.ReadAllTextAsync(inputJson, TestContext.Current.CancellationToken)
+                )!,
+                "audio"
+            )["properties"]!["number"]!.GetValue<long>();
             _ = $" {propEditArgs.Trim()} "
                 .Should()
                 .Contain($" --edit track:@{number} --set language=en-GB ");
@@ -769,13 +871,13 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData("Matroska", true)]
     [InlineData("AVI", false)]
-    public void ReMuxToMkv_FfMpegFallback_RestoresLanguageOnlyForMatroska(
+    public async Task ReMuxToMkv_FfMpegFallback_RestoresLanguageOnlyForMatroska(
         string container,
         bool restored
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
-        ProcessFile processFile = CreateProcessFile();
+        ProcessFile processFile = await CreateProcessFileAsync();
         string mediaFile = processFile.FileInfo.FullName;
         string propEditLog = WriteFakeTools("*.tmp2|*.tmp4", 0);
         processFile.MkvMergeProps.Container = container;
@@ -788,7 +890,7 @@ public sealed class ReplaceOriginalTests : IDisposable
                 + "for a; do case $a in *.tmp4) echo mkvmerge > \"$a\" ;; esac; done\n"
         );
 
-        (bool remuxed, string outputName) = PlexCleaner.Convert.ReMuxToMkv(
+        (bool remuxed, string outputName) = await PlexCleaner.Convert.ReMuxToMkvAsync(
             mediaFile,
             processFile.MkvMergeProps,
             CancellationToken.None,
@@ -797,11 +899,15 @@ public sealed class ReplaceOriginalTests : IDisposable
         _ = remuxed.Should().BeTrue();
 
         _ = outputName.Should().Be(mediaFile);
-        _ = File.ReadAllText(mediaFile).Should().StartWith("mkvmerge");
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .StartWith("mkvmerge");
         _ = File.Exists(propEditLog).Should().Be(restored);
         if (restored)
         {
-            _ = File.ReadAllText(propEditLog).Should().Contain("name.tmp2");
+            _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
+                .Should()
+                .Contain("name.tmp2");
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }

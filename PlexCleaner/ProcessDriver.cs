@@ -94,7 +94,7 @@ public static class ProcessDriver
         List<string> fileList,
         string taskName,
         bool mkvFilesOnly,
-        Func<string, bool> taskFunc,
+        Func<string, Task<bool>> taskFunc,
         CancellationToken stopToken
     )
     {
@@ -203,7 +203,7 @@ public static class ProcessDriver
                         try
                         {
                             using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-                            taskResult = taskFunc(fileName);
+                            taskResult = taskFunc(fileName).GetAwaiter().GetResult();
                         }
                         catch (Exception e)
                             when (!stopToken.IsCancellationRequested && Log.Logger.LogAndHandle(e))
@@ -283,11 +283,11 @@ public static class ProcessDriver
             fileList,
             nameof(GetTagMap),
             true,
-            fileName =>
+            async fileName =>
             {
                 // Get media information
                 ProcessFile processFile = new(fileName);
-                if (!processFile.GetMediaProps(killToken, stopToken))
+                if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
                 {
                     return false;
                 }
@@ -360,11 +360,11 @@ public static class ProcessDriver
             fileList,
             nameof(GetMediaInfo),
             true,
-            fileName =>
+            async fileName =>
             {
                 // Get media information
                 ProcessFile processFile = new(fileName);
-                if (!processFile.GetMediaProps(killToken, stopToken))
+                if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
                 {
                     return false;
                 }
@@ -389,7 +389,7 @@ public static class ProcessDriver
             fileList,
             nameof(TestMediaInfo),
             false,
-            fileName =>
+            async fileName =>
             {
                 // Process MKV files or files in the Remux list
                 FileInfo fileInfo = new(fileName);
@@ -405,20 +405,23 @@ public static class ProcessDriver
 
                 // Get media information
                 Log.Debug("Reading media information : {FileName}", fileName);
-                MediaProps? mediaInfoProps = Tools
-                    .MediaInfo.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
-                    .GetAwaiter()
-                    .GetResult();
+                MediaProps? mediaInfoProps = await Tools.MediaInfo.GetMediaPropsAsync(
+                    fileInfo.FullName,
+                    killToken,
+                    stopToken
+                );
                 mediaInfoProps?.WriteLine();
-                MediaProps? mkvMergeProps = Tools
-                    .MkvMerge.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
-                    .GetAwaiter()
-                    .GetResult();
+                MediaProps? mkvMergeProps = await Tools.MkvMerge.GetMediaPropsAsync(
+                    fileInfo.FullName,
+                    killToken,
+                    stopToken
+                );
                 mkvMergeProps?.WriteLine();
-                MediaProps? ffProbeProps = Tools
-                    .FfProbe.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
-                    .GetAwaiter()
-                    .GetResult();
+                MediaProps? ffProbeProps = await Tools.FfProbe.GetMediaPropsAsync(
+                    fileInfo.FullName,
+                    killToken,
+                    stopToken
+                );
                 ffProbeProps?.WriteLine();
                 if (mediaInfoProps == null || mkvMergeProps == null || ffProbeProps == null)
                 {
@@ -508,24 +511,15 @@ public static class ProcessDriver
             fileList,
             nameof(GetToolInfo),
             true,
-            fileName =>
+            async fileName =>
             {
                 // Get media tool information
                 if (
-                    Tools
-                        .MediaInfo.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
-                        .GetAwaiter()
-                        .GetResult()
+                    await Tools.MediaInfo.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
                         is not { } mediaInfoXml
-                    || Tools
-                        .MkvMerge.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
-                        .GetAwaiter()
-                        .GetResult()
+                    || await Tools.MkvMerge.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
                         is not { } mkvMergeJson
-                    || Tools
-                        .FfProbe.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
-                        .GetAwaiter()
-                        .GetResult()
+                    || await Tools.FfProbe.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
                         is not { } ffProbeJson
                 )
                 {

@@ -78,7 +78,7 @@ public sealed class SidecarFileFailureTests : IDisposable
     }
 
     [Fact]
-    public void Open_Sidecar_That_Cannot_Be_Written_Fails()
+    public async Task Open_Sidecar_That_Cannot_Be_Written_Fails()
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         SidecarFile sidecarFile = new(mediaFile);
@@ -88,8 +88,11 @@ public sealed class SidecarFileFailureTests : IDisposable
         sidecarFile.State = SidecarFile.StatesType.Verified;
         bool opened = true;
 
-        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            opened = sidecarFile.Open(CancellationToken.None, TestContext.Current.CancellationToken)
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            opened = await sidecarFile.OpenAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
         );
 
         _ = opened.Should().BeFalse();
@@ -100,41 +103,57 @@ public sealed class SidecarFileFailureTests : IDisposable
     }
 
     [Fact]
-    public void Create_AfterFailedToolRead_ClearsToolInfoFailed()
+    public async Task Create_AfterFailedToolRead_ClearsToolInfoFailed()
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         FakeTools.WriteScript(Tools.MediaInfo.GetToolPath(), "exit 1\n");
         SidecarFile sidecarFile = new(mediaFile);
 
-        _ = sidecarFile
-            .Create(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await sidecarFile.CreateAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = sidecarFile.ToolInfoFailed.Should().BeTrue();
 
         FakeTools.WriteSampleToolData(_directory);
 
-        _ = sidecarFile
-            .Create(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await sidecarFile.CreateAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = sidecarFile.ToolInfoFailed.Should().BeFalse();
     }
 
     [Fact]
-    public void Open_AfterFailedToolRead_WithCurrentSidecar_ClearsToolInfoFailed()
+    public async Task Open_AfterFailedToolRead_WithCurrentSidecar_ClearsToolInfoFailed()
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         FakeTools.WriteScript(Tools.MediaInfo.GetToolPath(), "exit 1\n");
         SidecarFile sidecarFile = new(mediaFile);
-        _ = sidecarFile
-            .Create(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await sidecarFile.CreateAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = sidecarFile.ToolInfoFailed.Should().BeTrue();
 
-        _ = sidecarFile
-            .Open(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await sidecarFile.OpenAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = sidecarFile.ToolInfoFailed.Should().BeFalse();

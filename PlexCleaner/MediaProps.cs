@@ -76,21 +76,26 @@ public class MediaProps(MediaTool.ToolType parser, string fileName)
         return [.. trackLick.OrderBy(item => item.Id)];
     }
 
-    public static (MediaProps FfProbe, MediaProps MkvMerge, MediaProps MediaInfo)? GetMediaProps(
+    public static async Task<(
+        MediaProps FfProbe,
+        MediaProps MkvMerge,
+        MediaProps MediaInfo
+    )?> GetMediaPropsAsync(
         FileInfo fileInfo,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        GetMediaProps(fileInfo, MediaTool.ToolType.FfProbe, killToken, stopToken) is { } ffProbe
-        && GetMediaProps(fileInfo, MediaTool.ToolType.MkvMerge, killToken, stopToken)
+        await GetMediaPropsAsync(fileInfo, MediaTool.ToolType.FfProbe, killToken, stopToken)
+            is { } ffProbe
+        && await GetMediaPropsAsync(fileInfo, MediaTool.ToolType.MkvMerge, killToken, stopToken)
             is { } mkvMerge
-        && GetMediaProps(fileInfo, MediaTool.ToolType.MediaInfo, killToken, stopToken)
+        && await GetMediaPropsAsync(fileInfo, MediaTool.ToolType.MediaInfo, killToken, stopToken)
             is { } mediaInfo
             ? (ffProbe, mkvMerge, mediaInfo)
             : null;
 
     // Will throw on failure
-    public static MediaProps? GetMediaProps(
+    public static async Task<MediaProps?> GetMediaPropsAsync(
         FileInfo fileInfo,
         MediaTool.ToolType parser,
         CancellationToken killToken,
@@ -99,18 +104,21 @@ public class MediaProps(MediaTool.ToolType parser, string fileName)
         // Use the specified stream parser tool
         parser switch
         {
-            MediaTool.ToolType.MediaInfo => Tools
-                .MediaInfo.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult(),
-            MediaTool.ToolType.MkvMerge => Tools
-                .MkvMerge.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult(),
-            MediaTool.ToolType.FfProbe => Tools
-                .FfProbe.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult(),
+            MediaTool.ToolType.MediaInfo => await Tools.MediaInfo.GetMediaPropsAsync(
+                fileInfo.FullName,
+                killToken,
+                stopToken
+            ),
+            MediaTool.ToolType.MkvMerge => await Tools.MkvMerge.GetMediaPropsAsync(
+                fileInfo.FullName,
+                killToken,
+                stopToken
+            ),
+            MediaTool.ToolType.FfProbe => await Tools.FfProbe.GetMediaPropsAsync(
+                fileInfo.FullName,
+                killToken,
+                stopToken
+            ),
             MediaTool.ToolType.None => throw new NotImplementedException(),
             MediaTool.ToolType.FfMpeg => throw new NotImplementedException(),
             MediaTool.ToolType.HandBrake => throw new NotImplementedException(),

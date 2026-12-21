@@ -901,7 +901,7 @@ public interface IProcessPlugin
 }
 ```
 
-`Initialize` receives an `IPluginHost` with the deterministic `PluginApiVersion`, the application and OS versions, and a `Serilog.ILogger` to log through. `ProcessFileAsync` reuses the public processing API, for example `new ProcessFile(fileName)` then `RepairMatroskaStructure(...)`, and passes the two tokens to each call. The stop token asks the plugin to stop, and the kill token ends running tools at once. The plugin contract is version 2. A plugin built against version 1 fails to load, so port it to `ProcessFileAsync` and rebuild it against this release. Two examples are included:
+`Initialize` receives an `IPluginHost` with the deterministic `PluginApiVersion`, the application and OS versions, and a `Serilog.ILogger` to log through. `ProcessFileAsync` reuses the public processing API, for example `new ProcessFile(fileName)` then `RepairMatroskaStructureAsync(...)`, and passes the two tokens to each call. The stop token asks the plugin to stop, and the kill token ends running tools at once. The plugin contract is version 2. A plugin built against version 1 fails to load, so port it to `ProcessFileAsync` and rebuild it against this release. Two examples are included:
 
 - [`MatroskaHeaderCleanup`](./Plugins/MatroskaHeaderCleanup/) re-checks and repairs the Matroska seek-index structure on already-verified files.
 - [`DtsTimestampRepair`](./Plugins/DtsTimestampRepair/) revisits files that an older version marked `RepairFailed`, re-verifies them, and losslessly repairs the timestamps (`setts`) when the non-monotonic DTS is demux-visible, clearing the flag on success; a detected DTS it cannot repair stays reported.
@@ -915,7 +915,7 @@ Notes:
 - A plugin binds to a specific `PlexCleaner.dll` and may need rebuilding across releases. `PluginApiVersion` only guards the plugin contract, but the public API a plugin calls can change in any release, so `Initialize` should also check `host.ApplicationVersion` against the PlexCleaner version the plugin was tested against (see the example).
 - File processing is serial by default; if you enable `--parallel`, plugin code must be thread-safe.
 - `ProcessFileAsync` is called for every file under `--mediafiles`, not only Matroska files. A plugin should filter by type (e.g. `SidecarFile.IsMkvFile(fileName)`) and return `true` to skip files it does not handle.
-- A plugin that modifies a file must keep the sidecar in sync or the next normal run will invalidate the saved state. Follow the example flow. Confirm the file is Matroska and call `GetMediaProps(killToken, stopToken)` to initialize the sidecar. Then modify through a `ProcessFile` helper such as `RepairMatroskaStructure(...)` that refreshes the sidecar to match the changed file.
+- A plugin that modifies a file must keep the sidecar in sync or the next normal run will invalidate the saved state. Follow the example flow. Confirm the file is Matroska and call `await processFile.GetMediaPropsAsync(killToken, stopToken)` to initialize the sidecar. Then modify through a `ProcessFile` helper such as `RepairMatroskaStructureAsync(...)` that refreshes the sidecar to match the changed file.
 
 CLI example:
 

@@ -14,12 +14,12 @@ public sealed class OrphanSidecarTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, true);
 
     [Fact]
-    public void ProcessFile_OrphanSidecar_DeletesAndSucceeds()
+    public async Task ProcessFile_OrphanSidecar_DeletesAndSucceeds()
     {
         string sidecarFile = SidecarFile.GetSidecarName(Path.Combine(_directory, "name.mkv"));
-        File.WriteAllText(sidecarFile, "");
+        await File.WriteAllTextAsync(sidecarFile, "", TestContext.Current.CancellationToken);
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             sidecarFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -35,14 +35,14 @@ public sealed class OrphanSidecarTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFile_SidecarWithMkv_IgnoresAndKeeps()
+    public async Task ProcessFile_SidecarWithMkv_IgnoresAndKeeps()
     {
         string mediaFile = Path.Combine(_directory, "name.mkv");
         string sidecarFile = SidecarFile.GetSidecarName(mediaFile);
-        File.WriteAllText(mediaFile, "");
-        File.WriteAllText(sidecarFile, "");
+        await File.WriteAllTextAsync(mediaFile, "", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(sidecarFile, "", TestContext.Current.CancellationToken);
 
-        ProcessFileResult fileResult = Process.ProcessFile(
+        ProcessFileResult fileResult = await Process.ProcessFileAsync(
             sidecarFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
