@@ -238,6 +238,46 @@ class HarnessCrashDumpTests(StubbedHarnessTestCase):
 
 
 @NEEDS_BASH
+class RunPluginTests(unittest.TestCase):
+    def run_plugin(self, status: int) -> subprocess.CompletedProcess[str]:
+        script = (
+            'source <(sed -n "/^RunPlugin()/,/^}/p" "$1")\n'
+            'RunContainer() { return "$STUB_STATUS"; }\n'
+            "SetLaunch() { :; }\n"
+            "ConfigPath=/c Corpus=full Settings=s.json ImageRef=img HostMedia=/m HostConfig=/h\n"
+            "MediaPath=/media ThreadCount=2 LogOptions=()\n"
+            "RunPlugin 1.2.3 Example.dll\n"
+            "echo reached-next-plugin\n"
+        )
+        return subprocess.run(
+            ["bash", "-Eeuo", "pipefail", "-c", script, "runplugin", str(HARNESS)],
+            env=clean_env() | {"STUB_STATUS": str(status)},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+
+    def test_success_continues(self) -> None:
+        proc = self.run_plugin(0)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("reached-next-plugin", proc.stdout)
+
+    def test_exit_one_is_logged_and_continues(self) -> None:
+        proc = self.run_plugin(1)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("Plugin Example.dll exited 1", proc.stderr)
+        self.assertIn("reached-next-plugin", proc.stdout)
+
+    def test_other_status_stays_fatal(self) -> None:
+        for status in (2, 125, 143):
+            with self.subTest(status=status):
+                proc = self.run_plugin(status)
+                self.assertEqual(proc.returncode, status, proc.stderr)
+                self.assertNotIn("reached-next-plugin", proc.stdout)
+
+
+@NEEDS_BASH
 class ProvisionDatasetTests(unittest.TestCase):
     ZFS = """echo "$*" >> "$STUB_LOG"
 case "$*" in

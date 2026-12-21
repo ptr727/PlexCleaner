@@ -451,10 +451,10 @@ RunPlugin() {
         --mediafiles="$MediaPath/$Corpus" \
         --pluginassembly="$ConfigDir/$Dll" \
         --parallel --threadcount "$ThreadCount" || Status=$?
-    # Exit 1 is a failed file or a failed plugin load, which the exit status cannot tell apart, so the run continues.
+    # Exit 1 is any failure the application reports, a failed file included, so a failed file is not told apart.
     # Any other status is a docker or signal failure and stays fatal.
     if [[ "$Status" -eq 1 ]]; then
-        echo "Plugin $Dll exited 1, a file failed or the plugin did not load, see PlexCleaner_custom_${Dll%.dll}.log" >&2
+        echo "Plugin $Dll exited 1, check PlexCleaner_custom_${Dll%.dll}.log, continuing" >&2
         return 0
     fi
     return "$Status"
