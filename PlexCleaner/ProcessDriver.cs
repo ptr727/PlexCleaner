@@ -89,7 +89,7 @@ public static class ProcessDriver
         return (!error, localDirectoryList, localFileList);
     }
 
-    public static async Task<bool> ProcessFilesAsync(
+    public static async Task<(bool Success, int ErrorCount)> ProcessFilesAsync(
         List<string> fileList,
         string taskName,
         bool mkvFilesOnly,
@@ -284,7 +284,7 @@ public static class ProcessDriver
         Log.Logger.LogOverrideContext().Information("Total files : {Count}", totalCount);
         Log.Logger.LogOverrideContext().Information("Error files : {Count}", errorCount);
 
-        return !error;
+        return (!error, errorCount);
     }
 
     public static async Task<bool> GetTagMapAsync(
@@ -298,7 +298,7 @@ public static class ProcessDriver
         TagMapSet mkTags = new();
         TagMapSet miTags = new();
         Lock tagLock = new();
-        bool ret = await ProcessFilesAsync(
+        (bool ret, _) = await ProcessFilesAsync(
             fileList,
             MediaTool.OperationName(nameof(GetTagMapAsync)),
             true,
@@ -370,195 +370,213 @@ public static class ProcessDriver
         return true;
     }
 
-    public static Task<bool> GetMediaInfoAsync(
+    public static async Task<bool> GetMediaInfoAsync(
         List<string> fileList,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFilesAsync(
-            fileList,
-            MediaTool.OperationName(nameof(GetMediaInfoAsync)),
-            true,
-            async fileName =>
-            {
-                // Get media information
-                ProcessFile processFile = new(fileName);
-                if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
+        (
+            await ProcessFilesAsync(
+                fileList,
+                MediaTool.OperationName(nameof(GetMediaInfoAsync)),
+                true,
+                async fileName =>
                 {
-                    return false;
-                }
+                    // Get media information
+                    ProcessFile processFile = new(fileName);
+                    if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
+                    {
+                        return false;
+                    }
 
-                // Print info
-                Log.Information("{FileName}", fileName);
-                processFile.MediaInfoProps.WriteLine();
-                processFile.MkvMergeProps.WriteLine();
-                processFile.FfProbeProps.WriteLine();
+                    // Print info
+                    Log.Information("{FileName}", fileName);
+                    processFile.MediaInfoProps.WriteLine();
+                    processFile.MkvMergeProps.WriteLine();
+                    processFile.FfProbeProps.WriteLine();
 
-                return true;
-            },
-            stopToken
-        );
-
-    public static Task<bool> TestMediaInfoAsync(
-        List<string> fileList,
-        CancellationToken killToken,
-        CancellationToken stopToken
-    ) =>
-        ProcessFilesAsync(
-            fileList,
-            MediaTool.OperationName(nameof(TestMediaInfoAsync)),
-            false,
-            async fileName =>
-            {
-                // Process MKV files or files in the Remux list
-                FileInfo fileInfo = new(fileName);
-                if (
-                    !SidecarFile.IsMkvFile(fileName)
-                    && !Program.Config.ProcessOptions.ReMuxExtensions.Contains(
-                        Path.GetExtension(fileName)
-                    )
-                )
-                {
                     return true;
-                }
+                },
+                stopToken
+            )
+        ).Success;
 
-                // Get media information
-                Log.Debug("Reading media information : {FileName}", fileName);
-                MediaProps? mediaInfoProps = await Tools.MediaInfo.GetMediaPropsAsync(
-                    fileInfo.FullName,
-                    killToken,
-                    stopToken
-                );
-                mediaInfoProps?.WriteLine();
-                MediaProps? mkvMergeProps = await Tools.MkvMerge.GetMediaPropsAsync(
-                    fileInfo.FullName,
-                    killToken,
-                    stopToken
-                );
-                mkvMergeProps?.WriteLine();
-                MediaProps? ffProbeProps = await Tools.FfProbe.GetMediaPropsAsync(
-                    fileInfo.FullName,
-                    killToken,
-                    stopToken
-                );
-                ffProbeProps?.WriteLine();
-                if (mediaInfoProps == null || mkvMergeProps == null || ffProbeProps == null)
-                {
-                    return false;
-                }
-
-                // Skip further validation if any errors
-                if (mediaInfoProps.HasErrors || ffProbeProps.HasErrors || mkvMergeProps.HasErrors)
-                {
-                    Log.Warning("Media metadata has errors : {FileName}", fileInfo.FullName);
-                    return true;
-                }
-
-                // Remove cover art in video tracks
-                _ = mediaInfoProps.Video.RemoveAll(track => track.CoverArt);
-                _ = ffProbeProps.Video.RemoveAll(track => track.CoverArt);
-                _ = mkvMergeProps.Video.RemoveAll(track => track.CoverArt);
-
-                // Do the track counts match
-                if (
-                    ffProbeProps.Audio.Count != mkvMergeProps.Audio.Count
-                    || mkvMergeProps.Audio.Count != mediaInfoProps.Audio.Count
-                    || ffProbeProps.Video.Count != mkvMergeProps.Video.Count
-                    || mkvMergeProps.Video.Count != mediaInfoProps.Video.Count
-                    || ffProbeProps.Subtitle.Count != mkvMergeProps.Subtitle.Count
-                    || mkvMergeProps.Subtitle.Count != mediaInfoProps.Subtitle.Count
-                )
-                {
-                    Log.Warning("Tool track count discrepancy : {FileName}", fileInfo.FullName);
-                }
-
-                // If Matroska container then MkvMerge and MediaInfo track Uid's should match
-                if (mkvMergeProps.IsContainerMkv())
-                {
-                    if (
-                        mkvMergeProps.Video.Any(mkvItem =>
-                            mediaInfoProps.Video.Find(mediaInfoItem =>
-                                mediaInfoItem.Uid == mkvItem.Uid
-                            ) == null
-                        )
-                    )
-                    {
-                        Log.Warning(
-                            "MkvMerge video track Uid mismatch : {FileName}",
-                            fileInfo.FullName
-                        );
-                    }
-                    if (
-                        mkvMergeProps.Audio.Any(mkvItem =>
-                            mediaInfoProps.Audio.Find(mediaInfoItem =>
-                                mediaInfoItem.Uid == mkvItem.Uid
-                            ) == null
-                        )
-                    )
-                    {
-                        Log.Warning(
-                            "MkvMerge audio track Uid mismatch : {FileName}",
-                            fileInfo.FullName
-                        );
-                    }
-                    if (
-                        mkvMergeProps.Subtitle.Any(mkvItem =>
-                            mediaInfoProps.Subtitle.Find(mediaInfoItem =>
-                                mediaInfoItem.Uid == mkvItem.Uid
-                            ) == null
-                        )
-                    )
-                    {
-                        Log.Warning(
-                            "MkvMerge subtitle track Uid mismatch : {FileName}",
-                            fileInfo.FullName
-                        );
-                    }
-                }
-
-                return true;
-            },
-            stopToken
-        );
-
-    public static Task<bool> GetToolInfoAsync(
+    public static async Task<bool> TestMediaInfoAsync(
         List<string> fileList,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFilesAsync(
-            fileList,
-            MediaTool.OperationName(nameof(GetToolInfoAsync)),
-            true,
-            async fileName =>
-            {
-                // Get media tool information
-                if (
-                    await Tools.MediaInfo.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
-                        is not { } mediaInfoXml
-                    || await Tools.MkvMerge.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
-                        is not { } mkvMergeJson
-                    || await Tools.FfProbe.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
-                        is not { } ffProbeJson
-                )
+        (
+            await ProcessFilesAsync(
+                fileList,
+                MediaTool.OperationName(nameof(TestMediaInfoAsync)),
+                false,
+                async fileName =>
                 {
-                    Log.Error("Failed to read media tool info : {FileName}", fileName);
-                    return false;
-                }
+                    // Process MKV files or files in the Remux list
+                    FileInfo fileInfo = new(fileName);
+                    if (
+                        !SidecarFile.IsMkvFile(fileName)
+                        && !Program.Config.ProcessOptions.ReMuxExtensions.Contains(
+                            Path.GetExtension(fileName)
+                        )
+                    )
+                    {
+                        return true;
+                    }
 
-                // Print and log info
-                Log.Information("{FileName}", fileName);
-                Log.Information("FfProbe: {FfProbeJson}", ffProbeJson);
-                Console.Write(ffProbeJson);
-                Log.Information("MkvMerge: {MkvMergeJson}", mkvMergeJson);
-                Console.Write(mkvMergeJson);
-                Log.Information("MediaInfo: {MediaInfoXml}", mediaInfoXml);
-                Console.Write(mediaInfoXml);
+                    // Get media information
+                    Log.Debug("Reading media information : {FileName}", fileName);
+                    MediaProps? mediaInfoProps = await Tools.MediaInfo.GetMediaPropsAsync(
+                        fileInfo.FullName,
+                        killToken,
+                        stopToken
+                    );
+                    mediaInfoProps?.WriteLine();
+                    MediaProps? mkvMergeProps = await Tools.MkvMerge.GetMediaPropsAsync(
+                        fileInfo.FullName,
+                        killToken,
+                        stopToken
+                    );
+                    mkvMergeProps?.WriteLine();
+                    MediaProps? ffProbeProps = await Tools.FfProbe.GetMediaPropsAsync(
+                        fileInfo.FullName,
+                        killToken,
+                        stopToken
+                    );
+                    ffProbeProps?.WriteLine();
+                    if (mediaInfoProps == null || mkvMergeProps == null || ffProbeProps == null)
+                    {
+                        return false;
+                    }
 
-                return true;
-            },
-            stopToken
-        );
+                    // Skip further validation if any errors
+                    if (
+                        mediaInfoProps.HasErrors
+                        || ffProbeProps.HasErrors
+                        || mkvMergeProps.HasErrors
+                    )
+                    {
+                        Log.Warning("Media metadata has errors : {FileName}", fileInfo.FullName);
+                        return true;
+                    }
+
+                    // Remove cover art in video tracks
+                    _ = mediaInfoProps.Video.RemoveAll(track => track.CoverArt);
+                    _ = ffProbeProps.Video.RemoveAll(track => track.CoverArt);
+                    _ = mkvMergeProps.Video.RemoveAll(track => track.CoverArt);
+
+                    // Do the track counts match
+                    if (
+                        ffProbeProps.Audio.Count != mkvMergeProps.Audio.Count
+                        || mkvMergeProps.Audio.Count != mediaInfoProps.Audio.Count
+                        || ffProbeProps.Video.Count != mkvMergeProps.Video.Count
+                        || mkvMergeProps.Video.Count != mediaInfoProps.Video.Count
+                        || ffProbeProps.Subtitle.Count != mkvMergeProps.Subtitle.Count
+                        || mkvMergeProps.Subtitle.Count != mediaInfoProps.Subtitle.Count
+                    )
+                    {
+                        Log.Warning("Tool track count discrepancy : {FileName}", fileInfo.FullName);
+                    }
+
+                    // If Matroska container then MkvMerge and MediaInfo track Uid's should match
+                    if (mkvMergeProps.IsContainerMkv())
+                    {
+                        if (
+                            mkvMergeProps.Video.Any(mkvItem =>
+                                mediaInfoProps.Video.Find(mediaInfoItem =>
+                                    mediaInfoItem.Uid == mkvItem.Uid
+                                ) == null
+                            )
+                        )
+                        {
+                            Log.Warning(
+                                "MkvMerge video track Uid mismatch : {FileName}",
+                                fileInfo.FullName
+                            );
+                        }
+                        if (
+                            mkvMergeProps.Audio.Any(mkvItem =>
+                                mediaInfoProps.Audio.Find(mediaInfoItem =>
+                                    mediaInfoItem.Uid == mkvItem.Uid
+                                ) == null
+                            )
+                        )
+                        {
+                            Log.Warning(
+                                "MkvMerge audio track Uid mismatch : {FileName}",
+                                fileInfo.FullName
+                            );
+                        }
+                        if (
+                            mkvMergeProps.Subtitle.Any(mkvItem =>
+                                mediaInfoProps.Subtitle.Find(mediaInfoItem =>
+                                    mediaInfoItem.Uid == mkvItem.Uid
+                                ) == null
+                            )
+                        )
+                        {
+                            Log.Warning(
+                                "MkvMerge subtitle track Uid mismatch : {FileName}",
+                                fileInfo.FullName
+                            );
+                        }
+                    }
+
+                    return true;
+                },
+                stopToken
+            )
+        ).Success;
+
+    public static async Task<bool> GetToolInfoAsync(
+        List<string> fileList,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        (
+            await ProcessFilesAsync(
+                fileList,
+                MediaTool.OperationName(nameof(GetToolInfoAsync)),
+                true,
+                async fileName =>
+                {
+                    // Get media tool information
+                    if (
+                        await Tools.MediaInfo.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
+                            is not { } mediaInfoXml
+                        || await Tools.MkvMerge.GetMediaPropsJsonAsync(
+                            fileName,
+                            killToken,
+                            stopToken
+                        )
+                            is not { } mkvMergeJson
+                        || await Tools.FfProbe.GetMediaPropsJsonAsync(
+                            fileName,
+                            killToken,
+                            stopToken
+                        )
+                            is not { } ffProbeJson
+                    )
+                    {
+                        Log.Error("Failed to read media tool info : {FileName}", fileName);
+                        return false;
+                    }
+
+                    // Print and log info
+                    Log.Information("{FileName}", fileName);
+                    Log.Information("FfProbe: {FfProbeJson}", ffProbeJson);
+                    Console.Write(ffProbeJson);
+                    Log.Information("MkvMerge: {MkvMergeJson}", mkvMergeJson);
+                    Console.Write(mkvMergeJson);
+                    Log.Information("MediaInfo: {MediaInfoXml}", mediaInfoXml);
+                    Console.Write(mediaInfoXml);
+
+                    return true;
+                },
+                stopToken
+            )
+        ).Success;
 
     internal static string FormatDuration(TimeSpan value) =>
         // Consistent HH:mm:ss.fff across log entries; hours from TotalHours so a multi-day run never wraps

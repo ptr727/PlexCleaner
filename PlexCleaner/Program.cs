@@ -311,26 +311,28 @@ public static class Program
             Options.MediaFiles,
             stopToken
         );
-        if (!success)
-        {
-            return MakeExitCode(ExitCode.Error);
-        }
+        return !success
+            ? MakeExitCode(ExitCode.Error)
+            : await RunCustomAsync(plugin, fileList, stopToken, killToken);
+    }
 
-        if (
-            !await ProcessDriver.ProcessFilesAsync(
-                fileList,
-                plugin.Name,
-                false,
-                fileName => plugin.ProcessFileAsync(fileName, killToken, stopToken),
-                stopToken
-            )
-        )
-        {
-            return MakeExitCode(ExitCode.Error);
-        }
+    internal static async Task<int> RunCustomAsync(
+        IProcessPlugin plugin,
+        List<string> fileList,
+        CancellationToken stopToken,
+        CancellationToken killToken
+    )
+    {
+        (bool processed, int errorCount) = await ProcessDriver.ProcessFilesAsync(
+            fileList,
+            plugin.Name,
+            false,
+            fileName => plugin.ProcessFileAsync(fileName, killToken, stopToken),
+            stopToken
+        );
 
-        // Done
-        return MakeExitCode(ExitCode.Success);
+        // A per-file failure fails only this command, process keeps exiting 0 on per-file errors
+        return MakeExitCode(processed && errorCount == 0);
     }
 #else
     public static Task<int> CustomCommandAsync(
@@ -423,9 +425,14 @@ public static class Program
         }
 
         // Call task function for all files in list
-        if (
-            !await ProcessDriver.ProcessFilesAsync(fileList, taskName, mkvOnly, taskFunc, stopToken)
-        )
+        (bool processed, _) = await ProcessDriver.ProcessFilesAsync(
+            fileList,
+            taskName,
+            mkvOnly,
+            taskFunc,
+            stopToken
+        );
+        if (!processed)
         {
             return MakeExitCode(ExitCode.Error);
         }

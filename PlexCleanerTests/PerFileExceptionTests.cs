@@ -59,7 +59,7 @@ public sealed class PerFileExceptionTests : IDisposable
                 TestContext.Current.CancellationToken
             )
         )
-            .Should()
+            .Success.Should()
             .BeTrue();
 
         _ = processed.Should().Equal("first.mkv", "second.mkv");
@@ -88,7 +88,7 @@ public sealed class PerFileExceptionTests : IDisposable
         );
         List<string> processed = [];
 
-        bool result = await ProcessDriver.ProcessFilesAsync(
+        (bool result, _) = await ProcessDriver.ProcessFilesAsync(
             ["a.avi", "a.mkv", "b.mkv", "c.mkv"],
             nameof(ProcessFiles_StopRequested_ReturnsFalseAndStartsNoMoreFiles),
             false,
@@ -117,7 +117,7 @@ public sealed class PerFileExceptionTests : IDisposable
         bool result = true;
 
         IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
-            result = await ProcessDriver.ProcessFilesAsync(
+            (result, _) = await ProcessDriver.ProcessFilesAsync(
                 [mediaFile],
                 nameof(ProcessFiles_ThrowsAfterStop_LogsTheException),
                 false,
@@ -139,7 +139,7 @@ public sealed class PerFileExceptionTests : IDisposable
     {
         List<string> processed = [];
 
-        bool result = await ProcessDriver.ProcessFilesAsync(
+        (bool result, _) = await ProcessDriver.ProcessFilesAsync(
             ["name.mkv", "name.avi"],
             nameof(ProcessFiles_GroupFiles_RunInSortedOrder),
             false,

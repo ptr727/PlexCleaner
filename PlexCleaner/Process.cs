@@ -675,7 +675,7 @@ public static class Process
         // Process all the files
         ProcessResultJsonSchema resultsJson = new();
         Lock resultLock = new();
-        bool ret = await ProcessDriver.ProcessFilesAsync(
+        (bool ret, _) = await ProcessDriver.ProcessFilesAsync(
             fileList,
             MediaTool.OperationName(nameof(ProcessFilesAsync)),
             false,
