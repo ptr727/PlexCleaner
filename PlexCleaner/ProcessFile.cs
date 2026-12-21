@@ -524,13 +524,16 @@ public class ProcessFile
 
         // Include undefined to overwrite the invalid tag
         if (
-            !Tools.MkvPropEdit.SetTrackLanguage(
-                FileInfo.FullName,
-                selectMediaProps.Selected,
-                killToken,
-                stopToken,
-                includeUndefined: true
-            )
+            !Tools
+                .MkvPropEdit.SetTrackLanguageAsync(
+                    FileInfo.FullName,
+                    selectMediaProps.Selected,
+                    killToken,
+                    stopToken,
+                    includeUndefined: true
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             // Error
@@ -777,7 +780,15 @@ public class ProcessFile
                 .Any(item => item.Actions.HasFlag(TrackProps.ActionsType.SetFlags))
         );
         if (
-            !Tools.MkvPropEdit.SetTrackFlags(FileInfo.FullName, MkvMergeProps, killToken, stopToken)
+            !Tools
+                .MkvPropEdit.SetTrackFlagsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             // Error
@@ -844,7 +855,15 @@ public class ProcessFile
         Log.Information("Clearing redundant Default flags : {FileName}", FileInfo.FullName);
         clearList.ForEach(item => item.WriteLine("Default"));
         if (
-            !Tools.MkvPropEdit.ClearDefaultFlags(FileInfo.FullName, clearList, killToken, stopToken)
+            !Tools
+                .MkvPropEdit.ClearDefaultFlagsAsync(
+                    FileInfo.FullName,
+                    clearList,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             // Error
@@ -1019,7 +1038,12 @@ public class ProcessFile
         Log.Information("Clearing all tags from media file : {FileName}", FileInfo.FullName);
 
         // Delete the tags
-        if (!Tools.MkvPropEdit.ClearTags(FileInfo.FullName, MkvMergeProps, killToken, stopToken))
+        if (
+            !Tools
+                .MkvPropEdit.ClearTagsAsync(FileInfo.FullName, MkvMergeProps, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
+        )
         {
             // Error
             return false;
@@ -1058,12 +1082,15 @@ public class ProcessFile
 
         // Delete the attachments
         if (
-            !Tools.MkvPropEdit.ClearAttachments(
-                FileInfo.FullName,
-                MkvMergeProps,
-                killToken,
-                stopToken
-            )
+            !Tools
+                .MkvPropEdit.ClearAttachmentsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             // Error
@@ -1337,12 +1364,15 @@ public class ProcessFile
 
         // Set languages
         if (
-            !Tools.MkvPropEdit.SetTrackLanguage(
-                FileInfo.FullName,
-                selectMediaProps.Selected,
-                killToken,
-                stopToken
-            )
+            !Tools
+                .MkvPropEdit.SetTrackLanguageAsync(
+                    FileInfo.FullName,
+                    selectMediaProps.Selected,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             // Error
@@ -1603,7 +1633,10 @@ public class ProcessFile
         // Detect closed captions embedded in the video stream
         Log.Information("Finding Closed Captions in video stream : {FileName}", FileInfo.FullName);
         if (
-            Tools.FfProbe.GetClosedCaptions(FileInfo.FullName, killToken, stopToken)
+            Tools
+                .FfProbe.GetClosedCaptionsAsync(FileInfo.FullName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
             is not { } hasClosedCaptions
         )
         {
@@ -1856,7 +1889,16 @@ public class ProcessFile
         // Remove Closed Captions
         Log.Information("Removing closed captions using FfMpeg : {FileName}", FileInfo.FullName);
         if (
-            !Tools.FfMpeg.RemoveNalUnits(FileInfo.FullName, nalUnit, tempName, killToken, stopToken)
+            !Tools
+                .FfMpeg.RemoveNalUnitsAsync(
+                    FileInfo.FullName,
+                    nalUnit,
+                    tempName,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             // Error
@@ -1915,7 +1957,12 @@ public class ProcessFile
         Debug.Assert(FileInfo.FullName != tempName);
 
         // Remove Subtitles
-        if (!Tools.MkvMerge.RemoveSubtitles(FileInfo.FullName, tempName, killToken, stopToken))
+        if (
+            !Tools
+                .MkvMerge.RemoveSubtitlesAsync(FileInfo.FullName, tempName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
+        )
         {
             // Error
             Log.Error("Failed to remove subtitles : {FileName}", FileInfo.FullName);
@@ -2099,11 +2146,10 @@ public class ProcessFile
     )
     {
         // Verify
-        VerifyResult verifyResult = Tools.FfMpeg.VerifyMedia(
-            fileInfo.FullName,
-            killToken,
-            stopToken
-        );
+        VerifyResult verifyResult = Tools
+            .FfMpeg.VerifyMediaAsync(fileInfo.FullName, killToken, stopToken)
+            .GetAwaiter()
+            .GetResult();
 
         // Log the classified outcome so a failure is diagnosable, unless it was a cancellation
         if (!stopToken.IsCancellationRequested)
@@ -2616,7 +2662,12 @@ public class ProcessFile
             "Attempting media repair by reencoding using FfMpeg : {FileName}",
             FileInfo.FullName
         );
-        if (Tools.FfMpeg.ConvertToMkv(FileInfo.FullName, tempName, killToken, stopToken))
+        if (
+            Tools
+                .FfMpeg.ConvertToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
+        )
         {
             // ReMux using MkvMerge after FfMpeg encoding
             if (
@@ -2750,13 +2801,16 @@ public class ProcessFile
         string handBrakeName = Path.ChangeExtension(FileInfo.FullName, ".tmp8");
         Debug.Assert(FileInfo.FullName != handBrakeName);
         if (
-            !Tools.HandBrake.ConvertToMkv(
-                FileInfo.FullName,
-                handBrakeName,
-                deInterlace,
-                killToken,
-                stopToken
-            )
+            !Tools
+                .HandBrake.ConvertToMkvAsync(
+                    FileInfo.FullName,
+                    handBrakeName,
+                    deInterlace,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             File.Delete(handBrakeName);
@@ -2767,7 +2821,10 @@ public class ProcessFile
         if (MkvMergeProps.Subtitle.Count == 0)
         {
             Log.Information("Remuxing the HandBrake output : {FileName}", FileInfo.FullName);
-            merged = Tools.MkvMerge.ReMuxToMkv(handBrakeName, outputName, killToken, stopToken);
+            merged = Tools
+                .MkvMerge.ReMuxToMkvAsync(handBrakeName, outputName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult();
         }
         else
         {
@@ -2777,14 +2834,17 @@ public class ProcessFile
                 "Remuxing subtitles and the HandBrake output : {FileName}",
                 FileInfo.FullName
             );
-            merged = Tools.MkvMerge.MergeToMkv(
-                handBrakeName,
-                FileInfo.FullName,
-                subtitleProps,
-                outputName,
-                killToken,
-                stopToken
-            );
+            merged = Tools
+                .MkvMerge.MergeToMkvAsync(
+                    handBrakeName,
+                    FileInfo.FullName,
+                    subtitleProps,
+                    outputName,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult();
         }
         File.Delete(handBrakeName);
         if (!merged)
@@ -2818,7 +2878,12 @@ public class ProcessFile
             "Attempting media repair by remuxing using MkvMerge : {FileName}",
             FileInfo.FullName
         );
-        if (!Tools.MkvMerge.ReMuxToMkv(FileInfo.FullName, tempName, killToken, stopToken))
+        if (
+            !Tools
+                .MkvMerge.ReMuxToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
+        )
         {
             File.Delete(tempName);
             return false;
@@ -2959,7 +3024,12 @@ public class ProcessFile
 
         // Decision to modify the media, log once at Warning before the rewrite so it shows at Warning level
         Log.Warning("Repairing non-monotonic DTS timestamps : {FileName}", FileInfo.FullName);
-        if (!Tools.FfMpeg.SetTimestamps(FileInfo.FullName, tempName, killToken, stopToken))
+        if (
+            !Tools
+                .FfMpeg.SetTimestampsAsync(FileInfo.FullName, tempName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
+        )
         {
             File.Delete(tempName);
             return (false, false);
@@ -3019,8 +3089,16 @@ public class ProcessFile
         // Payload must be byte-identical; the streamhash muxer hashes packet data only, not timestamps,
         // so a matching hash proves only the timestamps changed
         if (
-            Tools.FfMpeg.GetStreamHashes(original, killToken, stopToken) is not { } beforeHash
-            || Tools.FfMpeg.GetStreamHashes(repaired, killToken, stopToken) is not { } afterHash
+            Tools
+                .FfMpeg.GetStreamHashesAsync(original, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
+                is not { } beforeHash
+            || Tools
+                .FfMpeg.GetStreamHashesAsync(repaired, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
+                is not { } afterHash
             || beforeHash.Count != afterHash.Count
             || !beforeHash.All(kvp =>
                 afterHash.TryGetValue(kvp.Key, out string? hash) && hash == kvp.Value
@@ -3041,8 +3119,13 @@ public class ProcessFile
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        Tools.FfProbe.GetStreamTimings(original, killToken, stopToken) is { } before
-        && Tools.FfProbe.GetStreamTimings(repaired, killToken, stopToken) is { } after
+        Tools.FfProbe.GetStreamTimingsAsync(original, killToken, stopToken).GetAwaiter().GetResult()
+            is { } before
+        && Tools
+            .FfProbe.GetStreamTimingsAsync(repaired, killToken, stopToken)
+            .GetAwaiter()
+            .GetResult()
+            is { } after
         && before.Count == after.Count
         && before.All(kvp =>
             after.TryGetValue(kvp.Key, out (double Start, double Duration) other)
@@ -3259,18 +3342,21 @@ public class ProcessFile
         DtsInfo packetDts = new();
 
         if (
-            !Tools.FfProbe.GetAnalysisPackets(
-                fileName,
-                packet =>
-                {
-                    packetBitrate.Add(packet);
-                    packetDts.Add(packet);
-                    return true;
-                },
-                quickScan,
-                killToken,
-                stopToken
-            )
+            !Tools
+                .FfProbe.GetAnalysisPacketsAsync(
+                    fileName,
+                    packet =>
+                    {
+                        packetBitrate.Add(packet);
+                        packetDts.Add(packet);
+                        return true;
+                    },
+                    quickScan,
+                    killToken,
+                    stopToken
+                )
+                .GetAwaiter()
+                .GetResult()
         )
         {
             return null;

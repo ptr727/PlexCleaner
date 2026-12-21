@@ -405,23 +405,20 @@ public static class ProcessDriver
 
                 // Get media information
                 Log.Debug("Reading media information : {FileName}", fileName);
-                MediaProps? mediaInfoProps = Tools.MediaInfo.GetMediaProps(
-                    fileInfo.FullName,
-                    killToken,
-                    stopToken
-                );
+                MediaProps? mediaInfoProps = Tools
+                    .MediaInfo.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
+                    .GetAwaiter()
+                    .GetResult();
                 mediaInfoProps?.WriteLine();
-                MediaProps? mkvMergeProps = Tools.MkvMerge.GetMediaProps(
-                    fileInfo.FullName,
-                    killToken,
-                    stopToken
-                );
+                MediaProps? mkvMergeProps = Tools
+                    .MkvMerge.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
+                    .GetAwaiter()
+                    .GetResult();
                 mkvMergeProps?.WriteLine();
-                MediaProps? ffProbeProps = Tools.FfProbe.GetMediaProps(
-                    fileInfo.FullName,
-                    killToken,
-                    stopToken
-                );
+                MediaProps? ffProbeProps = Tools
+                    .FfProbe.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
+                    .GetAwaiter()
+                    .GetResult();
                 ffProbeProps?.WriteLine();
                 if (mediaInfoProps == null || mkvMergeProps == null || ffProbeProps == null)
                 {
@@ -515,11 +512,20 @@ public static class ProcessDriver
             {
                 // Get media tool information
                 if (
-                    Tools.MediaInfo.GetMediaPropsJson(fileName, killToken, stopToken)
+                    Tools
+                        .MediaInfo.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
+                        .GetAwaiter()
+                        .GetResult()
                         is not { } mediaInfoXml
-                    || Tools.MkvMerge.GetMediaPropsJson(fileName, killToken, stopToken)
+                    || Tools
+                        .MkvMerge.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
+                        .GetAwaiter()
+                        .GetResult()
                         is not { } mkvMergeJson
-                    || Tools.FfProbe.GetMediaPropsJson(fileName, killToken, stopToken)
+                    || Tools
+                        .FfProbe.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
+                        .GetAwaiter()
+                        .GetResult()
                         is not { } ffProbeJson
                 )
                 {

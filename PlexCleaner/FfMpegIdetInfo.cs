@@ -72,11 +72,10 @@ public partial class FfMpegIdetInfo
     )
     {
         // Get idet output from ffmpeg, idetInfo stays null when the counts are unreliable
-        (bool success, string text, bool decodeErrorRateExceeded) = Tools.FfMpeg.GetIdetText(
-            fileName,
-            killToken,
-            stopToken
-        );
+        (bool success, string text, bool decodeErrorRateExceeded) = Tools
+            .FfMpeg.GetIdetTextAsync(fileName, killToken, stopToken)
+            .GetAwaiter()
+            .GetResult();
         if (!success)
         {
             return (false, null);

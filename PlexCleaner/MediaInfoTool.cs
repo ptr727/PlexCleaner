@@ -29,7 +29,7 @@ public partial class MediaInfo
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override async Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -37,7 +37,7 @@ public partial class MediaInfo
             // Get version info
             MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
                 ? mediaToolInfo
                 : null;
@@ -98,17 +98,17 @@ public partial class MediaInfo
             return mediaToolInfo;
         }
 
-        public MediaProps? GetMediaProps(
+        public async Task<MediaProps?> GetMediaPropsAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            string? json = GetMediaPropsJson(fileName, killToken, stopToken);
+            string? json = await GetMediaPropsJsonAsync(fileName, killToken, stopToken);
             return json == null ? null : GetMediaPropsFromJson(json, fileName);
         }
 
-        public string? GetMediaPropsJson(
+        public async Task<string?> GetMediaPropsJsonAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -121,7 +121,13 @@ public partial class MediaInfo
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 return null;

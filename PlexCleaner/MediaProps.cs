@@ -99,21 +99,18 @@ public class MediaProps(MediaTool.ToolType parser, string fileName)
         // Use the specified stream parser tool
         parser switch
         {
-            MediaTool.ToolType.MediaInfo => Tools.MediaInfo.GetMediaProps(
-                fileInfo.FullName,
-                killToken,
-                stopToken
-            ),
-            MediaTool.ToolType.MkvMerge => Tools.MkvMerge.GetMediaProps(
-                fileInfo.FullName,
-                killToken,
-                stopToken
-            ),
-            MediaTool.ToolType.FfProbe => Tools.FfProbe.GetMediaProps(
-                fileInfo.FullName,
-                killToken,
-                stopToken
-            ),
+            MediaTool.ToolType.MediaInfo => Tools
+                .MediaInfo.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult(),
+            MediaTool.ToolType.MkvMerge => Tools
+                .MkvMerge.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult(),
+            MediaTool.ToolType.FfProbe => Tools
+                .FfProbe.GetMediaPropsAsync(fileInfo.FullName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult(),
             MediaTool.ToolType.None => throw new NotImplementedException(),
             MediaTool.ToolType.FfMpeg => throw new NotImplementedException(),
             MediaTool.ToolType.HandBrake => throw new NotImplementedException(),

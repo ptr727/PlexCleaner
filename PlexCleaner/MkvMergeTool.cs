@@ -35,7 +35,7 @@ public partial class MkvMerge
         protected override string GetErrorOutput(BufferedCommandResult result) =>
             result.StandardOutput;
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override async Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -43,7 +43,7 @@ public partial class MkvMerge
             // Get version info
             MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
                 ? mediaToolInfo
                 : null;
@@ -105,17 +105,17 @@ public partial class MkvMerge
             return mediaToolInfo;
         }
 
-        public MediaProps? GetMediaProps(
+        public async Task<MediaProps?> GetMediaPropsAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            string? json = GetMediaPropsJson(fileName, killToken, stopToken);
+            string? json = await GetMediaPropsJsonAsync(fileName, killToken, stopToken);
             return json == null ? null : GetMediaPropsFromJson(json, fileName);
         }
 
-        public string? GetMediaPropsJson(
+        public async Task<string?> GetMediaPropsJsonAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -129,7 +129,13 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 return null;
@@ -238,7 +244,7 @@ public partial class MkvMerge
             return mediaProps;
         }
 
-        public bool ReMuxToMkv(
+        public async Task<bool> ReMuxToMkvAsync(
             string inputName,
             SelectMediaProps selectMediaProps,
             string outputName,
@@ -259,12 +265,18 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             return result != null
                 && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public bool ReMuxToMkv(
+        public async Task<bool> ReMuxToMkvAsync(
             string inputName,
             string outputName,
             CancellationToken killToken,
@@ -282,12 +294,18 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             return result != null
                 && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public bool RemoveSubtitles(
+        public async Task<bool> RemoveSubtitlesAsync(
             string inputName,
             string outputName,
             CancellationToken killToken,
@@ -305,12 +323,18 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             return result != null
                 && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public bool MergeToMkv(
+        public async Task<bool> MergeToMkvAsync(
             string sourceOne,
             string sourceTwo,
             MediaProps keepTwo,
@@ -342,7 +366,13 @@ public partial class MkvMerge
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             return result != null
                 && (result.ExitCode is 0 or 1 || LogFailedResult(result, sourceOne, stopToken));
         }

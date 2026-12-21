@@ -41,7 +41,7 @@ public partial class FfProbe
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override async Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -49,7 +49,7 @@ public partial class FfProbe
             // Get version info
             MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return
                 result is { ExitCode: 0 }
                 && FfMpeg.Tool.GetVersion(result.StandardOutput, mediaToolInfo)
@@ -59,23 +59,6 @@ public partial class FfProbe
 
         protected override MediaToolInfo? GetLatestVersionWindows() =>
             throw new NotImplementedException();
-
-        public (bool Success, string Error) GetPackets(
-            Command command,
-            Func<FfMpegToolJsonSchema.Packet, bool> packetFunc,
-            CancellationToken killToken,
-            CancellationToken stopToken,
-            [CallerMemberName] string operation = ""
-        ) =>
-            GetPacketsAsync(
-                    command,
-                    async packet => await Task.FromResult(packetFunc(packet)),
-                    killToken,
-                    stopToken,
-                    operation
-                )
-                .GetAwaiter()
-                .GetResult();
 
         public async Task<(bool result, string error)> GetPacketsAsync(
             Command command,
@@ -212,7 +195,7 @@ public partial class FfProbe
             }
         }
 
-        public bool? GetClosedCaptions(
+        public async Task<bool?> GetClosedCaptionsAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -237,7 +220,13 @@ public partial class FfProbe
 
             // Execute command
             Metrics.OpStarted();
-            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 Metrics.OpAborted();
@@ -263,7 +252,7 @@ public partial class FfProbe
             }
         }
 
-        public Dictionary<int, (double Start, double Duration)>? GetStreamTimings(
+        public async Task<Dictionary<int, (double Start, double Duration)>?> GetStreamTimingsAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -284,7 +273,13 @@ public partial class FfProbe
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 return null;
@@ -308,7 +303,7 @@ public partial class FfProbe
             }
         }
 
-        public bool GetAnalysisPackets(
+        public async Task<bool> GetAnalysisPacketsAsync(
             string fileName,
             Func<FfMpegToolJsonSchema.Packet, bool> packetFunc,
             bool quickScan,
@@ -330,7 +325,12 @@ public partial class FfProbe
 
             // Get packet list
             Metrics.OpStarted();
-            (bool got, string error) = GetPackets(command, packetFunc, killToken, stopToken);
+            (bool got, string error) = await GetPacketsAsync(
+                command,
+                packet => Task.FromResult(packetFunc(packet)),
+                killToken,
+                stopToken
+            );
             // GetPackets is false on a non-zero exit where the scan still ran, count completion when it ran (exit 0 or stderr output), not on cancellation or a failure to start
             if (got || !string.IsNullOrEmpty(error))
             {
@@ -354,17 +354,17 @@ public partial class FfProbe
             return true;
         }
 
-        public MediaProps? GetMediaProps(
+        public async Task<MediaProps?> GetMediaPropsAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            string? json = GetMediaPropsJson(fileName, killToken, stopToken);
+            string? json = await GetMediaPropsJsonAsync(fileName, killToken, stopToken);
             return json == null ? null : GetMediaPropsFromJson(json, fileName);
         }
 
-        public string? GetMediaPropsJson(
+        public async Task<string?> GetMediaPropsJsonAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -381,7 +381,13 @@ public partial class FfProbe
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 return null;

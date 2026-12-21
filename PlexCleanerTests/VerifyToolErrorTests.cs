@@ -61,13 +61,14 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public void VerifyMedia_ToolDoesNotRun_IsToolError() =>
-        _ = Tools
-            .FfMpeg.VerifyMedia(
+    public async Task VerifyMedia_ToolDoesNotRun_IsToolError() =>
+        _ = (
+            await Tools.FfMpeg.VerifyMediaAsync(
                 CreateFile("name.mkv"),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .Be(VerifyResult.ToolError);
 
@@ -75,18 +76,19 @@ public sealed class VerifyToolErrorTests : IDisposable
     [InlineData("KILL")]
     [InlineData("TERM")]
     [InlineData("PROF")]
-    public void VerifyMedia_SignalExit_IsDecodeErrorAndRecordsSignal(string signal)
+    public async Task VerifyMedia_SignalExit_IsDecodeErrorAndRecordsSignal(string signal)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake FfMpeg is a shell script");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), $"kill -{signal} $$\n", true);
 
-        _ = Tools
-            .FfMpeg.VerifyMedia(
+        _ = (
+            await Tools.FfMpeg.VerifyMediaAsync(
                 CreateFile("name.mkv"),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .Be(VerifyResult.DecodeError);
         _ = ToolErrorScope.SignalCount.Should().Be(1);
@@ -97,18 +99,19 @@ public sealed class VerifyToolErrorTests : IDisposable
     [InlineData(1)]
     [InlineData(183)]
     [InlineData(234)]
-    public void VerifyMedia_ErrorExit_RecordsNoSignal(int exitCode)
+    public async Task VerifyMedia_ErrorExit_RecordsNoSignal(int exitCode)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake FfMpeg is a shell script");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), $"exit {exitCode}\n", true);
 
-        _ = Tools
-            .FfMpeg.VerifyMedia(
+        _ = (
+            await Tools.FfMpeg.VerifyMediaAsync(
                 CreateFile("name.mkv"),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .Be(VerifyResult.DecodeError);
         _ = ToolErrorScope.SignalCount.Should().Be(0);

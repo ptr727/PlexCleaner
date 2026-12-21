@@ -25,7 +25,7 @@ public partial class SevenZip
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override async Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -33,7 +33,7 @@ public partial class SevenZip
             // Get version info
             MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
                 ? mediaToolInfo
                 : null;
@@ -96,7 +96,7 @@ public partial class SevenZip
             return mediaToolInfo;
         }
 
-        public override bool Update(
+        public override async Task<bool> UpdateAsync(
             string updateFile,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -112,7 +112,7 @@ public partial class SevenZip
 
             // Extract the update file
             Log.Information("Extracting {UpdateFile} ...", updateFile);
-            if (!UnZip(updateFile, extractPath, killToken, stopToken))
+            if (!await UnZipAsync(updateFile, extractPath, killToken, stopToken))
             {
                 Log.Error("Failed to extract archive");
                 return false;
@@ -132,14 +132,14 @@ public partial class SevenZip
             return true;
         }
 
-        public bool UnZip(
+        public Task<bool> UnZipAsync(
             string inputFile,
             string outputFolder,
             CancellationToken killToken,
             CancellationToken stopToken
-        ) => UnZip(GetBuilder(), inputFile, outputFolder, killToken, stopToken);
+        ) => UnZipAsync(GetBuilder(), inputFile, outputFolder, killToken, stopToken);
 
-        public bool UnZip(
+        public async Task<bool> UnZipAsync(
             IGlobalOptions options,
             string inputFile,
             string outputFolder,
@@ -155,12 +155,15 @@ public partial class SevenZip
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result != null
                 && (result.ExitCode == 0 || LogFailedResult(result, inputFile, stopToken));
         }
 
-        public bool BootstrapDownload(CancellationToken killToken, CancellationToken stopToken)
+        public async Task<bool> BootstrapDownloadAsync(
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
         {
             // Make sure that the Tools folder exists
             Debug.Assert(RuntimeInformation.IsOSPlatform(OSPlatform.Windows));
@@ -201,7 +204,15 @@ public partial class SevenZip
             string extractPath = Tools.CombineToolPath(
                 Path.GetFileNameWithoutExtension(updateFile)
             );
-            if (!UnZip(Builder.Create(sevenZr), updateFile, extractPath, killToken, stopToken))
+            if (
+                !await UnZipAsync(
+                    Builder.Create(sevenZr),
+                    updateFile,
+                    extractPath,
+                    killToken,
+                    stopToken
+                )
+            )
             {
                 Log.Error("Failed to extract archive");
                 return false;

@@ -26,10 +26,10 @@ public class ToolFailureLogFormatTests
 
         protected override string GetToolNameLinux() => "test";
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
-        ) => null;
+        ) => Task.FromResult<MediaToolInfo?>(null);
 
         protected override MediaToolInfo? GetLatestVersionWindows() => null;
 
