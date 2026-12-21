@@ -18,43 +18,38 @@ internal static class LogCapture
     public static IReadOnlyList<LogEvent> Capture(Action action)
     {
         CapturingSink sink = new();
-        ILogger original = Log.Logger;
-        Logger capture = new LoggerConfiguration()
-            .MinimumLevel.Verbose()
-            .WriteTo.Sink(sink)
-            .CreateLogger();
-        Log.Logger = capture;
-        try
-        {
-            action();
-        }
-        finally
-        {
-            Log.Logger = original;
-            capture.Dispose();
-        }
+        using LoggerSwap swap = new(sink);
+        action();
         return sink.Events;
     }
 
     public static async Task<IReadOnlyList<LogEvent>> CaptureAsync(Func<Task> action)
     {
         CapturingSink sink = new();
-        ILogger original = Log.Logger;
-        Logger capture = new LoggerConfiguration()
-            .MinimumLevel.Verbose()
-            .WriteTo.Sink(sink)
-            .CreateLogger();
-        Log.Logger = capture;
-        try
-        {
-            await action();
-        }
-        finally
-        {
-            Log.Logger = original;
-            await capture.DisposeAsync();
-        }
+        using LoggerSwap swap = new(sink);
+        await action();
         return sink.Events;
+    }
+
+    private sealed class LoggerSwap : IDisposable
+    {
+        private readonly ILogger _original = Log.Logger;
+        private readonly Logger _capture;
+
+        public LoggerSwap(ILogEventSink sink)
+        {
+            _capture = new LoggerConfiguration()
+                .MinimumLevel.Verbose()
+                .WriteTo.Sink(sink)
+                .CreateLogger();
+            Log.Logger = _capture;
+        }
+
+        public void Dispose()
+        {
+            Log.Logger = _original;
+            _capture.Dispose();
+        }
     }
 
     public static List<string> Messages(IReadOnlyList<LogEvent> events, LogEventLevel level) =>

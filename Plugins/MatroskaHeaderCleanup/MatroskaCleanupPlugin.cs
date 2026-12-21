@@ -82,9 +82,9 @@ public sealed class MatroskaCleanupPlugin : IProcessPlugin
             return false;
         }
 
-        // RepairMatroskaStructure refreshes the sidecar and adds the ReMuxed state while preserving
-        // existing state (flags are combined, not replaced), so an already Verified file keeps its
-        // Verified state and is not re-verified; Verified is only cleared if the remux fails to repair.
+        // RepairMatroskaStructureAsync refreshes the sidecar and adds the ReMuxed state to the existing flags.
+        // An already Verified file keeps its Verified state and is not re-verified.
+        // Verified is cleared only if the remux fails to repair.
         return await processFile.RepairMatroskaStructureAsync(killToken, stopToken);
     }
 }

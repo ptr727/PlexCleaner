@@ -145,7 +145,7 @@ public class SidecarFile
         }
 
         // Log warnings
-        // Do not get new tool data, do not check state, will be set in Update()
+        // Do not get new tool data, do not check state, will be set in UpdateAsync()
 
         // Verify the media file matches the json info
         if (!IsMediaCurrent(true))

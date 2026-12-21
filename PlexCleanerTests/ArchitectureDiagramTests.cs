@@ -21,7 +21,7 @@ public partial class ArchitectureDiagramTests
     ];
 
     [GeneratedRegex(
-        @"operation = (?:MediaTool\.OperationName\(\s*)?nameof\(processFile\.(\w+?)(?:Async)?\)"
+        @"operation = (?:MediaTool\.OperationName\(\s*nameof\(processFile\.(?<step>\w+)Async\)|nameof\(processFile\.(?<step>\w+)\))"
     )]
     private static partial Regex ProcessStepRegex();
 
@@ -38,7 +38,7 @@ public partial class ArchitectureDiagramTests
         [
             .. ProcessStepRegex()
                 .Matches(ReadRepoFile("PlexCleaner", "Process.cs"))
-                .Select(match => match.Groups[1].Value),
+                .Select(match => match.Groups["step"].Value),
         ];
         _ = codeSteps.Should().NotBeEmpty();
 

@@ -131,6 +131,25 @@ class ParseLogTests(unittest.TestCase):
         self.assertEqual(result["B"]["errors"], {"<silent-nonzero-exit>"})
         self.assertIsNone(a["idet"])
 
+    def test_parse_attributes_named_lines_across_threads(self) -> None:
+        lines = [
+            '10:00:00 [INF] <1> ProcessFiles : Before : "/media/A.mkv"',
+            '10:00:01 [INF] <2> ProcessFiles : Before : "/media/B.mkv"',
+            '10:00:02 [DBG] <9> MkvMerge : Video : Format: "AVC", Interlaced: False : "/media/A.mkv"',
+            (
+                "10:00:03 [ERR] <9> Failed execution of FfMpeg : Verify : "
+                'ExitCode: 1 : "bad thing" : "/media/A.mkv"'
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "run.log"
+            log.write_text("\n".join(lines), encoding="utf-8")
+            result = cc.parse_log(log)
+        a = result["A"]
+        self.assertEqual(a["tracks"], [{"type": "Video", "format": "AVC", "interlaced": False}])
+        self.assertEqual(a["errors"], {"bad thing"})
+        self.assertNotIn("B", result)
+
     def test_parse_idet_counts(self) -> None:
         counts = (
             "Interlace scan counts : Interlaced: False, "

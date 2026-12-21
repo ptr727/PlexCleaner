@@ -164,7 +164,7 @@ public sealed class RenameCollisionTests : IDisposable
         string lowerFile = Path.Combine(_directory, "name.mkv");
         ProcessFile processFile = new(mediaFile);
 
-        // No tool is faked, so the Refresh() after the rename fails and the result is not asserted
+        // No tool is faked, so the RefreshAsync() after the rename fails and the result is not asserted
         _ = await processFile.MakeExtensionLowercaseAsync(
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -368,7 +368,7 @@ public sealed class RenameCollisionTests : IDisposable
         string outputFile = Path.ChangeExtension(mediaFile, ".mkv");
         ProcessFile processFile = new(mediaFile);
 
-        // MediaInfo has no fake, so the Refresh() after the remux fails and the result is not asserted
+        // MediaInfo has no fake, so the RefreshAsync() after the remux fails and the result is not asserted
         _ = await processFile.RemuxByExtensionAsync(
             false,
             CancellationToken.None,

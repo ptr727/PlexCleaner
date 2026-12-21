@@ -2198,7 +2198,7 @@ public class ProcessFile
         // Verify bitrate, sets or clears the BitrateExceeded state
         _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
 
-        // Verify media streams, VerifyAndRepair() stops on a tool error before it reads canRepair
+        // Verify media streams, VerifyAndRepairAsync() stops on a tool error before it reads canRepair
         canRepair = true;
         _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
 
@@ -2564,7 +2564,7 @@ public class ProcessFile
                 FileInfo.FullName
             );
 
-            // Caller must Refresh()
+            // Caller must RefreshAsync()
             _sidecarFile.State |= SidecarFile.StatesType.BitrateExceeded;
 
             // Warning only
@@ -3257,7 +3257,7 @@ public class ProcessFile
         return await RefreshAsync(true, killToken, stopToken);
     }
 
-    // Without a sidecar the state is not persisted, and a Refresh() would probe the unchanged media again
+    // Without a sidecar the state is not persisted, and a RefreshAsync() would probe the unchanged media again
     private async Task<bool> SaveStateAsync(
         CancellationToken killToken,
         CancellationToken stopToken
@@ -3271,7 +3271,7 @@ public class ProcessFile
         CancellationToken stopToken
     )
     {
-        // Call Refresh() at each processing function exit
+        // Call RefreshAsync() at each processing function exit
         // Set modified to true if the media file has been modified
         // Set modified to false if only the state has been modified
 
