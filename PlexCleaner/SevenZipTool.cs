@@ -121,6 +121,10 @@ public partial class SevenZip
             Log.Information("Extracting {UpdateFile} ...", updateFile);
             if (!await UnZipAsync(updateFile, extractPath, killToken, stopToken))
             {
+                if (stopToken.IsCancellationRequested)
+                {
+                    return false;
+                }
                 Log.Error("Failed to extract archive");
                 return false;
             }
@@ -227,6 +231,10 @@ public partial class SevenZip
                 )
             )
             {
+                if (stopToken.IsCancellationRequested)
+                {
+                    return false;
+                }
                 Log.Error("Failed to extract archive");
                 return false;
             }

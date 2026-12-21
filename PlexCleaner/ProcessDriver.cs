@@ -226,6 +226,7 @@ public static class ProcessDriver
                         TimeSpan taskElapsed = Stopwatch.GetElapsedTime(startTimestamp);
 
                         // Handle cancel request
+                        stopToken.ThrowIfCancellationRequested();
                         token.ThrowIfCancellationRequested();
 
                         // Handle result
