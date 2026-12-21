@@ -6,7 +6,14 @@ internal static class PersistentFile
 {
     private static readonly UTF8Encoding s_encoding = new(false);
 
-    public static void WriteAllText(string path, string contents)
+    public static void WriteAllText(string path, string contents) =>
+        WriteAllText(path, contents, File.Move);
+
+    internal static void WriteAllText(
+        string path,
+        string contents,
+        Action<string, string, bool> move
+    )
     {
         string fullPath = Path.GetFullPath(path);
         FileInfo info = new(fullPath);
@@ -15,7 +22,10 @@ internal static class PersistentFile
             fullPath = target.FullName;
         }
         byte[] bytes = s_encoding.GetBytes(contents);
-        string tempPath = $"{fullPath}.{Guid.NewGuid().ToString("N")[..8]}.tmp";
+        string tempPath = Path.Combine(
+            Path.GetDirectoryName(fullPath)!,
+            $"{Guid.NewGuid().ToString("N")[..8]}.tmp"
+        );
         try
         {
             WriteTemp(tempPath, bytes);
@@ -37,9 +47,10 @@ internal static class PersistentFile
         }
         try
         {
-            File.Move(tempPath, fullPath, true);
+            move(tempPath, fullPath, true);
         }
-        catch (IOException) when (File.Exists(fullPath))
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException && File.Exists(fullPath))
         {
             File.Delete(tempPath);
             WriteInPlace(fullPath, bytes);
