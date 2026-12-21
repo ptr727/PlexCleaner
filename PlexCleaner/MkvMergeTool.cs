@@ -70,7 +70,9 @@ public partial class MkvMerge
             return true;
         }
 
-        protected override MediaToolInfo? GetLatestVersionWindows()
+        protected override async Task<MediaToolInfo?> GetLatestVersionWindowsAsync(
+            CancellationToken stopToken
+        )
         {
             MediaToolInfo mediaToolInfo = new(this);
             try
@@ -79,7 +81,11 @@ public partial class MkvMerge
                 // https://mkvtoolnix.download/latest-release.json
                 const string uri = "https://mkvtoolnix.download/latest-release.json";
                 Log.Debug("{Tool} : Reading latest version from : {Uri}", GetToolFamily(), uri);
-                if (!Download.DownloadString(new Uri(uri), out string json))
+                (bool success, string json) = await Download.DownloadStringAsync(
+                    new Uri(uri),
+                    stopToken
+                );
+                if (!success)
                 {
                     return null;
                 }
@@ -98,7 +104,12 @@ public partial class MkvMerge
                 mediaToolInfo.Url =
                     $"https://mkvtoolnix.download/windows/releases/{mediaToolInfo.Version}/{mediaToolInfo.FileName}";
             }
-            catch (Exception e) when (Log.Logger.LogAndHandle(e))
+            catch (Exception e)
+                when (Log.Logger.LogAndHandle(
+                        e,
+                        OperationName(nameof(GetLatestVersionWindowsAsync))
+                    )
+                )
             {
                 return null;
             }

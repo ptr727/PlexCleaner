@@ -20,7 +20,7 @@ public class Monitor
     // Reports a failure from a callback off the main flow, so the run stops with the error status
     internal Action<Exception> Fault { get; init; } = exception => Log.Error(exception, "Fault");
 
-    public bool MonitorFolders(
+    public async Task<bool> MonitorFoldersAsync(
         List<string> folders,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -28,7 +28,7 @@ public class Monitor
     {
         try
         {
-            return WatchFolders(folders, killToken, stopToken);
+            return await WatchFoldersAsync(folders, killToken, stopToken);
         }
         finally
         {
@@ -41,7 +41,7 @@ public class Monitor
         }
     }
 
-    private bool WatchFolders(
+    private async Task<bool> WatchFoldersAsync(
         List<string> folders,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -103,7 +103,7 @@ public class Monitor
         }
 
         // Wait for exit to be signaled
-        while (!stopToken.WaitHandle.WaitOne(1000))
+        while (await WaitOneSecondAsync(stopToken))
         {
             // Lock and process the list of folders
             List<string> watchList = [];
@@ -170,7 +170,7 @@ public class Monitor
             }
 
             // Process changes in the watched folders
-            if (!ProcessChanges(watchList, killToken, stopToken))
+            if (!await ProcessChangesAsync(watchList, killToken, stopToken))
             {
                 // A stop that ends a pass is the end of monitoring, any other failure is fatal
                 return stopToken.IsCancellationRequested;
@@ -181,6 +181,19 @@ public class Monitor
 
         // Done
         return true;
+    }
+
+    private static async Task<bool> WaitOneSecondAsync(CancellationToken stopToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), stopToken);
+            return true;
+        }
+        catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     private static bool IsFileReadable(FileInfo fileInfo)
@@ -203,7 +216,7 @@ public class Monitor
         return true;
     }
 
-    internal static bool ProcessChanges(
+    internal static async Task<bool> ProcessChangesAsync(
         List<string> folderList,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -221,7 +234,7 @@ public class Monitor
         directoryList.ForEach(item => Log.Information("Processing changes in : {Folder}", item));
 
         // Process files, a logged write failure does not end monitoring
-        if (!Process.ProcessFiles(fileList, killToken, stopToken).Result)
+        if (!(await Process.ProcessFilesAsync(fileList, killToken, stopToken)).Result)
         {
             return false;
         }

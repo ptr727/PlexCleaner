@@ -63,7 +63,9 @@ public partial class MediaInfo
             return true;
         }
 
-        protected override MediaToolInfo? GetLatestVersionWindows()
+        protected override async Task<MediaToolInfo?> GetLatestVersionWindowsAsync(
+            CancellationToken stopToken
+        )
         {
             MediaToolInfo mediaToolInfo = new(this);
             try
@@ -71,7 +73,7 @@ public partial class MediaInfo
                 // Get the latest release version number from github releases
                 // https://github.com/MediaArea/MediaInfo
                 const string repo = "MediaArea/MediaInfo";
-                string? version = GetLatestGitHubRelease(repo);
+                string? version = await GetLatestGitHubReleaseAsync(repo, stopToken);
                 if (version == null)
                 {
                     return null;
@@ -91,7 +93,12 @@ public partial class MediaInfo
                 mediaToolInfo.Url =
                     $"https://mediaarea.net/download/binary/mediainfo/{mediaToolInfo.Version}/{mediaToolInfo.FileName}";
             }
-            catch (Exception e) when (Log.Logger.LogAndHandle(e))
+            catch (Exception e)
+                when (Log.Logger.LogAndHandle(
+                        e,
+                        OperationName(nameof(GetLatestVersionWindowsAsync))
+                    )
+                )
             {
                 return null;
             }

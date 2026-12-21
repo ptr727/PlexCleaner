@@ -57,27 +57,33 @@ public sealed class MonitorWriteFailureTests : IDisposable
     }
 
     [Fact]
-    public void ProcessChanges_SettingsWriteFails_MonitoringContinues()
+    public async Task ProcessChanges_SettingsWriteFails_MonitoringContinues()
     {
-        _ = PlexCleaner
-            .Monitor.ProcessChanges(
+        _ = (
+            await PlexCleaner.Monitor.ProcessChangesAsync(
                 [_directory],
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeTrue();
         _ = Process.s_ignoreListWritePending.Should().BeTrue();
     }
 
     [Fact]
-    public void RunProcess_SettingsWriteFails_ReturnsErrorAndDeletesEmptyFolders()
+    public async Task RunProcess_SettingsWriteFails_ReturnsErrorAndDeletesEmptyFolders()
     {
         string empty = Path.Combine(_directory, "empty");
         _ = Directory.CreateDirectory(empty);
 
-        _ = Program
-            .RunProcess([_directory], CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await Program.RunProcessAsync(
+                [_directory],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .NotBe(0);
         _ = Directory.Exists(empty).Should().BeFalse();

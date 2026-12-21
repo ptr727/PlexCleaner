@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 
 namespace PlexCleaner;
@@ -90,7 +89,7 @@ public static class ProcessDriver
         return (!error, localDirectoryList, localFileList);
     }
 
-    public static bool ProcessFiles(
+    public static async Task<bool> ProcessFilesAsync(
         List<string> fileList,
         string taskName,
         bool mkvFilesOnly,
@@ -125,7 +124,9 @@ public static class ProcessDriver
             {
                 length = new FileInfo(file).Length;
             }
-            catch (Exception e) when (Log.Logger.LogAndHandle(e))
+            catch (Exception e)
+                when (Log.Logger.LogAndHandle(e, MediaTool.OperationName(nameof(ProcessFilesAsync)))
+                )
             {
                 // Length unavailable: weight this file as zero
             }
@@ -147,23 +148,19 @@ public static class ProcessDriver
                 StringComparer.OrdinalIgnoreCase
             );
 
-            // Use a single item partitioner
-            // This prevents a long running task in one thread from starving outstanding work that is assigned to the same thread
-            // E.g. a long running FFmpeg task with waiting tasks that could have been completed on the idle threads
-            OrderablePartitioner<IGrouping<string, string>> partitioner = Partitioner.Create(
-                groupedFiles,
-                EnumerablePartitionerOptions.NoBuffering
-            );
-
+            // Parallel.ForEachAsync pulls one group at a time, so a long running task never holds queued groups
             // Process groups in parallel
-            partitioner
-                .AsParallel()
-                .WithDegreeOfParallelism(Program.Options.ThreadCount)
-                .WithCancellation(stopToken)
-                .ForAll(keyPair =>
+            await Parallel.ForEachAsync(
+                groupedFiles,
+                new ParallelOptions
                 {
-                    // Process all files in the group in this thread
-                    foreach (string fileName in keyPair)
+                    MaxDegreeOfParallelism = Program.Options.ThreadCount,
+                    CancellationToken = stopToken,
+                },
+                async (group, token) =>
+                {
+                    // Process all files in the group in sequence, in sorted order
+                    foreach (string fileName in group.Order(StringComparer.OrdinalIgnoreCase))
                     {
                         // Log completion % before task starts
                         double processedPercentage = GetPercentage(
@@ -203,10 +200,15 @@ public static class ProcessDriver
                         try
                         {
                             using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-                            taskResult = taskFunc(fileName).GetAwaiter().GetResult();
+                            taskResult = await taskFunc(fileName);
                         }
                         catch (Exception e)
-                            when (!stopToken.IsCancellationRequested && Log.Logger.LogAndHandle(e))
+                            when (!stopToken.IsCancellationRequested
+                                && Log.Logger.LogAndHandle(
+                                    e,
+                                    MediaTool.OperationName(nameof(ProcessFilesAsync))
+                                )
+                            )
                         {
                             taskResult = false;
                         }
@@ -217,7 +219,7 @@ public static class ProcessDriver
                         TimeSpan taskElapsed = Stopwatch.GetElapsedTime(startTimestamp);
 
                         // Handle cancel request
-                        stopToken.ThrowIfCancellationRequested();
+                        token.ThrowIfCancellationRequested();
 
                         // Handle result
                         if (!taskResult)
@@ -242,14 +244,16 @@ public static class ProcessDriver
                             fileName
                         );
                     }
-                });
+                }
+            );
         }
         catch (OperationCanceledException)
         {
             // Cancelled
             error = true;
         }
-        catch (Exception e) when (Log.Logger.LogAndHandle(e))
+        catch (Exception e)
+            when (Log.Logger.LogAndHandle(e, MediaTool.OperationName(nameof(ProcessFilesAsync))))
         {
             // Error
             error = true;
@@ -268,7 +272,7 @@ public static class ProcessDriver
         return !error;
     }
 
-    public static bool GetTagMap(
+    public static async Task<bool> GetTagMapAsync(
         List<string> fileList,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -279,9 +283,9 @@ public static class ProcessDriver
         TagMapSet mkTags = new();
         TagMapSet miTags = new();
         Lock tagLock = new();
-        bool ret = ProcessFiles(
+        bool ret = await ProcessFilesAsync(
             fileList,
-            nameof(GetTagMap),
+            MediaTool.OperationName(nameof(GetTagMapAsync)),
             true,
             async fileName =>
             {
@@ -351,14 +355,14 @@ public static class ProcessDriver
         return true;
     }
 
-    public static bool GetMediaInfo(
+    public static Task<bool> GetMediaInfoAsync(
         List<string> fileList,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             fileList,
-            nameof(GetMediaInfo),
+            MediaTool.OperationName(nameof(GetMediaInfoAsync)),
             true,
             async fileName =>
             {
@@ -380,14 +384,14 @@ public static class ProcessDriver
             stopToken
         );
 
-    public static bool TestMediaInfo(
+    public static Task<bool> TestMediaInfoAsync(
         List<string> fileList,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             fileList,
-            nameof(TestMediaInfo),
+            MediaTool.OperationName(nameof(TestMediaInfoAsync)),
             false,
             async fileName =>
             {
@@ -502,14 +506,14 @@ public static class ProcessDriver
             stopToken
         );
 
-    public static bool GetToolInfo(
+    public static Task<bool> GetToolInfoAsync(
         List<string> fileList,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             fileList,
-            nameof(GetToolInfo),
+            MediaTool.OperationName(nameof(GetToolInfoAsync)),
             true,
             async fileName =>
             {

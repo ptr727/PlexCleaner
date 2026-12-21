@@ -51,45 +51,51 @@ public sealed class MonitorTests : IDisposable
         return folder;
     }
 
-    private static bool RunMonitorUntil(Monitor monitor, string folder, Func<bool> condition)
+    private static async Task<bool> RunMonitorUntilAsync(
+        Monitor monitor,
+        string folder,
+        Func<bool> condition
+    )
     {
         using CancellationTokenSource cancelSource = new();
         Task<bool> monitorTask = Task.Run(
-            () => monitor.MonitorFolders([folder], CancellationToken.None, cancelSource.Token),
+            () => monitor.MonitorFoldersAsync([folder], CancellationToken.None, cancelSource.Token),
             TestContext.Current.CancellationToken
         );
         _ = SpinWait.SpinUntil(condition, s_bound);
-        cancelSource.Cancel();
-        return monitorTask.GetAwaiter().GetResult();
+        await cancelSource.CancelAsync();
+        return await monitorTask;
     }
 
     [Fact]
-    public void MonitorFolders_Missing_Folder_Fails()
+    public async Task MonitorFolders_Missing_Folder_Fails()
     {
         Monitor monitor = new();
 
-        _ = monitor
-            .MonitorFolders(
+        _ = (
+            await monitor.MonitorFoldersAsync(
                 [$"\"{Path.Combine(_directory, "missing")}\""],
                 TestContext.Current.CancellationToken,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
     }
 
     [Fact]
-    public void MonitorFolders_Failure_Disposes_Created_Watchers()
+    public async Task MonitorFolders_Failure_Disposes_Created_Watchers()
     {
         List<FileSystemWatcher> created = [];
         Monitor monitor = new() { WatcherCreated = created.Add };
 
-        _ = monitor
-            .MonitorFolders(
+        _ = (
+            await monitor.MonitorFoldersAsync(
                 [_directory, Path.Combine(_directory, "missing")],
                 TestContext.Current.CancellationToken,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
 
@@ -101,19 +107,21 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
-    public void MonitorFolders_PreProcess_Processes_Monitored_Folder()
+    public async Task MonitorFolders_PreProcess_Processes_Monitored_Folder()
     {
         Program.Options.PreProcess = true;
         string empty = NewEmptyFolder("media");
         Monitor monitor = new();
 
-        _ = RunMonitorUntil(monitor, _directory, () => !Directory.Exists(empty)).Should().BeTrue();
+        _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
+            .Should()
+            .BeTrue();
 
         _ = Directory.Exists(empty).Should().BeFalse();
     }
 
     [Fact]
-    public void Created_Folder_Is_Queued_And_Processed()
+    public async Task Created_Folder_Is_Queued_And_Processed()
     {
         string empty = NewEmptyFolder("media");
         Monitor monitor = new() { SettleTime = TimeSpan.Zero };
@@ -128,12 +136,14 @@ public sealed class MonitorTests : IDisposable
             .Messages(events, LogEventLevel.Information)
             .Should()
             .ContainSingle(message => message.Contains(QueuedMessage));
-        _ = RunMonitorUntil(monitor, _directory, () => !Directory.Exists(empty)).Should().BeTrue();
+        _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
+            .Should()
+            .BeTrue();
         _ = Directory.Exists(empty).Should().BeFalse();
     }
 
     [Fact]
-    public void Queued_Folder_Waits_For_The_Settle_Time()
+    public async Task Queued_Folder_Waits_For_The_Settle_Time()
     {
         string empty = NewEmptyFolder("media");
         TimeSpan settleTime = TimeSpan.FromSeconds(3);
@@ -141,7 +151,9 @@ public sealed class MonitorTests : IDisposable
         Stopwatch stopwatch = Stopwatch.StartNew();
 
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "media")));
-        _ = RunMonitorUntil(monitor, _directory, () => !Directory.Exists(empty)).Should().BeTrue();
+        _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
+            .Should()
+            .BeTrue();
 
         _ = Directory.Exists(empty).Should().BeFalse();
         _ = stopwatch.Elapsed.Should().BeGreaterThanOrEqualTo(settleTime);
@@ -230,7 +242,7 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
-    public void Deleted_Folder_Is_Dropped_From_The_Queue()
+    public async Task Deleted_Folder_Is_Dropped_From_The_Queue()
     {
         string media = Path.Combine(_directory, "media");
         _ = Directory.CreateDirectory(media);
@@ -240,7 +252,9 @@ public sealed class MonitorTests : IDisposable
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "other")));
         Directory.Delete(media);
 
-        _ = RunMonitorUntil(monitor, _directory, () => !Directory.Exists(empty)).Should().BeTrue();
+        _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
+            .Should()
+            .BeTrue();
         _ = Directory.CreateDirectory(media);
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
             monitor.OnChanged(Changed(WatcherChangeTypes.Created, media))

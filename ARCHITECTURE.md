@@ -79,9 +79,9 @@ All external process execution uses [CliWrap][cliwrap-link] (v3.x):
 
 `Metrics.cs` owns a single `System.Diagnostics.Metrics.Meter` (`PlexCleaner.Process`) published for the whole process and read externally with `dotnet-counters` (no config flag, and instruments are inert until observed).
 
-- Hooks: `ProcessDriver.ProcessFiles` (the choke point every command and monitor cycle funnels through) drives the file/byte/in-flight instruments and the operation-weighted `progress.ratio`. `Process.ProcessFiles` records the per-`SidecarFile.StatesType` outcomes. `MediaTool` execution paths record `tool.duration`.
+- Hooks: `ProcessDriver.ProcessFilesAsync` (the choke point every command and monitor cycle funnels through) drives the file/byte/in-flight instruments and the operation-weighted `progress.ratio`. `Process.ProcessFilesAsync` records the per-`SidecarFile.StatesType` outcomes. `MediaTool` execution paths record `tool.duration`.
 - Progress is operation-weighted, not file count: each heavy full-file operation counts the file's size as work to do when it starts and as work done when it finishes, so the total grows as operations are discovered rather than being summed up front.
-- Run-scoped gauges (totals, in-flight, progress, ETA) reset per `ProcessFiles` call, while the counters stay cumulative for the process. All writers use `Interlocked`, so the parallel loop needs no lock, and observable-gauge callbacks only read. Tags are bounded (`state`, `tool`) - no filename tags.
+- Run-scoped gauges (totals, in-flight, progress, ETA) reset per `ProcessFilesAsync` call, while the counters stay cumulative for the process. All writers use `Interlocked`, so the parallel loop needs no lock, and observable-gauge callbacks only read. Tags are bounded (`state`, `tool`), with no filename tags.
 
 ### Sidecar File System
 
@@ -103,8 +103,8 @@ Critical performance feature - DO NOT break compatibility:
 - Windows supports auto-download via `GitHubRelease.cs`; Linux uses system tools
 - Tool paths: `ToolsOptions.UseSystem` or `RootPath + ToolFamily/SubFolder/ToolName`
 - Tool execution: Base `ExecuteAsync()` method with cancellation, logging, and error handling, started through `RunTool()`
-- Version checking: `GetInstalledVersionAsync()`, `GetLatestVersion()` (Windows only)
-- Minimum version: `MediaTool.MinimumVersion` sets one minimum per tool family, and `Tools.VerifyTools()` fails startup before processing when an installed tool is older
+- Version checking: `GetInstalledVersionAsync()`, `GetLatestVersionAsync()` (Windows only)
+- Minimum version: `MediaTool.MinimumVersion` sets one minimum per tool family, and `Tools.VerifyToolsAsync()` fails startup before processing when an installed tool is older
 - Version-dependent tool behavior raises its family's minimum rather than branching per version at a call site
 
 ### Media Properties and Track Management
@@ -170,7 +170,7 @@ Critical performance feature - DO NOT break compatibility:
 **Concurrency:**
 
 - Lock-based queue management (`_watchLock`)
-- Periodic processing (1-second poll interval)
+- Periodic processing (awaited 1-second interval)
 - Supports parallel processing when `--parallel` enabled
 
 ### XML and JSON Parsing
@@ -221,25 +221,25 @@ Conventions used in every diagram:
 
 ### Run Flow
 
-`Program.ProcessCommand()` drives one run, and `Monitor.ProcessChanges()` joins the same flow for each batch of settled folders. `Create()` sets the thread count to 1 without `--parallel`. With `--parallel`, a `--threadcount` of 0 becomes half the cores, clamped to 1 through 4. Any other value is clamped to 1 through the core count.
+`Program.ProcessCommandAsync()` drives one run, and `Monitor.ProcessChangesAsync()` joins the same flow for each batch of settled folders. `CreateAsync()` sets the thread count to 1 without `--parallel`. With `--parallel`, a `--threadcount` of 0 becomes half the cores, clamped to 1 through 4. Any other value is clamped to 1 through the core count.
 
 ```mermaid
 flowchart TD
   A0["Main(): create the lifetime owner, hooked for SIGINT, SIGTERM and SIGHUP"] --> A["Main(): parse the command line"]
   A --> A1{"Help, version, or parse error?"}
   A1 -->|yes| AX["Invoke the parser result"]
-  A1 -->|no| B["ProcessCommand()"]
-  B --> C["Program.Create(): LoadSettings(), log versions, set thread count"]
+  A1 -->|no| B["ProcessCommandAsync()"]
+  B --> C["Program.CreateAsync(): LoadSettings(), log versions, set thread count"]
   C --> C1{"ToolsOptions.AutoUpdate on?"}
-  C1 -->|yes| C2["Tools.CheckForNewTools(): a failure is logged and ignored"]
+  C1 -->|yes| C2["Tools.CheckForNewToolsAsync(): a failure is logged and ignored"]
   C1 -->|no| C3
-  C2 --> C3["Tools.VerifyTools()"]
+  C2 --> C3["Tools.VerifyToolsAsync()"]
   C --> |settings fail| R1
   C3 -->|fail| R1["Return 1"]
   C3 --> D["ProcessDriver.GetFiles(): a folder adds all of its files recursively"]
-  MON["Monitor.ProcessChanges(): one batch of settled folders"] --> D
+  MON["Monitor.ProcessChangesAsync(): one batch of settled folders"] --> D
   D -->|error or cancel| R1
-  D --> F["Process.ProcessFiles(): see Dispatch and Results"]
+  D --> F["Process.ProcessFilesAsync(): see Dispatch and Results"]
   F -->|cancel| R1
   F --> G["Process.DeleteEmptyFolders(): DeleteEmptyFolders option, input folders only"]
   G -->|error or cancel| R1
@@ -255,19 +255,19 @@ flowchart TD
   S -->|neither| EN(["Exit with the returned code"])
 ```
 
-`Process.ProcessFiles()` logs a failed write of the settings file or the results file as an error and carries on. The `process` command still runs `DeleteEmptyFolders()`, then returns 1.
+`Process.ProcessFilesAsync()` logs a failed write of the settings file or the results file as an error and carries on. The `process` command still runs `DeleteEmptyFolders()`, then returns 1.
 
-`Monitor.ProcessChanges()` runs the same `GetFiles()`, `ProcessFiles()` and `DeleteEmptyFolders()` sequence for each batch of folders that have been quiet for the settle time. A successful batch returns to the monitor loop, also after a failed settings or results write. A failure ends the loop, and the monitor command then exits with 1. A watcher error or an exception in a watcher callback is a fault and exits with 1. A signal ends the loop and the command exits by the signal.
+`Monitor.ProcessChangesAsync()` runs the same `GetFiles()`, `ProcessFilesAsync()` and `DeleteEmptyFolders()` sequence for each batch of folders that have been quiet for the settle time. A successful batch returns to the monitor loop, also after a failed settings or results write. A failure ends the loop, and the monitor command then exits with 1. A watcher error or an exception in a watcher callback is a fault and exits with 1. A signal ends the loop and the command exits by the signal.
 
 ### Dispatch and Results
 
-`ProcessDriver.GetFiles()` neither sorts nor removes duplicates, so the processing order is not defined. Grouping by the path without its extension keeps a media file and its sidecar on one thread.
+`ProcessDriver.GetFiles()` neither sorts nor removes duplicates, so the processing order is not defined. Grouping by the path without its extension runs a media file and its sidecar in sequence.
 
 ```mermaid
 flowchart TD
-  A["ProcessDriver.ProcessFiles()"] --> B["Group the files by path without extension, ignoring case"]
-  B --> C["PLINQ ForAll over the groups, ThreadCount wide, serial when ThreadCount is 1"]
-  C --> D["Take the next file of the group, files in a group run in order"]
+  A["ProcessDriver.ProcessFilesAsync()"] --> B["Group the files by path without extension, ignoring case"]
+  B --> C["Parallel.ForEachAsync over the groups, ThreadCount wide, serial when ThreadCount is 1"]
+  C --> D["Take the next file of the group, files in a group run in sorted order, ignoring case"]
   D --> E["Process.ProcessFileAsync(): see Per-File Pipeline"]
   E --> L1{"Cancelled?"}
   L1 -->|yes| L2["Return false, no result row"]
@@ -277,7 +277,7 @@ flowchart TD
   L2 --> K{"Cancel requested?"}
   L4 --> K
   L5 --> K
-  K -->|yes| X1["OperationCanceledException leaves ForAll"]
+  K -->|yes| X1["OperationCanceledException leaves ForEachAsync"]
   K -->|no| K1{"Result false?"}
   K1 -->|yes| K2["Log the error and count it"]
   K1 -->|no| N
@@ -286,7 +286,7 @@ flowchart TD
   N -->|no| C
   E -->|"exception escaping ProcessFileAsync() while no cancel is requested"| E1["Log it and fail the file, no result row"]
   E1 --> K
-  E -->|"exception after a cancel request"| X3["The exception leaves ForAll"]
+  E -->|"exception after a cancel request"| X3["The exception leaves ForEachAsync"]
   X1 --> RF["Run result false"]
   X3 --> RF
   C -->|all groups done| RT["Run result true, whatever the error count"]
@@ -388,7 +388,7 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFiles()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
 Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
@@ -926,9 +926,9 @@ For formatter, EditorConfig, pre-commit hooks, line endings, and charset details
 
 ### Async and Concurrency
 
-- Main loop: `MonitorFolders` polls the stop token it is passed between processing cycles instead of using async/await. Processing itself observes the stop token it is passed.
-- Tool execution: the tool layer awaits CliWrap in `...Async` methods. The per-file driver loop and the startup tool checks block on them
-- Parallel processing: PLINQ with `AsParallel()`, `WithDegreeOfParallelism()`
+- Main loop: `MonitorFoldersAsync` awaits a one-second delay between processing cycles, and the delay ends when the stop token is cancelled. Processing itself observes the stop token it is passed.
+- Tool execution: the tool layer awaits CliWrap in `...Async` methods. Tool execution is awaited end to end, from the command handler through the driver loop to the startup tool checks
+- Parallel processing: `Parallel.ForEachAsync` with `MaxDegreeOfParallelism`, one group at a time, files in a group in sorted order
 - Lock-based synchronization: `Lock` instances for collection access
 - Cancellation: the stop token and the kill token are parameters, from the actions down to the tool run
 
@@ -991,7 +991,7 @@ Uses `System.CommandLine` (v3.x):
 ### Parallel Processing
 
 - `--parallel` flag enables concurrent file processing
-- Uses `ProcessDriver.cs` with `AsParallel()` and `WithDegreeOfParallelism()`
+- Uses `ProcessDriver.cs` with `Parallel.ForEachAsync` and `MaxDegreeOfParallelism`
 - Thread count: 1 without `--parallel`, else `--threadcount` clamped to 1 through the core count, where 0 means half the cores clamped to 1 through 4
 - Lock-based collection updates in parallel contexts
 - File grouping: Groups by path (excluding extension) to prevent concurrent access to same file

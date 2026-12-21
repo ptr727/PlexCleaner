@@ -655,7 +655,7 @@ public static class Process
         return (deleted, failed);
     }
 
-    public static (bool Result, bool WriteFailed) ProcessFiles(
+    public static async Task<(bool Result, bool WriteFailed)> ProcessFilesAsync(
         List<string> fileList,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -675,9 +675,9 @@ public static class Process
         // Process all the files
         ProcessResultJsonSchema resultsJson = new();
         Lock resultLock = new();
-        bool ret = ProcessDriver.ProcessFiles(
+        bool ret = await ProcessDriver.ProcessFilesAsync(
             fileList,
-            nameof(ProcessFiles),
+            MediaTool.OperationName(nameof(ProcessFilesAsync)),
             false,
             async fileName =>
             {

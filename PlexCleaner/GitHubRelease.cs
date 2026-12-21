@@ -6,13 +6,17 @@ namespace PlexCleaner;
 // TODO: Convert to JSON Schema class
 public class GitHubRelease
 {
-    public static string? GetLatestRelease(string repo)
+    public static async Task<string?> GetLatestReleaseAsync(
+        string repo,
+        CancellationToken stopToken
+    )
     {
         // Get the latest release version number from github releases
         // https://api.github.com/repos/ptr727/PlexCleaner/releases/latest
         string uri = $"https://api.github.com/repos/{repo}/releases/latest";
         Log.Debug("Getting latest GitHub Release version from : {Uri}", uri);
-        if (!Download.DownloadString(new Uri(uri), out string json))
+        (bool success, string json) = await Download.DownloadStringAsync(new Uri(uri), stopToken);
+        if (!success)
         {
             return null;
         }
@@ -27,7 +31,9 @@ public class GitHubRelease
             }
             return versionTag;
         }
-        catch (Exception e) when (Log.Logger.LogAndHandle(e))
+        catch (Exception e)
+            when (Log.Logger.LogAndHandle(e, MediaTool.OperationName(nameof(GetLatestReleaseAsync)))
+            )
         {
             return null;
         }

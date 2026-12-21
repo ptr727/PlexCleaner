@@ -56,7 +56,9 @@ public abstract partial class MediaTool
     );
 
     // Latest downloadable version
-    protected abstract MediaToolInfo? GetLatestVersionWindows();
+    protected abstract Task<MediaToolInfo?> GetLatestVersionWindowsAsync(
+        CancellationToken stopToken
+    );
 
     public Version? MinimumVersion => GetMinimum()?.Version;
 
@@ -187,15 +189,15 @@ public abstract partial class MediaTool
 
     protected string GetToolFolder() => Tools.CombineToolPath(GetToolFamily().ToString());
 
-    public MediaToolInfo? GetLatestVersion() =>
+    public Task<MediaToolInfo?> GetLatestVersionAsync(CancellationToken stopToken) =>
         RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-            ? GetLatestVersionWindows()
+            ? GetLatestVersionWindowsAsync(stopToken)
             : throw new NotImplementedException();
 
-    protected string? GetLatestGitHubRelease(string repo)
+    protected Task<string?> GetLatestGitHubReleaseAsync(string repo, CancellationToken stopToken)
     {
         Log.Debug("{Tool} : Getting latest version from GitHub : {Repo}", GetToolFamily(), repo);
-        return GitHubRelease.GetLatestRelease(repo);
+        return GitHubRelease.GetLatestReleaseAsync(repo, stopToken);
     }
 
     // The one function that starts every child tool
