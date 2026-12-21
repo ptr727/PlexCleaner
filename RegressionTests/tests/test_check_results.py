@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import re
 import tempfile
 import unittest
@@ -319,6 +320,22 @@ class BaselineTests(unittest.TestCase):
         candidate = self.cut_run("cut", exit_line(130))
         code, _ = self.compare(candidate)
         self.assert_refused(code, candidate, "exit code 130")
+
+    def test_orphan_segment_refused(self) -> None:
+        candidate = self.cut_run("orphan", exit_line(0))
+        log = candidate.parent / "PlexCleaner_process.log"
+        log.rename(candidate.parent / "PlexCleaner_process_001.log")
+        code, _ = self.compare(candidate)
+        self.assert_refused(code, candidate, "without a base log")
+
+    def test_exit_record_in_segment_accepted(self) -> None:
+        candidate = self.cut_run("rolled", "")
+        (candidate.parent / "PlexCleaner_process_001.log").write_text(
+            exit_line(0), encoding="utf-8"
+        )
+        candidate.write_text(json.dumps(results(result("a.mkv", "Verified"))), encoding="utf-8")
+        code, _ = self.compare(candidate)
+        self.assertEqual(code, 0)
 
     def test_log_without_exit_code_refused(self) -> None:
         candidate = self.cut_run("noexit", "")
@@ -638,6 +655,61 @@ class LogComparisonTests(unittest.TestCase):
         texts = [*dump(track("Video", "V_VP9")), other]
         with self.assertRaises(ValueError):
             cr.output_tracks("\n".join(log_line(text) for text in texts))
+
+
+class RolledLogTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.run_dir = Path(self._dir.name)
+
+    def write(self, name: str, text: str, mtime: int) -> None:
+        path = self.run_dir / name
+        path.write_text(text, encoding="utf-8")
+        os.utime(path, (mtime, mtime))
+
+    def test_no_log_reads_none(self) -> None:
+        self.assertIsNone(cr.read_log(self.run_dir))
+
+    def test_segments_without_base_are_orphans(self) -> None:
+        self.write("PlexCleaner_process_001.log", "one\n", 100)
+        self.assertIsNone(cr.read_log(self.run_dir))
+        self.assertTrue(cr.orphan_segments(self.run_dir))
+        self.write("PlexCleaner_process.log", "base\n", 100)
+        self.assertFalse(cr.orphan_segments(self.run_dir))
+
+    def test_segment_numbers_sort_numerically(self) -> None:
+        self.write("PlexCleaner_process.log", "base\n", 100)
+        for number in range(1, 1001):
+            self.write(f"PlexCleaner_process_{number:03}.log", f"{number}\n", 100 + number)
+        log = cr.read_log(self.run_dir)
+        assert log is not None
+        self.assertTrue(log.endswith("999\n1000\n"))
+
+    def test_non_sink_names_ignored(self) -> None:
+        self.write("PlexCleaner_process.log", "base\n", 100)
+        for name in ("PlexCleaner_process_1.log", "PlexCleaner_process_\u00b2.log"):
+            self.write(name, "x\n", 200)
+        self.assertEqual(cr.read_log(self.run_dir), "base\n")
+
+    def test_segments_read_in_numeric_order(self) -> None:
+        self.write("PlexCleaner_process.log", "base\n", 100)
+        self.write("PlexCleaner_process_001.log", "one\n", 200)
+        self.write("PlexCleaner_process_002.log", "two\n", 300)
+        self.write("PlexCleaner_process_010.log", "ten\n", 400)
+        self.assertEqual(cr.read_log(self.run_dir), "base\none\ntwo\n")
+
+    def test_final_exit_record_in_segment_is_read(self) -> None:
+        self.write("PlexCleaner_process.log", LOG.format(ffmpeg="8.1"), 100)
+        self.write("PlexCleaner_process_001.log", exit_line(0), 200)
+        log = cr.read_log(self.run_dir)
+        assert log is not None
+        self.assertEqual(cr.exit_code(log), 0)
+
+    def test_numbering_gap_ends_the_chain(self) -> None:
+        self.write("PlexCleaner_process.log", "base\n", 100)
+        self.write("PlexCleaner_process_002.log", "two\n", 200)
+        self.assertEqual(cr.read_log(self.run_dir), "base\n")
 
 
 if __name__ == "__main__":
