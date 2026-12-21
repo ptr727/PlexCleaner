@@ -968,9 +968,9 @@ The elevation trigger (Warning) must be preserved: keep exactly one decision-War
 
 ### Tool execution and failure logging
 
-- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line for the unbounded `-f null` verify pass. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]`. A command line then ties to its purpose in a parallel log without correlating separate lines.
+- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line for the unbounded `-f null` verify pass. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
 - **Tools write errors to different streams.** ffmpeg, ffprobe, HandBrake, and 7-Zip use **stderr**; the MkvToolNix tools (mkvmerge, mkvpropedit) write everything including errors to **stdout** (confirmed from the MkvToolNix source - all output goes through the one stdout object) and override `GetErrorOutput` to it. MediaInfo also emits to stdout but keeps the stderr default; its errors are caught by the `LogFailedResult` fallback, which reads the other captured stream when the tool's declared stream is empty, so an error is never lost.
-- **Do not add a per-method debug line that just restates the command about to run** (e.g. `Getting media info`); the `Executing {Tool} : {operation} : args` line from `Execute` already covers it.
+- **Do not add a per-method debug line that just restates the command about to run** (e.g. `Getting media info`). The `Executing {Tool} : {operation} : args` line from `ExecuteAsync` already covers it.
 
 ### Failure-handling philosophy
 

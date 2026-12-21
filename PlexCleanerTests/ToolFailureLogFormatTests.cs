@@ -90,6 +90,15 @@ public class ToolFailureLogFormatTests
     }
 
     [Fact]
+    public void LogFailedResult_AsyncCaller_LogsTheStepName()
+    {
+        string rendered = RenderLogFailedResult(2, string.Empty, operation: "VerifyMediaAsync");
+        _ = rendered
+            .Should()
+            .Be("Failed execution of FfMpeg : VerifyMedia : ExitCode: 2 : \"file.mkv\"");
+    }
+
+    [Fact]
     public void LogFailedResult_WithoutStderr_HasNoErrorValueButKeepsFileName()
     {
         // With no output on either stream the error value is omitted, leaving the operation, exit code

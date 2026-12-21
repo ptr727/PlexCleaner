@@ -269,12 +269,16 @@ public abstract partial class MediaTool
         );
     }
 
+    // A logged operation is the step name, without the Async suffix
+    protected static string OperationName(string member) =>
+        member.EndsWith("Async", StringComparison.Ordinal) ? member[..^"Async".Length] : member;
+
     protected void RecordCancelledExecution(string operation, int processId, string arguments)
     {
         Log.Warning(
             "Cancelled execution of {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
             GetToolType(),
-            operation,
+            OperationName(operation),
             processId,
             arguments
         );
@@ -294,7 +298,7 @@ public abstract partial class MediaTool
             Log.Warning(
                 "Cancelled execution of {ToolType} : {Operation:l} : ExitCode: {ExitCode} : {FileName}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 exitCode,
                 fileName
             );
@@ -304,7 +308,7 @@ public abstract partial class MediaTool
             Log.Error(
                 "Failed execution of {ToolType} : {Operation:l} : ExitCode: {ExitCode} : {FileName}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 exitCode,
                 fileName
             );
@@ -314,7 +318,7 @@ public abstract partial class MediaTool
             Log.Error(
                 "Failed execution of {ToolType} : {Operation:l} : ExitCode: {ExitCode} : {Error} : {FileName}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 exitCode,
                 summary,
                 fileName
@@ -372,7 +376,7 @@ public abstract partial class MediaTool
             Log.Debug(
                 "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 processId,
                 command.Arguments
             );
@@ -449,7 +453,7 @@ public abstract partial class MediaTool
             Log.Debug(
                 "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 processId,
                 command.Arguments
             );

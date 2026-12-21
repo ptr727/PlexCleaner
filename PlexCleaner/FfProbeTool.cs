@@ -163,7 +163,7 @@ public partial class FfProbe
                 Log.Debug(
                     "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
                     GetToolType(),
-                    operation,
+                    OperationName(operation),
                     processId,
                     command.Arguments
                 );
