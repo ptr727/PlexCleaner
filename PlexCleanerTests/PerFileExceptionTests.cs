@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using AwesomeAssertions;
 using PlexCleaner;
+using Serilog.Events;
 using Xunit;
 
 namespace PlexCleanerTests;
@@ -29,7 +30,7 @@ public sealed class PerFileExceptionTests : IDisposable
         Directory.Delete(_directory, true);
     }
 
-    private static void AssertFirstFileFails(Exception exception, string taskName)
+    private static async Task AssertFirstFileFailsAsync(Exception exception, string taskName)
     {
         long errors = 0;
         using MeterListener listener = new();
@@ -44,8 +45,8 @@ public sealed class PerFileExceptionTests : IDisposable
         listener.Start();
 
         List<string> processed = [];
-        _ = ProcessDriver
-            .ProcessFiles(
+        _ = (
+            await ProcessDriver.ProcessFilesAsync(
                 ["first.mkv", "second.mkv"],
                 taskName,
                 false,
@@ -57,6 +58,7 @@ public sealed class PerFileExceptionTests : IDisposable
                 },
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeTrue();
 
@@ -65,18 +67,94 @@ public sealed class PerFileExceptionTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFiles_TaskThrows_FailsOneFileAndContinues() =>
-        AssertFirstFileFails(
+    public Task ProcessFiles_TaskThrows_FailsOneFileAndContinues() =>
+        AssertFirstFileFailsAsync(
             new IOException(),
             nameof(ProcessFiles_TaskThrows_FailsOneFileAndContinues)
         );
 
     [Fact]
-    public void ProcessFiles_TaskThrowsCancelWithoutCancel_FailsOneFileAndContinues() =>
-        AssertFirstFileFails(
+    public Task ProcessFiles_TaskThrowsCancelWithoutCancel_FailsOneFileAndContinues() =>
+        AssertFirstFileFailsAsync(
             new TaskCanceledException(),
             nameof(ProcessFiles_TaskThrowsCancelWithoutCancel_FailsOneFileAndContinues)
         );
+
+    [Fact]
+    public async Task ProcessFiles_StopRequested_ReturnsFalseAndStartsNoMoreFiles()
+    {
+        using CancellationTokenSource stopSource = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        List<string> processed = [];
+
+        bool result = await ProcessDriver.ProcessFilesAsync(
+            ["a.avi", "a.mkv", "b.mkv", "c.mkv"],
+            nameof(ProcessFiles_StopRequested_ReturnsFalseAndStartsNoMoreFiles),
+            false,
+            async fileName =>
+            {
+                processed.Add(fileName);
+                await stopSource.CancelAsync();
+                return true;
+            },
+            stopSource.Token
+        );
+
+        _ = result.Should().BeFalse();
+        _ = processed.Should().Equal("a.avi");
+    }
+
+    [Fact]
+    public async Task ProcessFiles_ThrowsAfterStop_LogsTheException()
+    {
+        using CancellationTokenSource stopSource = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        string mediaFile = Path.Combine(_directory, "a.mkv");
+        await File.WriteAllTextAsync(mediaFile, "", TestContext.Current.CancellationToken);
+        IOException thrown = new(mediaFile);
+        bool result = true;
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            result = await ProcessDriver.ProcessFilesAsync(
+                [mediaFile],
+                nameof(ProcessFiles_ThrowsAfterStop_LogsTheException),
+                false,
+                async _ =>
+                {
+                    await stopSource.CancelAsync();
+                    throw thrown;
+                },
+                stopSource.Token
+            )
+        );
+
+        _ = result.Should().BeFalse();
+        _ = events.Should().ContainSingle(item => ReferenceEquals(item.Exception, thrown));
+    }
+
+    [Fact]
+    public async Task ProcessFiles_GroupFiles_RunInSortedOrder()
+    {
+        List<string> processed = [];
+
+        bool result = await ProcessDriver.ProcessFilesAsync(
+            ["name.mkv", "name.avi"],
+            nameof(ProcessFiles_GroupFiles_RunInSortedOrder),
+            false,
+            async fileName =>
+            {
+                processed.Add(fileName);
+                await Task.Yield();
+                return true;
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        _ = result.Should().BeTrue();
+        _ = processed.Should().Equal("name.avi", "name.mkv");
+    }
 
     [Fact]
     public async Task ProcessFile_StepThrows_FailsAndKeepsFile()

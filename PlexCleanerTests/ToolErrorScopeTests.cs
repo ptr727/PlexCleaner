@@ -37,15 +37,15 @@ public sealed class ToolErrorScopeTests
     }
 
     [Fact]
-    public void ProcessFiles_BeginsScopePerFile()
+    public async Task ProcessFiles_BeginsScopePerFile()
     {
         int threadCount = Program.Options.ThreadCount;
         Program.Options.ThreadCount = 1;
         try
         {
             List<int> counts = [];
-            _ = ProcessDriver
-                .ProcessFiles(
+            _ = (
+                await ProcessDriver.ProcessFilesAsync(
                     ["name.avi", "name.mkv"],
                     nameof(ProcessFiles_BeginsScopePerFile),
                     false,
@@ -57,6 +57,7 @@ public sealed class ToolErrorScopeTests
                     },
                     TestContext.Current.CancellationToken
                 )
+            )
                 .Should()
                 .BeTrue();
 

@@ -60,7 +60,9 @@ public partial class SevenZip
             return true;
         }
 
-        protected override MediaToolInfo? GetLatestVersionWindows()
+        protected override async Task<MediaToolInfo?> GetLatestVersionWindowsAsync(
+            CancellationToken stopToken
+        )
         {
             // Initialize
             MediaToolInfo mediaToolInfo = new(this);
@@ -70,7 +72,7 @@ public partial class SevenZip
                 // Get the latest release version number from github releases
                 // https://github.com/ip7z/7zip
                 const string repo = "ip7z/7zip";
-                string? version = GetLatestGitHubRelease(repo);
+                string? version = await GetLatestGitHubReleaseAsync(repo, stopToken);
                 if (version == null)
                 {
                     return null;
@@ -89,7 +91,12 @@ public partial class SevenZip
                     mediaToolInfo.FileName
                 );
             }
-            catch (Exception e) when (Log.Logger.LogAndHandle(e))
+            catch (Exception e)
+                when (Log.Logger.LogAndHandle(
+                        e,
+                        OperationName(nameof(GetLatestVersionWindowsAsync))
+                    )
+                )
             {
                 return null;
             }
@@ -114,6 +121,10 @@ public partial class SevenZip
             Log.Information("Extracting {UpdateFile} ...", updateFile);
             if (!await UnZipAsync(updateFile, extractPath, killToken, stopToken))
             {
+                if (stopToken.IsCancellationRequested)
+                {
+                    return false;
+                }
                 Log.Error("Failed to extract archive");
                 return false;
             }
@@ -177,13 +188,19 @@ public partial class SevenZip
             // https://www.7-zip.org/a/7zr.exe
             Log.Information("Downloading \"7zr.exe\" ...");
             string sevenZr = Tools.CombineToolPath("7zr.exe");
-            if (!Tools.DownloadFile(new Uri("https://www.7-zip.org/a/7zr.exe"), sevenZr))
+            if (
+                !await Tools.DownloadFileAsync(
+                    new Uri("https://www.7-zip.org/a/7zr.exe"),
+                    sevenZr,
+                    stopToken
+                )
+            )
             {
                 return false;
             }
 
             // Get the latest version of 7z
-            MediaToolInfo? mediaToolInfo = GetLatestVersionWindows();
+            MediaToolInfo? mediaToolInfo = await GetLatestVersionWindowsAsync(stopToken);
             if (mediaToolInfo == null)
             {
                 return false;
@@ -192,7 +209,7 @@ public partial class SevenZip
             // Download the latest version in the tools root folder
             Log.Information("Downloading {FileName} ...", mediaToolInfo.FileName);
             string updateFile = Tools.CombineToolPath(mediaToolInfo.FileName);
-            if (!Tools.DownloadFile(new Uri(mediaToolInfo.Url), updateFile))
+            if (!await Tools.DownloadFileAsync(new Uri(mediaToolInfo.Url), updateFile, stopToken))
             {
                 return false;
             }
@@ -214,6 +231,10 @@ public partial class SevenZip
                 )
             )
             {
+                if (stopToken.IsCancellationRequested)
+                {
+                    return false;
+                }
                 Log.Error("Failed to extract archive");
                 return false;
             }

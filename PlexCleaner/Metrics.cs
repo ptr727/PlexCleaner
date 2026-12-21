@@ -123,7 +123,7 @@ internal static class Metrics
         );
     }
 
-    // Reset the run-scoped gauges and ETA clock, called once per ProcessFiles run.
+    // Reset the run-scoped gauges and ETA clock, called once per ProcessFilesAsync run.
     internal static void BeginRun(long totalFiles, long totalBytes)
     {
         _ = Interlocked.Exchange(ref s_runFilesTotal, totalFiles);

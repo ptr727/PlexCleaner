@@ -57,8 +57,9 @@ public partial class FfProbe
                 : null;
         }
 
-        protected override MediaToolInfo? GetLatestVersionWindows() =>
-            throw new NotImplementedException();
+        protected override Task<MediaToolInfo?> GetLatestVersionWindowsAsync(
+            CancellationToken stopToken
+        ) => throw new NotImplementedException();
 
         public async Task<(bool result, string error)> GetPacketsAsync(
             Command command,

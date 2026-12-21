@@ -63,7 +63,9 @@ public partial class HandBrake
             return true;
         }
 
-        protected override MediaToolInfo? GetLatestVersionWindows()
+        protected override async Task<MediaToolInfo?> GetLatestVersionWindowsAsync(
+            CancellationToken stopToken
+        )
         {
             MediaToolInfo mediaToolInfo = new(this);
             try
@@ -71,7 +73,7 @@ public partial class HandBrake
                 // Get the latest release version number from github releases
                 // https://github.com/HandBrake/HandBrake
                 const string repo = "HandBrake/HandBrake";
-                string? version = GetLatestGitHubRelease(repo);
+                string? version = await GetLatestGitHubReleaseAsync(repo, stopToken);
                 if (version == null)
                 {
                     return null;
@@ -89,7 +91,12 @@ public partial class HandBrake
                     mediaToolInfo.FileName
                 );
             }
-            catch (Exception e) when (Log.Logger.LogAndHandle(e))
+            catch (Exception e)
+                when (Log.Logger.LogAndHandle(
+                        e,
+                        OperationName(nameof(GetLatestVersionWindowsAsync))
+                    )
+                )
             {
                 return null;
             }

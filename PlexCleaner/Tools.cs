@@ -6,7 +6,7 @@ namespace PlexCleaner;
 
 public static class Tools
 {
-    // Tool details are populated during VerifyTools() call
+    // Tool details are populated during VerifyToolsAsync() call
     public static readonly FfMpeg.Tool FfMpeg = new();
     public static readonly FfProbe.Tool FfProbe = new();
     public static readonly MkvMerge.Tool MkvMerge = new();
@@ -21,7 +21,10 @@ public static class Tools
     public static List<MediaTool> GetToolFamilyList() =>
         [FfMpeg, MkvMerge, MediaInfo, HandBrake, SevenZip];
 
-    public static bool VerifyTools(CancellationToken killToken, CancellationToken stopToken)
+    public static async Task<bool> VerifyToolsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Folder tools are not supported on Linux
         if (
@@ -38,8 +41,8 @@ public static class Tools
         // Verify tools populates the tool information
         if (
             Program.Config.ToolsOptions.UseSystem
-                ? VerifySystemTools(killToken, stopToken)
-                : VerifyFolderTools(killToken, stopToken)
+                ? await VerifySystemToolsAsync(killToken, stopToken)
+                : await VerifyFolderToolsAsync(killToken, stopToken)
         )
         {
             GetToolList()
@@ -91,16 +94,19 @@ public static class Tools
         return unsupportedTools.Count == 0;
     }
 
-    private static bool VerifySystemTools(CancellationToken killToken, CancellationToken stopToken)
+    private static async Task<bool> VerifySystemToolsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Verify each tool
         foreach (MediaTool mediaTool in GetToolList())
         {
             // Query the installed version information
-            MediaToolInfo? mediaToolInfo = mediaTool
-                .GetInstalledVersionAsync(killToken, stopToken)
-                .GetAwaiter()
-                .GetResult();
+            MediaToolInfo? mediaToolInfo = await mediaTool.GetInstalledVersionAsync(
+                killToken,
+                stopToken
+            );
             if (mediaToolInfo == null)
             {
                 if (stopToken.IsCancellationRequested)
@@ -120,9 +126,12 @@ public static class Tools
         return true;
     }
 
-    private static bool VerifyFolderTools(CancellationToken killToken, CancellationToken stopToken)
+    private static async Task<bool> VerifyFolderToolsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
-        // Keep in sync with CheckforNewTools()
+        // Keep in sync with CheckForNewToolsAsync()
 
         // Make sure the tools root folder exists
         if (!Directory.Exists(GetToolsRoot()))
@@ -171,10 +180,7 @@ public static class Tools
                 // Make sure the tool exists
                 // Query the installed version information
                 MediaToolInfo? mediaToolInfo = File.Exists(mediaTool.GetToolPath())
-                    ? mediaTool
-                        .GetInstalledVersionAsync(killToken, stopToken)
-                        .GetAwaiter()
-                        .GetResult()
+                    ? await mediaTool.GetInstalledVersionAsync(killToken, stopToken)
                     : null;
                 if (mediaToolInfo == null)
                 {
@@ -192,7 +198,12 @@ public static class Tools
                 mediaTool.Info = mediaToolInfo;
             }
         }
-        catch (Exception e) when (Log.Logger.LogAndHandle(e))
+        catch (Exception e)
+            when (Log.Logger.LogAndHandle(
+                    e,
+                    MediaTool.OperationName(nameof(VerifyFolderToolsAsync))
+                )
+            )
         {
             return false;
         }
@@ -228,9 +239,12 @@ public static class Tools
 
     private static string GetToolsJsonPath() => CombineToolPath("Tools.json");
 
-    public static bool CheckForNewTools(CancellationToken killToken, CancellationToken stopToken)
+    public static async Task<bool> CheckForNewToolsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
-        // Keep in sync with VerifyFolderTools()
+        // Keep in sync with VerifyFolderToolsAsync()
 
         // Checking for new tools is only supported on Windows
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -255,7 +269,7 @@ public static class Tools
                 SevenZip.GetToolType(),
                 SevenZip.GetToolPath()
             );
-            if (!SevenZip.BootstrapDownloadAsync(killToken, stopToken).GetAwaiter().GetResult())
+            if (!await SevenZip.BootstrapDownloadAsync(killToken, stopToken))
             {
                 return false;
             }
@@ -302,9 +316,13 @@ public static class Tools
             {
                 // Get the latest version of the tool
                 Log.Information("{Tool} : Getting latest version ...", mediaTool.GetToolFamily());
-                MediaToolInfo? latestToolInfo = mediaTool.GetLatestVersion();
+                MediaToolInfo? latestToolInfo = await mediaTool.GetLatestVersionAsync(stopToken);
                 if (latestToolInfo == null)
                 {
+                    if (stopToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
                     Log.Error("{Tool} : Failed to get latest version", mediaTool.GetToolFamily());
                     return false;
                 }
@@ -315,8 +333,12 @@ public static class Tools
                     mediaTool.GetToolFamily(),
                     latestToolInfo.Url
                 );
-                if (!GetUrlInfo(latestToolInfo))
+                if (!await GetUrlInfoAsync(latestToolInfo, stopToken))
                 {
+                    if (stopToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
                     Log.Error(
                         "{Tool} : Failed to get download URI details : {Uri}",
                         mediaTool.GetToolFamily(),
@@ -357,18 +379,13 @@ public static class Tools
                 // Download the update file in the tools folder
                 Log.Information("Downloading {FileName} ...", latestToolInfo.FileName);
                 string downloadFile = CombineToolPath(latestToolInfo.FileName);
-                if (!DownloadFile(new Uri(latestToolInfo.Url), downloadFile))
+                if (!await DownloadFileAsync(new Uri(latestToolInfo.Url), downloadFile, stopToken))
                 {
                     return false;
                 }
 
                 // Update the tool using the downloaded file
-                if (
-                    !mediaTool
-                        .UpdateAsync(downloadFile, killToken, stopToken)
-                        .GetAwaiter()
-                        .GetResult()
-                )
+                if (!await mediaTool.UpdateAsync(downloadFile, killToken, stopToken))
                 {
                     File.Delete(downloadFile);
                     return false;
@@ -386,22 +403,25 @@ public static class Tools
             // Write updated JSON to file
             ToolInfoJsonSchema.ToFile(toolsFile, toolInfoJson);
         }
-        catch (Exception e) when (Log.Logger.LogAndHandle(e))
+        catch (Exception e)
+            when (Log.Logger.LogAndHandle(e, MediaTool.OperationName(nameof(CheckForNewToolsAsync)))
+            )
         {
             return false;
         }
         return true;
     }
 
-    public static bool GetUrlInfo(MediaToolInfo mediaToolInfo)
+    public static async Task<bool> GetUrlInfoAsync(
+        MediaToolInfo mediaToolInfo,
+        CancellationToken stopToken
+    )
     {
-        if (
-            !Download.GetContentInfo(
-                new Uri(mediaToolInfo.Url),
-                out long size,
-                out DateTime modifiedTime
-            )
-        )
+        (bool success, long size, DateTime modifiedTime) = await Download.GetContentInfoAsync(
+            new Uri(mediaToolInfo.Url),
+            stopToken
+        );
+        if (!success)
         {
             return false;
         }
@@ -410,6 +430,9 @@ public static class Tools
         return true;
     }
 
-    public static bool DownloadFile(Uri uri, string fileName) =>
-        Download.DownloadFile(uri, fileName);
+    public static Task<bool> DownloadFileAsync(
+        Uri uri,
+        string fileName,
+        CancellationToken stopToken
+    ) => Download.DownloadFileAsync(uri, fileName, stopToken);
 }

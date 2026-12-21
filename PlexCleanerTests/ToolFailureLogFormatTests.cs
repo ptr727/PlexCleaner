@@ -31,7 +31,9 @@ public class ToolFailureLogFormatTests
             CancellationToken stopToken
         ) => Task.FromResult<MediaToolInfo?>(null);
 
-        protected override MediaToolInfo? GetLatestVersionWindows() => null;
+        protected override Task<MediaToolInfo?> GetLatestVersionWindowsAsync(
+            CancellationToken stopToken
+        ) => Task.FromResult<MediaToolInfo?>(null);
 
         public bool InvokeLogFailedResult(
             BufferedCommandResult result,

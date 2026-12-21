@@ -153,12 +153,12 @@ public sealed class PostRunWriteTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFiles_ResultsWriteFails_ReportsWriteFailure()
+    public async Task ProcessFiles_ResultsWriteFails_ReportsWriteFailure()
     {
         Program.Config.VerifyOptions.RegisterInvalidFiles = false;
         Program.Options.ResultsFile = Path.Combine(_directory, "missing", "results.json");
 
-        (bool result, bool writeFailed) = Process.ProcessFiles(
+        (bool result, bool writeFailed) = await Process.ProcessFilesAsync(
             [],
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -168,12 +168,12 @@ public sealed class PostRunWriteTests : IDisposable
     }
 
     [Fact]
-    public void ProcessFiles_ResultsWriteSucceeds_ReportsNoFailure()
+    public async Task ProcessFiles_ResultsWriteSucceeds_ReportsNoFailure()
     {
         Program.Config.VerifyOptions.RegisterInvalidFiles = false;
         Program.Options.ResultsFile = Path.Combine(_directory, "results.json");
 
-        (bool result, bool writeFailed) = Process.ProcessFiles(
+        (bool result, bool writeFailed) = await Process.ProcessFilesAsync(
             [],
             CancellationToken.None,
             TestContext.Current.CancellationToken

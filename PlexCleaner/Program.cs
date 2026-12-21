@@ -39,7 +39,7 @@ public static class Program
             // Wait for debugger to attach
             if (args.Any(arg => arg == "--debug"))
             {
-                WaitForDebugger(lifetime.StopToken);
+                await WaitForDebuggerAsync(lifetime.StopToken);
                 // Continue
             }
 
@@ -136,7 +136,7 @@ public static class Program
         }
     }
 
-    public static void VerifyLatestVersion()
+    public static async Task VerifyLatestVersionAsync(CancellationToken stopToken)
     {
         if (!Config.ToolsOptions.AutoUpdate)
         {
@@ -147,7 +147,7 @@ public static class Program
         // Get the latest release version from github releases, skip on download failure (already logged)
         // E.g. 1.2.3
         const string repo = "ptr727/PlexCleaner";
-        string? latest = GitHubRelease.GetLatestRelease(repo);
+        string? latest = await GitHubRelease.GetLatestReleaseAsync(repo, stopToken);
         if (latest == null)
         {
             return;
@@ -170,13 +170,18 @@ public static class Program
                 );
             }
         }
-        catch (Exception e) when (Log.Logger.LogAndHandle(e))
+        catch (Exception e)
+            when (Log.Logger.LogAndHandle(
+                    e,
+                    MediaTool.OperationName(nameof(VerifyLatestVersionAsync))
+                )
+            )
         {
             // Nothing to do
         }
     }
 
-    private static void WaitForDebugger(CancellationToken stopToken)
+    private static async Task WaitForDebuggerAsync(CancellationToken stopToken)
     {
         // Wait for a debugger to be attached
         Console.WriteLine("Waiting for debugger to attach...");
@@ -184,7 +189,7 @@ public static class Program
         {
             stopToken.ThrowIfCancellationRequested();
             // Wait a bit and try again
-            Thread.Sleep(100);
+            await Task.Delay(100, stopToken);
         }
         Console.WriteLine("Debugger attached.");
 
@@ -192,33 +197,33 @@ public static class Program
         Debugger.Break();
     }
 
-    public static int DefaultSettingsCommand()
+    public static Task<int> DefaultSettingsCommandAsync()
     {
         // Save default config
         Debug.Assert(!string.IsNullOrEmpty(Options.SettingsFile));
         Log.Information("Writing default settings to {SettingsFile}", Options.SettingsFile);
         ConfigFileJsonSchema.WriteDefaultsToFile(Options.SettingsFile);
 
-        return MakeExitCode(ExitCode.Success);
+        return Task.FromResult(MakeExitCode(ExitCode.Success));
     }
 
-    public static int CreateSchemaCommand()
+    public static Task<int> CreateSchemaCommandAsync()
     {
         // Write schema
         Debug.Assert(!string.IsNullOrEmpty(Options.SchemaFile));
         Log.Information("Writing settings JSON schema to {SchemaFile}", Options.SchemaFile);
         ConfigFileJsonSchema.WriteSchemaToFile(Options.SchemaFile);
 
-        return MakeExitCode(ExitCode.Success);
+        return Task.FromResult(MakeExitCode(ExitCode.Success));
     }
 
-    public static int CheckForNewToolsCommand(
+    public static async Task<int> CheckForNewToolsCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Create but do not verify tools
-        if (!Create(false, killToken, stopToken))
+        if (!await CreateAsync(false, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -226,16 +231,20 @@ public static class Program
         // Update tools
         // Make sure that the tools exist
         return MakeExitCode(
-            Tools.CheckForNewTools(killToken, stopToken) && Tools.VerifyTools(killToken, stopToken)
+            await Tools.CheckForNewToolsAsync(killToken, stopToken)
+                && await Tools.VerifyToolsAsync(killToken, stopToken)
         );
     }
 
-    public static int ProcessCommand(CancellationToken killToken, CancellationToken stopToken) =>
-        !Create(true, killToken, stopToken)
+    public static async Task<int> ProcessCommandAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        !await CreateAsync(true, killToken, stopToken)
             ? MakeExitCode(ExitCode.Error)
-            : RunProcess(Options.MediaFiles, killToken, stopToken);
+            : await RunProcessAsync(Options.MediaFiles, killToken, stopToken);
 
-    internal static int RunProcess(
+    internal static async Task<int> RunProcessAsync(
         List<string> mediaFiles,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -252,7 +261,11 @@ public static class Program
         }
 
         // Process files
-        (bool processed, bool writeFailed) = Process.ProcessFiles(fileList, killToken, stopToken);
+        (bool processed, bool writeFailed) = await Process.ProcessFilesAsync(
+            fileList,
+            killToken,
+            stopToken
+        );
         if (!processed)
         {
             return MakeExitCode(ExitCode.Error);
@@ -269,10 +282,13 @@ public static class Program
     }
 
 #if PLUGINS
-    public static int CustomCommand(CancellationToken killToken, CancellationToken stopToken)
+    public static async Task<int> CustomCommandAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Create
-        if (!Create(true, killToken, stopToken))
+        if (!await CreateAsync(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -301,7 +317,7 @@ public static class Program
         }
 
         if (
-            !ProcessDriver.ProcessFiles(
+            !await ProcessDriver.ProcessFilesAsync(
                 fileList,
                 plugin.Name,
                 false,
@@ -317,28 +333,31 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 #else
-    public static int CustomCommand(CancellationToken killToken, CancellationToken stopToken)
+    public static Task<int> CustomCommandAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         Log.Error("Custom plugin support requires a non-AOT build");
-        return MakeExitCode(ExitCode.Error);
+        return Task.FromResult(MakeExitCode(ExitCode.Error));
     }
 #endif
 
-    public static int MonitorCommand(
+    public static async Task<int> MonitorCommandAsync(
         Action<Exception> fault,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Create
-        if (!Create(true, killToken, stopToken))
+        if (!await CreateAsync(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
 
         // Monitor and process changes in directories
         Monitor monitor = new() { Fault = fault };
-        if (!monitor.MonitorFolders(Options.MediaFiles, killToken, stopToken))
+        if (!await monitor.MonitorFoldersAsync(Options.MediaFiles, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -347,14 +366,14 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 
-    private static int ProcessFileList(
-        Func<List<string>, bool> taskFunc,
+    private static async Task<int> ProcessFileListAsync(
+        Func<List<string>, Task<bool>> taskFunc,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Create
-        if (!Create(true, killToken, stopToken))
+        if (!await CreateAsync(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -370,7 +389,7 @@ public static class Program
         }
 
         // Call task function with file list
-        if (!taskFunc(fileList))
+        if (!await taskFunc(fileList))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -379,7 +398,7 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 
-    private static int ProcessFiles(
+    private static async Task<int> ProcessFilesAsync(
         bool mkvOnly,
         string taskName,
         Func<string, Task<bool>> taskFunc,
@@ -388,7 +407,7 @@ public static class Program
     )
     {
         // Create
-        if (!Create(true, killToken, stopToken))
+        if (!await CreateAsync(true, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -404,7 +423,9 @@ public static class Program
         }
 
         // Call task function for all files in list
-        if (!ProcessDriver.ProcessFiles(fileList, taskName, mkvOnly, taskFunc, stopToken))
+        if (
+            !await ProcessDriver.ProcessFilesAsync(fileList, taskName, mkvOnly, taskFunc, stopToken)
+        )
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -413,8 +434,11 @@ public static class Program
         return MakeExitCode(ExitCode.Success);
     }
 
-    public static int ReMuxCommand(CancellationToken killToken, CancellationToken stopToken) =>
-        ProcessFiles(
+    public static Task<int> ReMuxCommandAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFilesAsync(
             false,
             MediaTool.OperationName(nameof(MkvProcess.ReMuxAsync)),
             fileName => MkvProcess.ReMuxAsync(fileName, killToken, stopToken),
@@ -422,8 +446,11 @@ public static class Program
             stopToken
         );
 
-    public static int ReEncodeCommand(CancellationToken killToken, CancellationToken stopToken) =>
-        ProcessFiles(
+    public static Task<int> ReEncodeCommandAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFilesAsync(
             true,
             MediaTool.OperationName(nameof(MkvProcess.ReEncodeAsync)),
             fileName => MkvProcess.ReEncodeAsync(fileName, killToken, stopToken),
@@ -431,11 +458,11 @@ public static class Program
             stopToken
         );
 
-    public static int DeInterlaceCommand(
+    public static Task<int> DeInterlaceCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             true,
             MediaTool.OperationName(nameof(MkvProcess.DeInterlaceAsync)),
             fileName => MkvProcess.DeInterlaceAsync(fileName, killToken, stopToken),
@@ -443,8 +470,11 @@ public static class Program
             stopToken
         );
 
-    public static int VerifyCommand(CancellationToken killToken, CancellationToken stopToken) =>
-        ProcessFiles(
+    public static Task<int> VerifyCommandAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFilesAsync(
             true,
             MediaTool.OperationName(nameof(MkvProcess.VerifyAsync)),
             fileName => MkvProcess.VerifyAsync(fileName, killToken, stopToken),
@@ -452,11 +482,11 @@ public static class Program
             stopToken
         );
 
-    public static int CreateSidecarCommand(
+    public static Task<int> CreateSidecarCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             true,
             MediaTool.OperationName(nameof(SidecarFile.CreateAsync)),
             fileName => SidecarFile.CreateAsync(fileName, killToken, stopToken),
@@ -464,11 +494,11 @@ public static class Program
             stopToken
         );
 
-    public static int GetSidecarInfoCommand(
+    public static Task<int> GetSidecarInfoCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             true,
             nameof(SidecarFile.GetInformation),
             fileName => Task.FromResult(SidecarFile.GetInformation(fileName)),
@@ -476,11 +506,11 @@ public static class Program
             stopToken
         );
 
-    public static int UpdateSidecarCommand(
+    public static Task<int> UpdateSidecarCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             true,
             MediaTool.OperationName(nameof(SidecarFile.UpdateAsync)),
             fileName => SidecarFile.UpdateAsync(fileName, killToken, stopToken),
@@ -488,11 +518,11 @@ public static class Program
             stopToken
         );
 
-    public static int RemoveSubtitlesCommand(
+    public static Task<int> RemoveSubtitlesCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             true,
             MediaTool.OperationName(nameof(MkvProcess.RemoveSubtitlesAsync)),
             fileName => MkvProcess.RemoveSubtitlesAsync(fileName, killToken, stopToken),
@@ -500,48 +530,51 @@ public static class Program
             stopToken
         );
 
-    public static int GetTagMapCommand(CancellationToken killToken, CancellationToken stopToken) =>
-        ProcessFileList(
-            fileList => ProcessDriver.GetTagMap(fileList, killToken, stopToken),
+    public static Task<int> GetTagMapCommandAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        ProcessFileListAsync(
+            fileList => ProcessDriver.GetTagMapAsync(fileList, killToken, stopToken),
             killToken,
             stopToken
         );
 
-    public static int GetMediaInfoCommand(
+    public static Task<int> GetMediaInfoCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFileList(
-            fileList => ProcessDriver.GetMediaInfo(fileList, killToken, stopToken),
+        ProcessFileListAsync(
+            fileList => ProcessDriver.GetMediaInfoAsync(fileList, killToken, stopToken),
             killToken,
             stopToken
         );
 
-    public static int TestMediaInfoCommand(
+    public static Task<int> TestMediaInfoCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFileList(
-            fileList => ProcessDriver.TestMediaInfo(fileList, killToken, stopToken),
+        ProcessFileListAsync(
+            fileList => ProcessDriver.TestMediaInfoAsync(fileList, killToken, stopToken),
             killToken,
             stopToken
         );
 
-    public static int GetToolInfoCommand(
+    public static Task<int> GetToolInfoCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFileList(
-            fileList => ProcessDriver.GetToolInfo(fileList, killToken, stopToken),
+        ProcessFileListAsync(
+            fileList => ProcessDriver.GetToolInfoAsync(fileList, killToken, stopToken),
             killToken,
             stopToken
         );
 
-    public static int RemoveClosedCaptionsCommand(
+    public static Task<int> RemoveClosedCaptionsCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        ProcessFiles(
+        ProcessFilesAsync(
             true,
             MediaTool.OperationName(nameof(MkvProcess.RemoveClosedCaptionsAsync)),
             fileName => MkvProcess.RemoveClosedCaptionsAsync(fileName, killToken, stopToken),
@@ -549,19 +582,19 @@ public static class Program
             stopToken
         );
 
-    public static int GetVersionInfoCommand(
+    public static async Task<int> GetVersionInfoCommandAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Creating the program object will report all version information
-        if (!Create(false, killToken, stopToken))
+        if (!await CreateAsync(false, killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
 
         // Verify tools to get tool version information
-        if (!Tools.VerifyTools(killToken, stopToken))
+        if (!await Tools.VerifyToolsAsync(killToken, stopToken))
         {
             return MakeExitCode(ExitCode.Error);
         }
@@ -606,7 +639,7 @@ public static class Program
         return true;
     }
 
-    private static bool Create(
+    private static async Task<bool> CreateAsync(
         bool verifyTools,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -632,7 +665,11 @@ public static class Program
             .Information("OS Version : {OsDescription}", RuntimeInformation.OSDescription);
 
         // Warn if a newer version has been released
-        VerifyLatestVersion();
+        await VerifyLatestVersionAsync(stopToken);
+        if (stopToken.IsCancellationRequested)
+        {
+            return false;
+        }
 
         // Configure thread count for parallel processing
         Options.ThreadCount = Options.Parallel
@@ -652,8 +689,16 @@ public static class Program
         if (verifyTools)
         {
             // Upgrade tools if auto update is enabled
-            if (Config.ToolsOptions.AutoUpdate && !Tools.CheckForNewTools(killToken, stopToken))
+            if (
+                Config.ToolsOptions.AutoUpdate
+                && !await Tools.CheckForNewToolsAsync(killToken, stopToken)
+            )
             {
+                if (stopToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+
                 // Ignore error, do not stop execution in case of e.g. a site being down
                 Log.Error(
                     "Checking for new tools failed but continuing with existing tool versions"
@@ -661,7 +706,7 @@ public static class Program
             }
 
             // Verify tools
-            if (!Tools.VerifyTools(killToken, stopToken))
+            if (!await Tools.VerifyToolsAsync(killToken, stopToken))
             {
                 // Error
                 return false;
