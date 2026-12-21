@@ -34,10 +34,16 @@ internal static class PersistentFile
         }
         catch (UnauthorizedAccessException) when (File.Exists(fullPath))
         {
-            WriteInPlace(fullPath, bytes);
-            if (created)
+            try
             {
-                TryDelete(tempPath);
+                WriteInPlace(fullPath, bytes);
+            }
+            finally
+            {
+                if (created)
+                {
+                    TryDelete(tempPath);
+                }
             }
             return;
         }
@@ -53,8 +59,14 @@ internal static class PersistentFile
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException && File.Exists(fullPath))
         {
-            WriteInPlace(fullPath, bytes);
-            TryDelete(tempPath);
+            try
+            {
+                WriteInPlace(fullPath, bytes);
+            }
+            finally
+            {
+                TryDelete(tempPath);
+            }
         }
         catch
         {

@@ -206,4 +206,25 @@ public sealed class PersistentFileTests : IDisposable
         _ = action.Should().Throw<UnauthorizedAccessException>();
         _ = Directory.GetFileSystemEntries(_directory).Should().BeEmpty();
     }
+
+    [Fact]
+    public void WriteAllText_Failed_In_Place_Fallback_Removes_Temp_File()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.UserName == "root",
+            "The read-only mode needs a non-root Unix user"
+        );
+        string path = Path.Combine(_directory, "state.json");
+        File.WriteAllText(path, "old");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead);
+
+        Action action = () =>
+            PersistentFile.WriteAllText(path, "new", (_, _, _) =>
+                throw new UnauthorizedAccessException()
+            );
+
+        _ = action.Should().Throw<UnauthorizedAccessException>();
+        _ = Directory.GetFiles(_directory).Should().ContainSingle().Which.Should().Be(path);
+        _ = File.ReadAllText(path).Should().Be("old");
+    }
 }
