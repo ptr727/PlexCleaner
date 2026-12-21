@@ -417,10 +417,21 @@ public static class Tools
         CancellationToken stopToken
     )
     {
-        (bool success, long size, DateTime modifiedTime) = await Download.GetContentInfoAsync(
-            new Uri(mediaToolInfo.Url),
-            stopToken
-        );
+        bool success;
+        long size;
+        DateTime modifiedTime;
+        try
+        {
+            (success, size, modifiedTime) = await Download.GetContentInfoAsync(
+                new Uri(mediaToolInfo.Url),
+                stopToken
+            );
+        }
+        catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+        {
+            Log.Warning("Cancelled getting content info : {Uri}", mediaToolInfo.Url);
+            return false;
+        }
         if (!success)
         {
             return false;
@@ -430,9 +441,20 @@ public static class Tools
         return true;
     }
 
-    public static Task<bool> DownloadFileAsync(
+    public static async Task<bool> DownloadFileAsync(
         Uri uri,
         string fileName,
         CancellationToken stopToken
-    ) => Download.DownloadFileAsync(uri, fileName, stopToken);
+    )
+    {
+        try
+        {
+            return await Download.DownloadFileAsync(uri, fileName, stopToken);
+        }
+        catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+        {
+            Log.Warning("Cancelled downloading file : {Uri}", uri);
+            return false;
+        }
+    }
 }

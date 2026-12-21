@@ -15,7 +15,17 @@ public class GitHubRelease
         // https://api.github.com/repos/ptr727/PlexCleaner/releases/latest
         string uri = $"https://api.github.com/repos/{repo}/releases/latest";
         Log.Debug("Getting latest GitHub Release version from : {Uri}", uri);
-        (bool success, string json) = await Download.DownloadStringAsync(new Uri(uri), stopToken);
+        bool success;
+        string json;
+        try
+        {
+            (success, json) = await Download.DownloadStringAsync(new Uri(uri), stopToken);
+        }
+        catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+        {
+            Log.Warning("Cancelled getting latest GitHub Release version : {Uri}", uri);
+            return null;
+        }
         if (!success)
         {
             return null;
