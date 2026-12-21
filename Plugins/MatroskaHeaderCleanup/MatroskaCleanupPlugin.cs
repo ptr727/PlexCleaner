@@ -3,7 +3,8 @@ using Serilog;
 namespace PlexCleaner.Plugins.MatroskaHeaderCleanup;
 
 // Example plugin: re-check and repair the Matroska seek-index structure on files that were already
-// Verified, without a full re-verification. Reuses PlexCleaner.ProcessFile.RepairMatroskaStructure.
+// Verified, without a full re-verification.
+// Reuses PlexCleaner.ProcessFile.RepairMatroskaStructureAsync.
 public sealed class MatroskaCleanupPlugin : IProcessPlugin
 {
     private ILogger _logger = Log.Logger;
@@ -62,7 +63,7 @@ public sealed class MatroskaCleanupPlugin : IProcessPlugin
         return parts.Length >= 2 ? $"{parts[0]}.{parts[1]}" : version;
     }
 
-    public Task<bool> ProcessFileAsync(
+    public async Task<bool> ProcessFileAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -72,18 +73,18 @@ public sealed class MatroskaCleanupPlugin : IProcessPlugin
         // reporting it as an error. Plugins that target other container types filter accordingly.
         if (!SidecarFile.IsMkvFile(fileName))
         {
-            return Task.FromResult(true);
+            return true;
         }
 
         ProcessFile processFile = new(fileName);
-        if (!processFile.GetMediaProps(killToken, stopToken))
+        if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
         {
-            return Task.FromResult(false);
+            return false;
         }
 
         // RepairMatroskaStructure refreshes the sidecar and adds the ReMuxed state while preserving
         // existing state (flags are combined, not replaced), so an already Verified file keeps its
         // Verified state and is not re-verified; Verified is only cleared if the remux fails to repair.
-        return Task.FromResult(processFile.RepairMatroskaStructure(killToken, stopToken));
+        return await processFile.RepairMatroskaStructureAsync(killToken, stopToken);
     }
 }

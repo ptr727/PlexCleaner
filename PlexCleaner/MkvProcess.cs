@@ -2,68 +2,68 @@ namespace PlexCleaner;
 
 public static class MkvProcess
 {
-    public static bool ReMux(
+    public static async Task<bool> ReMuxAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         ProcessFile processFile = new(fileName);
-        return processFile.RemuxByExtension(false, killToken, stopToken);
+        return await processFile.RemuxByExtensionAsync(false, killToken, stopToken);
     }
 
-    public static bool ReEncode(
+    public static async Task<bool> ReEncodeAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         ProcessFile processFile = new(fileName);
-        return processFile.GetMediaProps(killToken, stopToken)
-            && processFile.ReEncode(false, killToken, stopToken);
+        return await processFile.GetMediaPropsAsync(killToken, stopToken)
+            && await processFile.ReEncodeAsync(false, killToken, stopToken);
     }
 
-    public static bool Verify(
+    public static async Task<bool> VerifyAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         ProcessFile processFile = new(fileName);
-        return processFile.GetMediaProps(killToken, stopToken)
-            && processFile.Verify(false, killToken, stopToken).Verified;
+        return await processFile.GetMediaPropsAsync(killToken, stopToken)
+            && (await processFile.VerifyAsync(false, killToken, stopToken)).Verified;
     }
 
-    public static bool DeInterlace(
+    public static async Task<bool> DeInterlaceAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         ProcessFile processFile = new(fileName);
-        return processFile.GetMediaProps(killToken, stopToken)
-            && processFile.DeInterlace(false, killToken, stopToken);
+        return await processFile.GetMediaPropsAsync(killToken, stopToken)
+            && await processFile.DeInterlaceAsync(false, killToken, stopToken);
     }
 
-    public static bool RemoveSubtitles(
+    public static async Task<bool> RemoveSubtitlesAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         ProcessFile processFile = new(fileName);
-        return processFile.GetMediaProps(killToken, stopToken)
-            && processFile.RemoveSubtitles(killToken, stopToken);
+        return await processFile.GetMediaPropsAsync(killToken, stopToken)
+            && await processFile.RemoveSubtitlesAsync(killToken, stopToken);
     }
 
-    public static bool RemoveClosedCaptions(
+    public static async Task<bool> RemoveClosedCaptionsAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         ProcessFile processFile = new(fileName);
-        return processFile.GetMediaProps(killToken, stopToken)
-            && processFile.RemoveClosedCaptions(false, killToken, stopToken);
+        return await processFile.GetMediaPropsAsync(killToken, stopToken)
+            && await processFile.RemoveClosedCaptionsAsync(false, killToken, stopToken);
     }
 }

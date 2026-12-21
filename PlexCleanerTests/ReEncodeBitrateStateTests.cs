@@ -65,21 +65,29 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         Directory.Delete(_directory, true);
     }
 
-    private ProcessFile CreateProcessFile(SidecarFile.StatesType state)
+    private async Task<ProcessFile> CreateProcessFileAsync(SidecarFile.StatesType state)
     {
         ProcessFile processFile = new(FakeTools.CopyUnverifiedSample(_directory, state));
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         return processFile;
     }
 
-    private static ProcessFile NextRun(ProcessFile processFile)
+    private static async Task<ProcessFile> NextRunAsync(ProcessFile processFile)
     {
         ProcessFile nextRun = new(processFile.FileInfo.FullName);
-        _ = nextRun
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await nextRun.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         return nextRun;
@@ -117,11 +125,11 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ReEncode_AlreadyReEncoded_ConvertsAgainOnlyWhenExplicit(bool conditional)
+    public async Task ReEncode_AlreadyReEncoded_ConvertsAgainOnlyWhenExplicit(bool conditional)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.ReEncoded);
+        ProcessFile processFile = await CreateProcessFileAsync(SidecarFile.StatesType.ReEncoded);
         Program.Config.ProcessOptions.ReEncodeAudioFormats = new HashSet<string>(
             [processFile.FfProbeProps.Audio[0].Format],
             StringComparer.OrdinalIgnoreCase
@@ -130,8 +138,13 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "touch \"$0.ran\"\nexit 1\n");
 
-        _ = processFile
-            .ReEncode(conditional, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.ReEncodeAsync(
+                conditional,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .Be(conditional);
 
@@ -143,17 +156,24 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DeInterlace_AlreadyDeInterlaced_ConvertsAgainOnlyWhenExplicit(bool conditional)
+    public async Task DeInterlace_AlreadyDeInterlaced_ConvertsAgainOnlyWhenExplicit(
+        bool conditional
+    )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.DeInterlaced);
+        ProcessFile processFile = await CreateProcessFileAsync(SidecarFile.StatesType.DeInterlaced);
         processFile.FfProbeProps.Video[0].Interlaced = true;
         string handBrake = Tools.HandBrake.GetToolPath();
         FakeTools.WriteScript(handBrake, "touch \"$0.ran\"\nexit 1\n");
 
-        _ = processFile
-            .DeInterlace(conditional, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAsync(
+                conditional,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .Be(conditional);
 
@@ -165,20 +185,24 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
     [Theory]
     [InlineData(true, SidecarFile.StatesType.None)]
     [InlineData(false, SidecarFile.StatesType.BitrateExceeded)]
-    public void VerifyAndRepair_BitrateMeasured_SetsOrClearsBitrateExceeded(
+    public async Task VerifyAndRepair_BitrateMeasured_SetsOrClearsBitrateExceeded(
         bool exceeded,
         SidecarFile.StatesType state
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(state);
+        ProcessFile processFile = await CreateProcessFileAsync(state);
         string packets = CatPackets("packets", processFile.FfProbeProps.Video[0].Id, exceeded);
         WriteFakeFfProbe(packets, packets);
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n");
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -186,21 +210,27 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             SidecarFile.StatesType.Verified
             | (exceeded ? SidecarFile.StatesType.BitrateExceeded : SidecarFile.StatesType.None);
         _ = processFile.State.Should().Be(expected);
-        _ = NextRun(processFile).State.Should().Be(expected);
+        _ = (await NextRunAsync(processFile)).State.Should().Be(expected);
         _ = processFile.Modified.Should().BeFalse();
     }
 
     [Fact]
-    public void VerifyAndRepair_BitrateAnalysisFails_KeepsStateAndVerifies()
+    public async Task VerifyAndRepair_BitrateAnalysisFails_KeepsStateAndVerifies()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.BitrateExceeded);
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.BitrateExceeded
+        );
         FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n");
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n");
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
@@ -211,30 +241,42 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_BitrateAnalysisToolError_LeavesVerifiedUnsetForRetry()
+    public async Task VerifyAndRepair_BitrateAnalysisToolError_LeavesVerifiedUnsetForRetry()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.BitrateExceeded);
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.BitrateExceeded
+        );
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(ffMpeg, "echo >> \"$0.step\"\nexit 0\n");
 
         // FfProbe has no fake, so the packet analysis fails to launch
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = ToolErrorScope.Count.Should().BeGreaterThan(0);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.BitrateExceeded);
 
         // The next run verifies again
-        ProcessFile nextRun = NextRun(processFile);
+        ProcessFile nextRun = await NextRunAsync(processFile);
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.BitrateExceeded);
-        _ = nextRun
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await nextRun.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
-        _ = File.ReadAllLines(ffMpeg + ".step").Should().HaveCount(2);
+        _ = (await File.ReadAllLinesAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Should()
+            .HaveCount(2);
         _ = processFile.Modified.Should().BeFalse();
         _ = nextRun.Modified.Should().BeFalse();
     }
@@ -242,14 +284,14 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
     [Theory]
     [InlineData(false, SidecarFile.StatesType.Verified | SidecarFile.StatesType.Repaired)]
     [InlineData(true, SidecarFile.StatesType.Repaired | SidecarFile.StatesType.BitrateExceeded)]
-    public void VerifyAndRepair_ReEncodeRepair_MeasuresBitrateAgain(
+    public async Task VerifyAndRepair_ReEncodeRepair_MeasuresBitrateAgain(
         bool reMeasureToolError,
         SidecarFile.StatesType expected
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.None);
+        ProcessFile processFile = await CreateProcessFileAsync(SidecarFile.StatesType.None);
         FakeTools.WriteSampleToolData(_directory);
         string mkvPropEdit = Tools.MkvPropEdit.GetToolPath();
         FakeTools.WriteScript(mkvPropEdit, "echo \"$@\" > \"$0.log\"\n");
@@ -274,30 +316,49 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             """
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("4");
-        _ = File.ReadAllText(Tools.FfProbe.GetToolPath() + ".step").Trim().Should().Be("2");
-        _ = File.ReadAllText(mkvPropEdit + ".log").Should().Contain("name.tmp12");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("4");
+        _ = (
+            await File.ReadAllTextAsync(
+                Tools.FfProbe.GetToolPath() + ".step",
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Trim()
+            .Should()
+            .Be("2");
+        _ = (
+            await File.ReadAllTextAsync(mkvPropEdit + ".log", TestContext.Current.CancellationToken)
+        )
+            .Should()
+            .Contain("name.tmp12");
         _ = ToolErrorScope.Count.Should().Be(reMeasureToolError ? 1 : 0);
         _ = processFile.State.Should().Be(expected);
-        _ = NextRun(processFile).State.Should().Be(expected);
+        _ = (await NextRunAsync(processFile)).State.Should().Be(expected);
         _ = processFile.Modified.Should().BeTrue();
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void VerifyAndRepair_HandBrakeRepair_MergesOriginalSubtitlesAndRestoresLanguage(
+    public async Task VerifyAndRepair_HandBrakeRepair_MergesOriginalSubtitlesAndRestoresLanguage(
         bool subtitle
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.None);
+        ProcessFile processFile = await CreateProcessFileAsync(SidecarFile.StatesType.None);
         FakeTools.WriteSampleToolData(_directory);
         string mkvPropEdit = Tools.MkvPropEdit.GetToolPath();
         FakeTools.WriteScript(mkvPropEdit, "echo \"$@\" > \"$0.log\"\n");
@@ -336,19 +397,31 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             """
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("4");
-        _ = File.ReadAllText(handBrake + ".log")
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("4");
+        _ = (await File.ReadAllTextAsync(handBrake + ".log", TestContext.Current.CancellationToken))
             .Should()
             .Contain("--subtitle none")
             .And.Contain("name.tmp8");
-        _ = File.ReadAllText(mkvPropEdit + ".log").Should().Contain("name.tmp12");
-        string merge = File.ReadAllLines(mkvMerge + ".log")
-            .First(line => line.Contains("name.tmp8"));
+        _ = (
+            await File.ReadAllTextAsync(mkvPropEdit + ".log", TestContext.Current.CancellationToken)
+        )
+            .Should()
+            .Contain("name.tmp12");
+        string merge = (
+            await File.ReadAllLinesAsync(mkvMerge + ".log", TestContext.Current.CancellationToken)
+        ).First(line => line.Contains("name.tmp8"));
         _ = merge.Contains("name.mkv", StringComparison.Ordinal).Should().Be(subtitle);
         if (subtitle)
         {
@@ -358,7 +431,14 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
                 .And.Contain("--no-audio")
                 .And.Contain("--subtitle-tracks");
         }
-        _ = File.ReadAllText(processFile.FileInfo.FullName).Should().StartWith("mkvmerge");
+        _ = (
+            await File.ReadAllTextAsync(
+                processFile.FileInfo.FullName,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .StartWith("mkvmerge");
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.Repaired);
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
         _ = processFile.Modified.Should().BeTrue();
@@ -388,11 +468,11 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
     }
 
     [Fact]
-    public void VerifyAndRepair_RemuxRepairAfterBitrateToolError_LeavesVerifiedUnset()
+    public async Task VerifyAndRepair_RemuxRepairAfterBitrateToolError_LeavesVerifiedUnset()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.None);
+        ProcessFile processFile = await CreateProcessFileAsync(SidecarFile.StatesType.None);
         FakeTools.WriteSampleToolData(_directory);
         WriteFakeFfProbe("kill -9 $$", "kill -9 $$");
 
@@ -409,25 +489,40 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             """
         );
 
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
-        _ = File.ReadAllText(ffMpeg + ".step").Trim().Should().Be("2");
-        _ = File.ReadAllText(Tools.FfProbe.GetToolPath() + ".step").Trim().Should().Be("1");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("2");
+        _ = (
+            await File.ReadAllTextAsync(
+                Tools.FfProbe.GetToolPath() + ".step",
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Trim()
+            .Should()
+            .Be("1");
         _ = ToolErrorScope.Count.Should().Be(1);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.Repaired);
-        _ = NextRun(processFile).State.Should().Be(SidecarFile.StatesType.Repaired);
+        _ = (await NextRunAsync(processFile)).State.Should().Be(SidecarFile.StatesType.Repaired);
         _ = processFile.Modified.Should().BeTrue();
     }
 
     [Fact]
-    public void RepairTimestamps_PacketAnalysisToolError_SkipsRepairLadder()
+    public async Task RepairTimestamps_PacketAnalysisToolError_SkipsRepairLadder()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        ProcessFile processFile = CreateProcessFile(SidecarFile.StatesType.None);
+        ProcessFile processFile = await CreateProcessFileAsync(SidecarFile.StatesType.None);
         string mkvMerge = Tools.MkvMerge.GetToolPath();
         FakeTools.WriteScript(mkvMerge, "touch \"$0.ran\"\nexit 2\n");
         string ffMpeg = Tools.FfMpeg.GetToolPath();
@@ -442,21 +537,28 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         );
 
         // FfProbe has no fake, so the packet analysis fails to launch
-        _ = processFile
-            .RepairTimestamps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.RepairTimestampsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
 
         _ = ToolErrorScope.Count.Should().BeGreaterThan(0);
-        _ = File.ReadAllLines(ffMpeg + ".step").Should().HaveCount(1);
+        _ = (await File.ReadAllLinesAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Should()
+            .HaveCount(1);
         _ = File.Exists(mkvMerge + ".ran").Should().BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.VerifyAndRepair),
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
         _ = processFile.Modified.Should().BeFalse();

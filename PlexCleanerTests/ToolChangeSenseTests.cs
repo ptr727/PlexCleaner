@@ -142,25 +142,31 @@ public sealed class ToolChangeSenseTests : IDisposable
     }
 
     [Fact]
-    public void Open_StateChangeAfterToolChange_KeepsStoredToolVersions()
+    public async Task Open_StateChangeAfterToolChange_KeepsStoredToolVersions()
     {
         Program.Config.ProcessOptions.SidecarUpdateOnToolChange = false;
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         string sidecarPath = Path.ChangeExtension(mediaFile, ".PlexCleaner");
-        string storedVersion = JsonNode.Parse(File.ReadAllText(sidecarPath))![
-            "FfProbeToolVersion"
-        ]!.GetValue<string>();
+        string storedVersion = JsonNode.Parse(
+            await File.ReadAllTextAsync(sidecarPath, TestContext.Current.CancellationToken)
+        )!["FfProbeToolVersion"]!.GetValue<string>();
         Tools.FfProbe.Info = new MediaToolInfo(Tools.FfProbe) { Version = "99.0" };
 
         SidecarFile sidecarFile = new(mediaFile);
         _ = sidecarFile.Read().Should().BeTrue();
         sidecarFile.State = SidecarFile.StatesType.Verified;
-        _ = sidecarFile
-            .Open(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await sidecarFile.OpenAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
-        JsonNode written = JsonNode.Parse(File.ReadAllText(sidecarPath))!;
+        JsonNode written = JsonNode.Parse(
+            await File.ReadAllTextAsync(sidecarPath, TestContext.Current.CancellationToken)
+        )!;
         _ = written["State"]!.GetValue<int>().Should().Be((int)SidecarFile.StatesType.Verified);
         _ = written["FfProbeToolVersion"]!.GetValue<string>().Should().Be(storedVersion);
     }

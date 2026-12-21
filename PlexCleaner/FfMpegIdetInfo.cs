@@ -65,17 +65,15 @@ public partial class FfMpegIdetInfo
     public (bool Interlaced, string Reason) IsInterlacedWithReason() =>
         MultiFrame.IsInterlacedWithReason();
 
-    public static (bool Success, FfMpegIdetInfo? IdetInfo) GetIdetInfo(
+    public static async Task<(bool Success, FfMpegIdetInfo? IdetInfo)> GetIdetInfoAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Get idet output from ffmpeg, idetInfo stays null when the counts are unreliable
-        (bool success, string text, bool decodeErrorRateExceeded) = Tools
-            .FfMpeg.GetIdetTextAsync(fileName, killToken, stopToken)
-            .GetAwaiter()
-            .GetResult();
+        (bool success, string text, bool decodeErrorRateExceeded) =
+            await Tools.FfMpeg.GetIdetTextAsync(fileName, killToken, stopToken);
         if (!success)
         {
             return (false, null);

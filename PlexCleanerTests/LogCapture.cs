@@ -36,6 +36,27 @@ internal static class LogCapture
         return sink.Events;
     }
 
+    public static async Task<IReadOnlyList<LogEvent>> CaptureAsync(Func<Task> action)
+    {
+        CapturingSink sink = new();
+        ILogger original = Log.Logger;
+        Logger capture = new LoggerConfiguration()
+            .MinimumLevel.Verbose()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        Log.Logger = capture;
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            Log.Logger = original;
+            await capture.DisposeAsync();
+        }
+        return sink.Events;
+    }
+
     public static List<string> Messages(IReadOnlyList<LogEvent> events, LogEventLevel level) =>
         [
             .. events

@@ -12,7 +12,7 @@ namespace PlexCleaner;
 
 public static class Process
 {
-    internal static ProcessFileResult ProcessFile(
+    internal static async Task<ProcessFileResult> ProcessFileAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -101,9 +101,9 @@ public static class Process
 
                 // ReMux non-MKV containers matched by extension
                 // Conditional on ReMux option
-                operation = nameof(processFile.RemuxByExtension);
+                operation = MediaTool.OperationName(nameof(processFile.RemuxByExtensionAsync));
                 if (
-                    !processFile.RemuxByExtension(true, killToken, stopToken)
+                    !await processFile.RemuxByExtensionAsync(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -141,8 +141,10 @@ public static class Process
 
                 // Make sure the file extension is lowercase for case sensitive filesystems
                 // Always changes extension to lowercase
-                operation = nameof(processFile.MakeExtensionLowercase);
-                if (!processFile.MakeExtensionLowercase(killToken, stopToken))
+                operation = MediaTool.OperationName(
+                    nameof(processFile.MakeExtensionLowercaseAsync)
+                );
+                if (!await processFile.MakeExtensionLowercaseAsync(killToken, stopToken))
                 {
                     // Error
                     result = false;
@@ -150,9 +152,9 @@ public static class Process
                 }
 
                 // Read the media info
-                operation = nameof(processFile.GetMediaProps);
+                operation = MediaTool.OperationName(nameof(processFile.GetMediaPropsAsync));
                 if (
-                    !processFile.GetMediaProps(true, killToken, stopToken)
+                    !await processFile.GetMediaPropsAsync(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -163,9 +165,9 @@ public static class Process
 
                 // ReMux non-MKV containers using MKV file extensions
                 // Conditional on ReMux option, fails if not Matroska and ReMux is not enabled
-                operation = nameof(processFile.RemuxNonMkvContainer);
+                operation = MediaTool.OperationName(nameof(processFile.RemuxNonMkvContainerAsync));
                 if (
-                    !processFile.RemuxNonMkvContainer(killToken, stopToken)
+                    !await processFile.RemuxNonMkvContainerAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -176,9 +178,11 @@ public static class Process
 
                 // ReMux to remove extra video tracks
                 // Conditional on ReMux option, fails if more than one video track and ReMux not enabled
-                operation = nameof(processFile.RemuxRemoveExtraVideoTracks);
+                operation = MediaTool.OperationName(
+                    nameof(processFile.RemuxRemoveExtraVideoTracksAsync)
+                );
                 if (
-                    !processFile.RemuxRemoveExtraVideoTracks(killToken, stopToken)
+                    !await processFile.RemuxRemoveExtraVideoTracksAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -201,9 +205,9 @@ public static class Process
 
                 // Remove all cover art attachments or video tracks that interfere with processing logic
                 // Conditional on ReMux option, fails if cover art is present and ReMux not enabled
-                operation = nameof(processFile.RemoveCoverArt);
+                operation = MediaTool.OperationName(nameof(processFile.RemoveCoverArtAsync));
                 if (
-                    !processFile.RemoveCoverArt(killToken, stopToken)
+                    !await processFile.RemoveCoverArtAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -214,9 +218,9 @@ public static class Process
 
                 // Remove tags, titles, and attachments
                 // Conditional on RemoveTags option
-                operation = nameof(processFile.RemoveTags);
+                operation = MediaTool.OperationName(nameof(processFile.RemoveTagsAsync));
                 if (
-                    !processFile.RemoveTags(killToken, stopToken)
+                    !await processFile.RemoveTagsAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -236,9 +240,9 @@ public static class Process
 
                 // Repair tracks with metadata errors
                 // Conditional on AutoRepair option
-                operation = nameof(processFile.RepairMetadataErrors);
+                operation = MediaTool.OperationName(nameof(processFile.RepairMetadataErrorsAsync));
                 if (
-                    !processFile.RepairMetadataErrors(killToken, stopToken)
+                    !await processFile.RepairMetadataErrorsAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -249,9 +253,11 @@ public static class Process
 
                 // Repair Matroska container structure that cannot be Direct Played
                 // Conditional on Verify option
-                operation = nameof(processFile.RepairMatroskaStructure);
+                operation = MediaTool.OperationName(
+                    nameof(processFile.RepairMatroskaStructureAsync)
+                );
                 if (
-                    !processFile.RepairMatroskaStructure(killToken, stopToken)
+                    !await processFile.RepairMatroskaStructureAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -262,9 +268,9 @@ public static class Process
 
                 // Remove EIA-EIA-608 and CTA-708 Closed Captions from the video stream
                 // Conditional on RemoveClosedCaptions option
-                operation = nameof(processFile.RemoveClosedCaptions);
+                operation = MediaTool.OperationName(nameof(processFile.RemoveClosedCaptionsAsync));
                 if (
-                    !processFile.RemoveClosedCaptions(true, killToken, stopToken)
+                    !await processFile.RemoveClosedCaptionsAsync(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -275,9 +281,9 @@ public static class Process
 
                 // DeInterlace interlaced content
                 // Conditional on DeInterlace option
-                operation = nameof(processFile.DeInterlace);
+                operation = MediaTool.OperationName(nameof(processFile.DeInterlaceAsync));
                 if (
-                    !processFile.DeInterlace(true, killToken, stopToken)
+                    !await processFile.DeInterlaceAsync(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -288,9 +294,11 @@ public static class Process
 
                 // Change all tracks with an unknown language to the default language
                 // Conditional on SetUnknownLanguage option
-                operation = nameof(processFile.SetUnknownLanguageTracks);
+                operation = MediaTool.OperationName(
+                    nameof(processFile.SetUnknownLanguageTracksAsync)
+                );
                 if (
-                    !processFile.SetUnknownLanguageTracks(killToken, stopToken)
+                    !await processFile.SetUnknownLanguageTracksAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -301,9 +309,11 @@ public static class Process
 
                 // Remove all the unwanted language tracks
                 // Conditional on RemoveUnwantedLanguageTracks option
-                operation = nameof(processFile.RemoveUnwantedLanguageTracks);
+                operation = MediaTool.OperationName(
+                    nameof(processFile.RemoveUnwantedLanguageTracksAsync)
+                );
                 if (
-                    !processFile.RemoveUnwantedLanguageTracks(killToken, stopToken)
+                    !await processFile.RemoveUnwantedLanguageTracksAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -317,9 +327,9 @@ public static class Process
 
                 // Remove all the duplicate tracks
                 // Conditional on RemoveDuplicateTracks option
-                operation = nameof(processFile.RemoveDuplicateTracks);
+                operation = MediaTool.OperationName(nameof(processFile.RemoveDuplicateTracksAsync));
                 if (
-                    !processFile.RemoveDuplicateTracks(killToken, stopToken)
+                    !await processFile.RemoveDuplicateTracksAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -330,9 +340,9 @@ public static class Process
 
                 // Clear redundant Default track flags
                 // Conditional on SetTrackFlags option
-                operation = nameof(processFile.RepairDefaultFlags);
+                operation = MediaTool.OperationName(nameof(processFile.RepairDefaultFlagsAsync));
                 if (
-                    !processFile.RepairDefaultFlags(killToken, stopToken)
+                    !await processFile.RepairDefaultFlagsAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -343,9 +353,9 @@ public static class Process
 
                 // Re-Encode formats that cannot be direct-played
                 // Conditional on ReEncode option
-                operation = nameof(processFile.ReEncode);
+                operation = MediaTool.OperationName(nameof(processFile.ReEncodeAsync));
                 if (
-                    !processFile.ReEncode(true, killToken, stopToken)
+                    !await processFile.ReEncodeAsync(true, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -356,9 +366,9 @@ public static class Process
 
                 // Verify media streams, and repair if possible
                 // Conditional on Verify and AutoRepair options
-                operation = nameof(processFile.VerifyAndRepair);
+                operation = MediaTool.OperationName(nameof(processFile.VerifyAndRepairAsync));
                 if (
-                    !processFile.VerifyAndRepair(killToken, stopToken)
+                    !await processFile.VerifyAndRepairAsync(killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -371,90 +381,106 @@ public static class Process
                 // Split so the reported operation names the actual failing step
                 if (processFile.ChangeCount > changesBeforeCleanup)
                 {
-                    operation = nameof(processFile.DeInterlaceAfterRepair);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.DeInterlaceAfterRepairAsync)
+                    );
                     if (
-                        !processFile.DeInterlaceAfterRepair(killToken, stopToken)
+                        !await processFile.DeInterlaceAfterRepairAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RemoveCoverArt);
+                    operation = MediaTool.OperationName(nameof(processFile.RemoveCoverArtAsync));
                     if (
-                        !processFile.RemoveCoverArt(killToken, stopToken)
+                        !await processFile.RemoveCoverArtAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RemoveTags);
+                    operation = MediaTool.OperationName(nameof(processFile.RemoveTagsAsync));
                     if (
-                        !processFile.RemoveTags(killToken, stopToken)
+                        !await processFile.RemoveTagsAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RepairMetadataErrors);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.RepairMetadataErrorsAsync)
+                    );
                     if (
-                        !processFile.RepairMetadataErrors(killToken, stopToken)
+                        !await processFile.RepairMetadataErrorsAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RepairMatroskaStructure);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.RepairMatroskaStructureAsync)
+                    );
                     if (
-                        !processFile.RepairMatroskaStructure(killToken, stopToken)
+                        !await processFile.RepairMatroskaStructureAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RemoveClosedCaptions);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.RemoveClosedCaptionsAsync)
+                    );
                     if (
-                        !processFile.RemoveClosedCaptions(true, killToken, stopToken)
+                        !await processFile.RemoveClosedCaptionsAsync(true, killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.SetUnknownLanguageTracks);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.SetUnknownLanguageTracksAsync)
+                    );
                     if (
-                        !processFile.SetUnknownLanguageTracks(killToken, stopToken)
+                        !await processFile.SetUnknownLanguageTracksAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RemoveUnwantedLanguageTracks);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.RemoveUnwantedLanguageTracksAsync)
+                    );
                     if (
-                        !processFile.RemoveUnwantedLanguageTracks(killToken, stopToken)
+                        !await processFile.RemoveUnwantedLanguageTracksAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RemoveDuplicateTracks);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.RemoveDuplicateTracksAsync)
+                    );
                     if (
-                        !processFile.RemoveDuplicateTracks(killToken, stopToken)
+                        !await processFile.RemoveDuplicateTracksAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
                         result = false;
                         break;
                     }
-                    operation = nameof(processFile.RepairDefaultFlags);
+                    operation = MediaTool.OperationName(
+                        nameof(processFile.RepairDefaultFlagsAsync)
+                    );
                     if (
-                        !processFile.RepairDefaultFlags(killToken, stopToken)
+                        !await processFile.RepairDefaultFlagsAsync(killToken, stopToken)
                         || stopToken.IsCancellationRequested
                     )
                     {
@@ -464,9 +490,9 @@ public static class Process
                 }
 
                 // Restore the file timestamp
-                operation = nameof(processFile.SetLastWriteTimeUtc);
+                operation = MediaTool.OperationName(nameof(processFile.SetLastWriteTimeUtcAsync));
                 if (
-                    !processFile.SetLastWriteTimeUtc(lastWriteTime, killToken, stopToken)
+                    !await processFile.SetLastWriteTimeUtcAsync(lastWriteTime, killToken, stopToken)
                     || stopToken.IsCancellationRequested
                 )
                 {
@@ -489,7 +515,10 @@ public static class Process
                 break;
             }
         }
-        catch (Exception e) when (!stopToken.IsCancellationRequested && Log.Logger.LogAndHandle(e))
+        catch (Exception e)
+            when (!stopToken.IsCancellationRequested
+                && Log.Logger.LogAndHandle(e, MediaTool.OperationName(nameof(ProcessFileAsync)))
+            )
         {
             // An exception says nothing about the media, so fail the file without deleting it
             result = false;
@@ -508,7 +537,7 @@ public static class Process
             // Delete, register, or mark a failed file so it is not processed again
             if (!result && !skipped)
             {
-                _ = processFile.HandleFailedFile(
+                _ = await processFile.HandleFailedFileAsync(
                     operation ?? nameof(ProcessFile),
                     killToken,
                     stopToken
@@ -650,10 +679,14 @@ public static class Process
             fileList,
             nameof(ProcessFiles),
             false,
-            fileName =>
+            async fileName =>
             {
                 // Process the file
-                ProcessFileResult fileResult = ProcessFile(fileName, killToken, stopToken);
+                ProcessFileResult fileResult = await ProcessFileAsync(
+                    fileName,
+                    killToken,
+                    stopToken
+                );
 
                 // Cancelled
                 if (stopToken.IsCancellationRequested)

@@ -52,7 +52,7 @@ public sealed class PerFileExceptionTests : IDisposable
                 fileName =>
                 {
                     processed.Add(fileName);
-                    return fileName == "first.mkv" ? throw exception : true;
+                    return Task.FromResult(fileName == "first.mkv" ? throw exception : true);
                 },
                 TestContext.Current.CancellationToken
             )
@@ -78,20 +78,20 @@ public sealed class PerFileExceptionTests : IDisposable
         );
 
     [Fact]
-    public void ProcessFile_StepThrows_FailsAndKeepsFile()
+    public async Task ProcessFile_StepThrows_FailsAndKeepsFile()
     {
         Assert.SkipWhen(
             OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
             "A privileged process or Windows renames in a locked folder"
         );
         string mediaFile = Path.Combine(_directory, "name.MKV");
-        File.WriteAllText(mediaFile, "");
+        await File.WriteAllTextAsync(mediaFile, "", TestContext.Current.CancellationToken);
 
         // A folder without write permission makes the lowercase rename throw
         File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            ProcessFileResult fileResult = Process.ProcessFile(
+            ProcessFileResult fileResult = await Process.ProcessFileAsync(
                 mediaFile,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
@@ -99,7 +99,9 @@ public sealed class PerFileExceptionTests : IDisposable
 
             _ = fileResult.Result.Should().BeFalse();
 
-            _ = fileResult.FailedOperation.Should().Be(nameof(ProcessFile.MakeExtensionLowercase));
+            _ = fileResult
+                .FailedOperation.Should()
+                .Be(MediaTool.OperationName(nameof(ProcessFile.MakeExtensionLowercaseAsync)));
             _ = File.Exists(mediaFile).Should().BeTrue();
         }
         finally

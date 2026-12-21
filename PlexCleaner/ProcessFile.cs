@@ -123,7 +123,10 @@ public class ProcessFile
         return false;
     }
 
-    public bool MakeExtensionLowercase(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> MakeExtensionLowercaseAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Is the extension lowercase
         string lowerExtension = FileInfo.Extension.ToLowerInvariant();
@@ -165,7 +168,7 @@ public class ProcessFile
 
         // Modified filename
         ChangeCount++;
-        return Refresh(lowerName, killToken, stopToken);
+        return await RefreshAsync(lowerName, killToken, stopToken);
     }
 
     // An MKV name, so a later run processes a stranded file rather than deleting it as a non-MKV file
@@ -203,7 +206,7 @@ public class ProcessFile
 
     public bool IsSidecarWriteable() => _sidecarFile.IsWriteable();
 
-    public bool RemuxByExtension(
+    public async Task<bool> RemuxByExtensionAsync(
         bool conditional,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -237,7 +240,7 @@ public class ProcessFile
         }
 
         // ReMux the file, use the new filename, the media props are not read yet
-        (bool success, string outputName, bool rejected) = Convert.ReMuxToMkvRejected(
+        (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
             FileInfo.FullName,
             languageProps: null,
             killToken,
@@ -256,10 +259,13 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return Refresh(outputName, killToken, stopToken);
+        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
-    public bool RemuxNonMkvContainer(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemuxNonMkvContainerAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Make sure that MKV named files are Matroska containers
         if (MkvMergeProps.IsContainerMkv())
@@ -295,7 +301,7 @@ public class ProcessFile
         );
 
         // ReMux the file, use the new filename
-        (bool success, string outputName, bool rejected) = Convert.ReMuxToMkvRejected(
+        (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
             FileInfo.FullName,
             MkvMergeProps,
             killToken,
@@ -314,7 +320,7 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return Refresh(outputName, killToken, stopToken);
+        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
     public bool HasMetadataErrors() =>
@@ -353,7 +359,10 @@ public class ProcessFile
                 });
     }
 
-    public bool RepairMetadataErrors(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RepairMetadataErrorsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Flags an earlier run set that are still missing did not stick
         _trackFlagsDoNotStick ??=
@@ -383,7 +392,7 @@ public class ProcessFile
         }
 
         // Normalize invalid language tags in place, remuxing cannot fix these
-        if (!RepairLanguageTags(killToken, stopToken))
+        if (!await RepairLanguageTagsAsync(killToken, stopToken))
         {
             return false;
         }
@@ -396,7 +405,7 @@ public class ProcessFile
         }
 
         // Start with remuxing
-        if (!RepairMetadataRemux(killToken, stopToken))
+        if (!await RepairMetadataRemuxAsync(killToken, stopToken))
         {
             return false;
         }
@@ -409,7 +418,7 @@ public class ProcessFile
         }
 
         // Set track flags
-        if (!RepairMetadataFlags(killToken, stopToken))
+        if (!await RepairMetadataFlagsAsync(killToken, stopToken))
         {
             return false;
         }
@@ -493,7 +502,10 @@ public class ProcessFile
         return Language.Undefined;
     }
 
-    public bool RepairLanguageTags(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RepairLanguageTagsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Invalid tags cannot be fixed by remuxing as mkvmerge preserves them, set them in place
         // Use MkvMerge for IETF language tags
@@ -524,16 +536,13 @@ public class ProcessFile
 
         // Include undefined to overwrite the invalid tag
         if (
-            !Tools
-                .MkvPropEdit.SetTrackLanguageAsync(
-                    FileInfo.FullName,
-                    selectMediaProps.Selected,
-                    killToken,
-                    stopToken,
-                    includeUndefined: true
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvPropEdit.SetTrackLanguageAsync(
+                FileInfo.FullName,
+                selectMediaProps.Selected,
+                killToken,
+                stopToken,
+                includeUndefined: true
+            )
         )
         {
             // Error
@@ -543,17 +552,17 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.SetLanguage;
-        if (!Refresh(true, killToken, stopToken))
+        if (!await RefreshAsync(true, killToken, stopToken))
         {
             return false;
         }
 
         // Stop if the tags are still invalid
         return !MkvMergeProps.GetTrackList().Exists(HasInvalidLanguageTag)
-            || SetVerifyFailed("setting language tags", killToken, stopToken);
+            || await SetVerifyFailedAsync("setting language tags", killToken, stopToken);
     }
 
-    private bool SetVerifyFailed(
+    private async Task<bool> SetVerifyFailedAsync(
         string operation,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -569,13 +578,16 @@ public class ProcessFile
         _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
         _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;
         SetInvalid("Verify failed");
-        _ = SaveState(killToken, stopToken);
+        _ = await SaveStateAsync(killToken, stopToken);
 
         // Always returns false to signal the repair did not succeed
         return false;
     }
 
-    public bool RepairMetadataRemux(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RepairMetadataRemuxAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Conditional
         if (!Program.Config.ProcessOptions.ReMux)
@@ -632,8 +644,18 @@ public class ProcessFile
         // Conditional with tracks or all tracks
         (bool success, string outputName) =
             selectMediaProps.NotSelected.Count > 0
-                ? Convert.ReMuxToMkv(FileInfo.FullName, selectMediaProps, killToken, stopToken)
-                : Convert.ReMuxToMkv(FileInfo.FullName, MkvMergeProps, killToken, stopToken);
+                ? await Convert.ReMuxToMkvAsync(
+                    FileInfo.FullName,
+                    selectMediaProps,
+                    killToken,
+                    stopToken
+                )
+                : await Convert.ReMuxToMkvAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                );
         if (!success)
         {
             // Error
@@ -643,7 +665,7 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        if (!Refresh(outputName, killToken, stopToken))
+        if (!await RefreshAsync(outputName, killToken, stopToken))
         {
             return false;
         }
@@ -651,7 +673,7 @@ public class ProcessFile
         // Stop if the remux did not resolve the errors it targets, else monitor mode loops
         (removeErrors, remuxErrors, setLanguageErrors) = GetRemuxErrors();
         return (!removeErrors && !remuxErrors && !setLanguageErrors)
-            || SetVerifyFailed("remuxing", killToken, stopToken);
+            || await SetVerifyFailedAsync("remuxing", killToken, stopToken);
     }
 
     // SetLanguage needs a remux only when SetIetfLanguageTags is enabled
@@ -663,7 +685,7 @@ public class ProcessFile
                 && HasMetadataErrors(TrackProps.ActionsType.SetLanguage)
         );
 
-    public bool RemuxRemoveExtraVideoTracks(
+    public async Task<bool> RemuxRemoveExtraVideoTracksAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -708,7 +730,7 @@ public class ProcessFile
         // ReMux the file
         Log.Information("Remux to remove extra video tracks : {FileName}", FileInfo.FullName);
         selectMediaProps.WriteLine("Keep", "Remove");
-        (bool success, string outputName) = Convert.ReMuxToMkv(
+        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
             killToken,
@@ -723,10 +745,13 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return Refresh(outputName, killToken, stopToken);
+        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
-    public bool RepairMetadataFlags(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RepairMetadataFlagsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Conditional
         if (!Program.Config.ProcessOptions.SetTrackFlags)
@@ -780,15 +805,12 @@ public class ProcessFile
                 .Any(item => item.Actions.HasFlag(TrackProps.ActionsType.SetFlags))
         );
         if (
-            !Tools
-                .MkvPropEdit.SetTrackFlagsAsync(
-                    FileInfo.FullName,
-                    MkvMergeProps,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvPropEdit.SetTrackFlagsAsync(
+                FileInfo.FullName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -798,7 +820,7 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.SetFlags;
-        if (!Refresh(true, killToken, stopToken))
+        if (!await RefreshAsync(true, killToken, stopToken))
         {
             return false;
         }
@@ -815,7 +837,10 @@ public class ProcessFile
         return true;
     }
 
-    public bool RepairDefaultFlags(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RepairDefaultFlagsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Conditional
         if (!Program.Config.ProcessOptions.SetTrackFlags)
@@ -855,15 +880,12 @@ public class ProcessFile
         Log.Information("Clearing redundant Default flags : {FileName}", FileInfo.FullName);
         clearList.ForEach(item => item.WriteLine("Default"));
         if (
-            !Tools
-                .MkvPropEdit.ClearDefaultFlagsAsync(
-                    FileInfo.FullName,
-                    clearList,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvPropEdit.ClearDefaultFlagsAsync(
+                FileInfo.FullName,
+                clearList,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -873,7 +895,7 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ClearedDefaultFlags;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
     // Select the Default-flagged tracks to clear, leaving at most one meaningful default per type
@@ -917,7 +939,10 @@ public class ProcessFile
         return [];
     }
 
-    public bool RepairMatroskaStructure(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RepairMatroskaStructureAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Conditional on Verify, this is a Direct Play verification check
         if (!Program.Config.ProcessOptions.Verify)
@@ -950,12 +975,12 @@ public class ProcessFile
         // Can we repair
         if (!Program.Config.VerifyOptions.AutoRepair || !Program.Config.ProcessOptions.ReMux)
         {
-            return SetVerifyFailed("Matroska structure check", killToken, stopToken);
+            return await SetVerifyFailedAsync("Matroska structure check", killToken, stopToken);
         }
 
         // Remux to rewrite the container structure
         Log.Information("Remux to repair Matroska structure : {FileName}", FileInfo.FullName);
-        (bool success, string outputName) = Convert.ReMuxToMkv(
+        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             MkvMergeProps,
             killToken,
@@ -970,14 +995,14 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        if (!Refresh(outputName, killToken, stopToken))
+        if (!await RefreshAsync(outputName, killToken, stopToken))
         {
             return false;
         }
 
         // Stop if the remux did not fix the structure, else monitor mode loops
         return MatroskaStructureValid().Valid
-            || SetVerifyFailed("Matroska structure remux", killToken, stopToken);
+            || await SetVerifyFailedAsync("Matroska structure remux", killToken, stopToken);
     }
 
     private (bool Valid, MatroskaStructure.SeekIndexIssue Issue) MatroskaStructureValid()
@@ -992,7 +1017,7 @@ public class ProcessFile
     public bool AnyTags() =>
         MkvMergeProps.AnyTags || FfProbeProps.AnyTags || MediaInfoProps.AnyTags;
 
-    public bool RemoveTags(
+    public async Task<bool> RemoveTagsAsync(
         CancellationToken killToken,
         CancellationToken stopToken,
         bool ignoreConfig = false
@@ -1005,7 +1030,7 @@ public class ProcessFile
         }
 
         // Remove attachments
-        if (!RemoveAttachments(killToken, stopToken))
+        if (!await RemoveAttachmentsAsync(killToken, stopToken))
         {
             // Error
             return false;
@@ -1039,10 +1064,12 @@ public class ProcessFile
 
         // Delete the tags
         if (
-            !Tools
-                .MkvPropEdit.ClearTagsAsync(FileInfo.FullName, MkvMergeProps, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvPropEdit.ClearTagsAsync(
+                FileInfo.FullName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -1052,10 +1079,13 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ClearedTags;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
-    public bool RemoveAttachments(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemoveAttachmentsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Any attachments, use MkvMergeInfo
         if (MkvMergeProps.Attachments == 0)
@@ -1082,15 +1112,12 @@ public class ProcessFile
 
         // Delete the attachments
         if (
-            !Tools
-                .MkvPropEdit.ClearAttachmentsAsync(
-                    FileInfo.FullName,
-                    MkvMergeProps,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvPropEdit.ClearAttachmentsAsync(
+                FileInfo.FullName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -1100,7 +1127,7 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.RemovedAttachments;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
     private bool AnyCoverArt() =>
@@ -1108,7 +1135,10 @@ public class ProcessFile
         || FfProbeProps.HasCovertArt()
         || MediaInfoProps.HasCovertArt();
 
-    public bool RemoveCoverArt(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemoveCoverArtAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Cover art an earlier run removed that a tool other than MkvMerge still reports remains
         _coverArtRemains ??=
@@ -1148,21 +1178,26 @@ public class ProcessFile
         // Process MkvMerge first, sometimes FfProbe detects attachments, and sometimes it detects video streams
 
         // Any MkvMergeInfo cover art
-        if (MkvMergeProps.HasCovertArt() && !RemoveCoverArtMkvMerge(killToken, stopToken))
+        if (
+            MkvMergeProps.HasCovertArt() && !await RemoveCoverArtMkvMergeAsync(killToken, stopToken)
+        )
         {
             // Error
             return false;
         }
 
         // Any FfProbe cover art
-        if (FfProbeProps.HasCovertArt() && !RemoveCoverArtFfProbe(killToken, stopToken))
+        if (FfProbeProps.HasCovertArt() && !await RemoveCoverArtFfProbeAsync(killToken, stopToken))
         {
             // Error
             return false;
         }
 
         // Any MediaInfo cover art
-        if (MediaInfoProps.HasCovertArt() && !RemoveCoverArtMediaInfo(killToken, stopToken))
+        if (
+            MediaInfoProps.HasCovertArt()
+            && !await RemoveCoverArtMediaInfoAsync(killToken, stopToken)
+        )
         {
             // Error
             return false;
@@ -1185,10 +1220,13 @@ public class ProcessFile
         );
         _coverArtRemains = true;
         _sidecarFile.State |= SidecarFile.StatesType.RemovedCoverArt;
-        return SaveState(killToken, stopToken);
+        return await SaveStateAsync(killToken, stopToken);
     }
 
-    public bool RemoveCoverArtMediaInfo(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemoveCoverArtMediaInfoAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // MkvMerge has no track for this cover art, MkvMerge cover art is removed by track
         if (!MediaInfoProps.HasCovertArt() || MkvMergeProps.HasCovertArt())
@@ -1205,7 +1243,7 @@ public class ProcessFile
         );
 
         // Remove attachments in place, if any
-        if (!RemoveAttachments(killToken, stopToken))
+        if (!await RemoveAttachmentsAsync(killToken, stopToken))
         {
             // Error
             return false;
@@ -1220,7 +1258,7 @@ public class ProcessFile
 
         // MkvMerge drops attachments by default, the FfMpeg remux fallback would keep them
         Log.Information("Removing Cover Art from media file : {FileName}", FileInfo.FullName);
-        if (!Convert.ReMux(FileInfo.FullName, killToken, stopToken))
+        if (!await Convert.ReMuxAsync(FileInfo.FullName, killToken, stopToken))
         {
             // Error
             return false;
@@ -1230,10 +1268,13 @@ public class ProcessFile
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
         _sidecarFile.State |= SidecarFile.StatesType.RemovedCoverArt;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
-    public bool RemoveCoverArtFfProbe(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemoveCoverArtFfProbeAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Any FfProbeInfo cover art
         if (!FfProbeProps.HasCovertArt())
@@ -1243,7 +1284,7 @@ public class ProcessFile
         }
 
         // Remove attachments, if any
-        if (!RemoveAttachments(killToken, stopToken))
+        if (!await RemoveAttachmentsAsync(killToken, stopToken))
         {
             // Error
             return false;
@@ -1257,7 +1298,7 @@ public class ProcessFile
         }
 
         // Remove tags, if any
-        if (!RemoveTags(killToken, stopToken, true))
+        if (!await RemoveTagsAsync(killToken, stopToken, true))
         {
             // Error
             return false;
@@ -1267,7 +1308,10 @@ public class ProcessFile
         return true;
     }
 
-    public bool RemoveCoverArtMkvMerge(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemoveCoverArtMkvMergeAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Any MkvMergeInfo cover art
         if (!MkvMergeProps.HasCovertArt())
@@ -1305,7 +1349,7 @@ public class ProcessFile
         selectMediaProps.WriteLine("Keep", "Remove");
 
         // ReMux and only keep the selected tracks
-        (bool success, string outputName) = Convert.ReMuxToMkv(
+        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
             killToken,
@@ -1321,10 +1365,13 @@ public class ProcessFile
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
         _sidecarFile.State |= SidecarFile.StatesType.RemovedCoverArt;
-        return Refresh(outputName, killToken, stopToken);
+        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
-    public bool SetUnknownLanguageTracks(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> SetUnknownLanguageTracksAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Conditional
         if (!Program.Config.ProcessOptions.SetUnknownLanguage)
@@ -1364,15 +1411,12 @@ public class ProcessFile
 
         // Set languages
         if (
-            !Tools
-                .MkvPropEdit.SetTrackLanguageAsync(
-                    FileInfo.FullName,
-                    selectMediaProps.Selected,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvPropEdit.SetTrackLanguageAsync(
+                FileInfo.FullName,
+                selectMediaProps.Selected,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -1382,10 +1426,10 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.SetLanguage;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
-    public bool RemoveUnwantedLanguageTracks(
+    public async Task<bool> RemoveUnwantedLanguageTracksAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -1420,7 +1464,7 @@ public class ProcessFile
         selectMediaProps.WriteLine("Keep", "Remove");
 
         // ReMux and only keep the selected tracks
-        (bool success, string outputName) = Convert.ReMuxToMkv(
+        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
             killToken,
@@ -1435,10 +1479,13 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return Refresh(outputName, killToken, stopToken);
+        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
-    public bool RemoveDuplicateTracks(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemoveDuplicateTracksAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Conditional
         if (!Program.Config.ProcessOptions.RemoveDuplicateTracks)
@@ -1470,7 +1517,7 @@ public class ProcessFile
         selectMediaProps.WriteLine("Keep", "Remove");
 
         // ReMux and only keep the specified tracks
-        (bool success, string outputName) = Convert.ReMuxToMkv(
+        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
             killToken,
@@ -1485,10 +1532,14 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return Refresh(outputName, killToken, stopToken);
+        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
-    private (bool Success, VideoProps? VideoProps, FfMpegIdetInfo? IdetInfo) FindInterlacedTracks(
+    private async Task<(
+        bool Success,
+        VideoProps? VideoProps,
+        FfMpegIdetInfo? IdetInfo
+    )> FindInterlacedTracksAsync(
         bool conditional,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -1540,7 +1591,7 @@ public class ProcessFile
         // Count the frame types using the idet filter
         _interlaceRescan = false;
         bool counted;
-        (counted, idetInfo) = GetIdetInfo(killToken, stopToken);
+        (counted, idetInfo) = await GetIdetInfoAsync(killToken, stopToken);
         if (!counted)
         {
             // Error, an idet execution or parse failure is unexpected, abort the file so the bug surfaces
@@ -1576,7 +1627,11 @@ public class ProcessFile
             // Not interlaced, clear the idet info so the caller does not treat it as a detection
             idetInfo = null;
             return (
-                SetScanned(SidecarFile.StatesType.ScannedInterlace, killToken, stopToken),
+                await SetScannedAsync(
+                    SidecarFile.StatesType.ScannedInterlace,
+                    killToken,
+                    stopToken
+                ),
                 videoProps,
                 idetInfo
             );
@@ -1588,7 +1643,7 @@ public class ProcessFile
         return (true, videoProps, idetInfo);
     }
 
-    private (bool Success, VideoProps? VideoProps) FindClosedCaptionTracks(
+    private async Task<(bool Success, VideoProps? VideoProps)> FindClosedCaptionTracksAsync(
         bool conditional,
         CancellationToken killToken,
         CancellationToken stopToken,
@@ -1633,10 +1688,7 @@ public class ProcessFile
         // Detect closed captions embedded in the video stream
         Log.Information("Finding Closed Captions in video stream : {FileName}", FileInfo.FullName);
         if (
-            Tools
-                .FfProbe.GetClosedCaptionsAsync(FileInfo.FullName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            await Tools.FfProbe.GetClosedCaptionsAsync(FileInfo.FullName, killToken, stopToken)
             is not { } hasClosedCaptions
         )
         {
@@ -1660,22 +1712,26 @@ public class ProcessFile
         return (
             !recordScan
                 || Program.Options.QuickScan
-                || SetScanned(SidecarFile.StatesType.ScannedCaptions, killToken, stopToken),
+                || await SetScannedAsync(
+                    SidecarFile.StatesType.ScannedCaptions,
+                    killToken,
+                    stopToken
+                ),
             videoProps
         );
     }
 
-    private bool SetScanned(
+    private async Task<bool> SetScannedAsync(
         SidecarFile.StatesType scanned,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         _sidecarFile.State |= scanned;
-        return SaveState(killToken, stopToken);
+        return await SaveStateAsync(killToken, stopToken);
     }
 
-    public bool DeInterlace(
+    public async Task<bool> DeInterlaceAsync(
         bool conditional,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -1688,11 +1744,8 @@ public class ProcessFile
         }
 
         // Do we have any interlaced video
-        (bool found, VideoProps? videoProps, FfMpegIdetInfo? idetInfo) = FindInterlacedTracks(
-            conditional,
-            killToken,
-            stopToken
-        );
+        (bool found, VideoProps? videoProps, FfMpegIdetInfo? idetInfo) =
+            await FindInterlacedTracksAsync(conditional, killToken, stopToken);
         if (!found)
         {
             // Error
@@ -1749,7 +1802,7 @@ public class ProcessFile
         // Create a temp filename for the deinterlaced output
         string deintName = Path.ChangeExtension(FileInfo.FullName, ".tmp9");
         Debug.Assert(FileInfo.FullName != deintName);
-        if (!ConvertUsingHandBrake(deintName, true, killToken, stopToken))
+        if (!await ConvertUsingHandBrakeAsync(deintName, true, killToken, stopToken))
         {
             Log.Error("Failed to deinterlace interlaced media : {FileName}", FileInfo.FullName);
             return false;
@@ -1763,10 +1816,13 @@ public class ProcessFile
         _sidecarFile.State |= SidecarFile.StatesType.DeInterlaced;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
         _sidecarFile.State &= ~SidecarFile.VerifyStates;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
-    public bool DeInterlaceAfterRepair(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> DeInterlaceAfterRepairAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Verified stays unsaved while the rescan is pending, so an interrupted rescan scans again next run
         if (!_interlaceRescan)
@@ -1774,7 +1830,7 @@ public class ProcessFile
             return true;
         }
         _interlaceScanSkipped = false;
-        if (!DeInterlace(true, killToken, stopToken))
+        if (!await DeInterlaceAsync(true, killToken, stopToken))
         {
             return false;
         }
@@ -1795,10 +1851,10 @@ public class ProcessFile
             return true;
         }
         _sidecarFile.State |= SidecarFile.StatesType.Verified;
-        return SaveState(killToken, stopToken);
+        return await SaveStateAsync(killToken, stopToken);
     }
 
-    public bool RemoveClosedCaptions(
+    public async Task<bool> RemoveClosedCaptionsAsync(
         bool conditional,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -1811,7 +1867,7 @@ public class ProcessFile
         }
 
         // Do we have any closed captions
-        (bool found, VideoProps? videoProps) = FindClosedCaptionTracks(
+        (bool found, VideoProps? videoProps) = await FindClosedCaptionTracksAsync(
             conditional,
             killToken,
             stopToken
@@ -1889,16 +1945,13 @@ public class ProcessFile
         // Remove Closed Captions
         Log.Information("Removing closed captions using FfMpeg : {FileName}", FileInfo.FullName);
         if (
-            !Tools
-                .FfMpeg.RemoveNalUnitsAsync(
-                    FileInfo.FullName,
-                    nalUnit,
-                    tempName,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.FfMpeg.RemoveNalUnitsAsync(
+                FileInfo.FullName,
+                nalUnit,
+                tempName,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -1912,8 +1965,13 @@ public class ProcessFile
 
         // ReMux using MkvMerge after FfMpeg encoding
         if (
-            !Convert.ReMux(tempName, killToken, stopToken)
-            || !Convert.RestoreLanguageTags(tempName, MkvMergeProps, killToken, stopToken)
+            !await Convert.ReMuxAsync(tempName, killToken, stopToken)
+            || !await Convert.RestoreLanguageTagsAsync(
+                tempName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -1928,10 +1986,13 @@ public class ProcessFile
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ClearedCaptions;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
-    public bool RemoveSubtitles(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RemoveSubtitlesAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Only called by MkvProcess, not currently used in Process logic
 
@@ -1958,10 +2019,12 @@ public class ProcessFile
 
         // Remove Subtitles
         if (
-            !Tools
-                .MkvMerge.RemoveSubtitlesAsync(FileInfo.FullName, tempName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvMerge.RemoveSubtitlesAsync(
+                FileInfo.FullName,
+                tempName,
+                killToken,
+                stopToken
+            )
         )
         {
             // Error
@@ -1976,10 +2039,14 @@ public class ProcessFile
         // Refresh
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
-    public bool ReEncode(bool conditional, CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> ReEncodeAsync(
+        bool conditional,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Conditional
         if (conditional && !Program.Config.ProcessOptions.ReEncode)
@@ -2027,7 +2094,7 @@ public class ProcessFile
         selectMediaProps.WriteLine("ReEncode", "Passthrough");
 
         // ReEncode selected tracks, the FfMpeg map keeps the original track order
-        (bool success, string outputName) = Convert.ConvertToMkv(
+        (bool success, string outputName) = await Convert.ConvertToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
             MkvMergeProps,
@@ -2047,7 +2114,7 @@ public class ProcessFile
         _sidecarFile.State |= SidecarFile.StatesType.ReEncoded;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
         _sidecarFile.State &= ~SidecarFile.VerifyStates;
-        return Refresh(outputName, killToken, stopToken);
+        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
     public bool VerifyTrackCounts()
@@ -2088,7 +2155,7 @@ public class ProcessFile
         return true;
     }
 
-    public (bool Verified, bool CanRepair) Verify(
+    public async Task<(bool Verified, bool CanRepair)> VerifyAsync(
         bool conditional,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2129,27 +2196,28 @@ public class ProcessFile
         _ = VerifyHdrProfile();
 
         // Verify bitrate, sets or clears the BitrateExceeded state
-        _bitrateToolError = !VerifyBitrate(killToken, stopToken);
+        _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
 
         // Verify media streams, VerifyAndRepair() stops on a tool error before it reads canRepair
         canRepair = true;
-        _lastVerifyResult = VerifyMediaStreams(FileInfo, killToken, stopToken);
+        _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
 
         // Deterministic: pass only when clean, a timestamp-only or decode result is a repairable failure
         return (_lastVerifyResult == VerifyResult.Clean, canRepair);
     }
 
-    public static VerifyResult VerifyMediaStreams(
+    public static async Task<VerifyResult> VerifyMediaStreamsAsync(
         FileInfo fileInfo,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Verify
-        VerifyResult verifyResult = Tools
-            .FfMpeg.VerifyMediaAsync(fileInfo.FullName, killToken, stopToken)
-            .GetAwaiter()
-            .GetResult();
+        VerifyResult verifyResult = await Tools.FfMpeg.VerifyMediaAsync(
+            fileInfo.FullName,
+            killToken,
+            stopToken
+        );
 
         // Log the classified outcome so a failure is diagnosable, unless it was a cancellation
         if (!stopToken.IsCancellationRequested)
@@ -2185,7 +2253,7 @@ public class ProcessFile
         : ToolErrorScope.SignalCount > 0 ? "Tool signal"
         : null;
 
-    public bool HandleFailedFile(
+    public async Task<bool> HandleFailedFileAsync(
         string failedOperation,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2228,11 +2296,11 @@ public class ProcessFile
             }
         }
 
-        SetProcessFailed(failedOperation, killToken, stopToken);
+        await SetProcessFailedAsync(failedOperation, killToken, stopToken);
         return false;
     }
 
-    private void SetProcessFailed(
+    private async Task SetProcessFailedAsync(
         string failedOperation,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2257,7 +2325,7 @@ public class ProcessFile
             FileInfo.FullName
         );
         _sidecarFile.State |= SidecarFile.StatesType.ProcessFailed;
-        if (!SaveState(killToken, stopToken))
+        if (!await SaveStateAsync(killToken, stopToken))
         {
             Log.Error("Failed to save ProcessFailed state : {FileName}", FileInfo.FullName);
         }
@@ -2293,7 +2361,10 @@ public class ProcessFile
         return true;
     }
 
-    public bool VerifyAndRepair(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> VerifyAndRepairAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         if (!Program.Config.ProcessOptions.Verify)
         {
@@ -2301,7 +2372,7 @@ public class ProcessFile
         }
 
         // Verify (verify does not set any state, it just tests state)
-        (bool verified, bool canRepair) = Verify(true, killToken, stopToken);
+        (bool verified, bool canRepair) = await VerifyAsync(true, killToken, stopToken);
         if (verified)
         {
             // A pending interlace rescan saves Verified once it finds the file progressive
@@ -2321,7 +2392,7 @@ public class ProcessFile
                 Debug.Assert(!_sidecarFile.State.HasFlag(SidecarFile.StatesType.RepairFailed));
 
                 // Update state
-                return SaveState(killToken, stopToken);
+                return await SaveStateAsync(killToken, stopToken);
             }
 
             // Done
@@ -2363,7 +2434,7 @@ public class ProcessFile
                 _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;
 
                 // Update state
-                _ = SaveState(killToken, stopToken);
+                _ = await SaveStateAsync(killToken, stopToken);
             }
 
             // Error
@@ -2376,12 +2447,12 @@ public class ProcessFile
         // Non-monotonic DTS takes the timestamp repair ladder
         if (_lastVerifyResult == VerifyResult.TimestampOnly)
         {
-            return RepairTimestampsAndSetState(killToken, stopToken);
+            return await RepairTimestampsAndSetStateAsync(killToken, stopToken);
         }
 
         // Attempt repair, if repair fails the original file will not be modified
         int toolErrors = ToolErrorScope.Count;
-        (bool repaired, bool reEncoded) = RepairAndReVerify(false, killToken, stopToken);
+        (bool repaired, bool reEncoded) = await RepairAndReVerifyAsync(false, killToken, stopToken);
 
         // Cancel requested
         if (stopToken.IsCancellationRequested)
@@ -2406,17 +2477,17 @@ public class ProcessFile
             _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;
 
             // Update state
-            _ = SaveState(killToken, stopToken);
+            _ = await SaveStateAsync(killToken, stopToken);
 
             // Error
             return false;
         }
 
         // Verified and repaired state
-        return SetRepairedState(reEncoded, killToken, stopToken);
+        return await SetRepairedStateAsync(reEncoded, killToken, stopToken);
     }
 
-    private bool SetRepairedState(
+    private async Task<bool> SetRepairedStateAsync(
         bool reEncoded,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2433,7 +2504,7 @@ public class ProcessFile
         _sidecarFile.State &= ~SidecarFile.StatesType.PostDecodeTimestamps;
         _sidecarFile.State &= ~SidecarFile.StatesType.ProcessFailed;
         ChangeCount++;
-        if (!Refresh(true, killToken, stopToken))
+        if (!await RefreshAsync(true, killToken, stopToken))
         {
             return false;
         }
@@ -2441,16 +2512,19 @@ public class ProcessFile
         // A re-encode changes the bitrate, measure the refreshed media again
         if (reEncoded)
         {
-            _bitrateToolError = !VerifyBitrate(killToken, stopToken);
+            _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
         }
         if (_bitrateToolError)
         {
             _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
         }
-        return SaveState(killToken, stopToken);
+        return await SaveStateAsync(killToken, stopToken);
     }
 
-    private bool VerifyBitrate(CancellationToken killToken, CancellationToken stopToken)
+    private async Task<bool> VerifyBitrateAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Skip if no bitrate limit
         if (Program.Config.VerifyOptions.MaximumBitrate == 0)
@@ -2471,7 +2545,7 @@ public class ProcessFile
         // Calculate bitrate, a failure is a warning and keeps the last measured state
         // Return false only when a tool error ended the analysis
         int toolErrors = ToolErrorScope.Count;
-        if (GetBitrateInfo(killToken, stopToken) is not { } bitrateInfo)
+        if (await GetBitrateInfoAsync(killToken, stopToken) is not { } bitrateInfo)
         {
             Log.Warning("Failed to calculate bitrate info : {FileName}", FileInfo.FullName);
             return ToolErrorScope.Count == toolErrors;
@@ -2591,7 +2665,7 @@ public class ProcessFile
         return true;
     }
 
-    private (bool Repaired, bool ReEncoded) RepairAndReVerify(
+    private async Task<(bool Repaired, bool ReEncoded)> RepairAndReVerifyAsync(
         bool remuxOnly,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2632,7 +2706,7 @@ public class ProcessFile
 
         // Tier 1: a plain remux rewrites the container and its timestamps, clearing a demux-visible break
         // such as a non-monotonic DTS without re-encoding; it cannot fix decode-level corruption
-        if (TryRemuxRepair(killToken, stopToken))
+        if (await TryRemuxRepairAsync(killToken, stopToken))
         {
             Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
             return (true, false);
@@ -2662,17 +2736,17 @@ public class ProcessFile
             "Attempting media repair by reencoding using FfMpeg : {FileName}",
             FileInfo.FullName
         );
-        if (
-            Tools
-                .FfMpeg.ConvertToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
-        )
+        if (await Tools.FfMpeg.ConvertToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken))
         {
             // ReMux using MkvMerge after FfMpeg encoding
             if (
-                !Convert.ReMux(tempName, killToken, stopToken)
-                || !Convert.RestoreLanguageTags(tempName, MkvMergeProps, killToken, stopToken)
+                !await Convert.ReMuxAsync(tempName, killToken, stopToken)
+                || !await Convert.RestoreLanguageTagsAsync(
+                    tempName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
             )
             {
                 // Failed
@@ -2699,7 +2773,7 @@ public class ProcessFile
                 "Attempting media repair by reencoding using HandBrake : {FileName}",
                 FileInfo.FullName
             );
-            if (!ConvertUsingHandBrake(tempName, false, killToken, stopToken))
+            if (!await ConvertUsingHandBrakeAsync(tempName, false, killToken, stopToken))
             {
                 // Cancel requested
                 if (stopToken.IsCancellationRequested)
@@ -2717,7 +2791,10 @@ public class ProcessFile
 
         // Require a clean re-verify, accepting a timestamp-only result would mark a file Verified that
         // still fails verification, and a future run would skip it as already verified
-        if (VerifyMediaStreams(new FileInfo(tempName), killToken, stopToken) != VerifyResult.Clean)
+        if (
+            await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
+            != VerifyResult.Clean
+        )
         {
             // Failed
             File.Delete(tempName);
@@ -2735,7 +2812,7 @@ public class ProcessFile
     }
 
     // Returns false only on cancel, the scan reports and never blocks the HandBrake run
-    private bool ReportClosedCaptionsDropped(
+    private async Task<bool> ReportClosedCaptionsDroppedAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -2754,7 +2831,7 @@ public class ProcessFile
         VideoProps? captionVideo;
         using (ToolErrorScope.BeginScope())
         {
-            (scanned, captionVideo) = FindClosedCaptionTracks(
+            (scanned, captionVideo) = await FindClosedCaptionTracksAsync(
                 false,
                 killToken,
                 stopToken,
@@ -2786,14 +2863,14 @@ public class ProcessFile
 
     // HandBrake drops WebVTT subtitles, the IETF tags, and embedded closed captions
     // It encodes without subtitles, MkvMerge merges the original subtitles back, and the tags are restored
-    private bool ConvertUsingHandBrake(
+    private async Task<bool> ConvertUsingHandBrakeAsync(
         string outputName,
         bool deInterlace,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
-        if (!ReportClosedCaptionsDropped(killToken, stopToken))
+        if (!await ReportClosedCaptionsDroppedAsync(killToken, stopToken))
         {
             return false;
         }
@@ -2801,16 +2878,13 @@ public class ProcessFile
         string handBrakeName = Path.ChangeExtension(FileInfo.FullName, ".tmp8");
         Debug.Assert(FileInfo.FullName != handBrakeName);
         if (
-            !Tools
-                .HandBrake.ConvertToMkvAsync(
-                    FileInfo.FullName,
-                    handBrakeName,
-                    deInterlace,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.HandBrake.ConvertToMkvAsync(
+                FileInfo.FullName,
+                handBrakeName,
+                deInterlace,
+                killToken,
+                stopToken
+            )
         )
         {
             File.Delete(handBrakeName);
@@ -2821,10 +2895,12 @@ public class ProcessFile
         if (MkvMergeProps.Subtitle.Count == 0)
         {
             Log.Information("Remuxing the HandBrake output : {FileName}", FileInfo.FullName);
-            merged = Tools
-                .MkvMerge.ReMuxToMkvAsync(handBrakeName, outputName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult();
+            merged = await Tools.MkvMerge.ReMuxToMkvAsync(
+                handBrakeName,
+                outputName,
+                killToken,
+                stopToken
+            );
         }
         else
         {
@@ -2834,17 +2910,14 @@ public class ProcessFile
                 "Remuxing subtitles and the HandBrake output : {FileName}",
                 FileInfo.FullName
             );
-            merged = Tools
-                .MkvMerge.MergeToMkvAsync(
-                    handBrakeName,
-                    FileInfo.FullName,
-                    subtitleProps,
-                    outputName,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult();
+            merged = await Tools.MkvMerge.MergeToMkvAsync(
+                handBrakeName,
+                FileInfo.FullName,
+                subtitleProps,
+                outputName,
+                killToken,
+                stopToken
+            );
         }
         File.Delete(handBrakeName);
         if (!merged)
@@ -2854,7 +2927,7 @@ public class ProcessFile
             return false;
         }
         if (
-            !Convert.RestoreLanguageTags(
+            !await Convert.RestoreLanguageTagsAsync(
                 outputName,
                 Convert.GetHandBrakeTrackOrder(MkvMergeProps),
                 killToken,
@@ -2868,7 +2941,10 @@ public class ProcessFile
         return true;
     }
 
-    private bool TryRemuxRepair(CancellationToken killToken, CancellationToken stopToken)
+    private async Task<bool> TryRemuxRepairAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Remux to a temp file, only replace the original if the re-verify is clean
         string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp11");
@@ -2879,10 +2955,7 @@ public class ProcessFile
             FileInfo.FullName
         );
         if (
-            !Tools
-                .MkvMerge.ReMuxToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.MkvMerge.ReMuxToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken)
         )
         {
             File.Delete(tempName);
@@ -2890,7 +2963,10 @@ public class ProcessFile
         }
 
         // Require a clean re-verify before replacing the original
-        if (VerifyMediaStreams(new FileInfo(tempName), killToken, stopToken) != VerifyResult.Clean)
+        if (
+            await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
+            != VerifyResult.Clean
+        )
         {
             File.Delete(tempName);
             return false;
@@ -2901,7 +2977,10 @@ public class ProcessFile
         return true;
     }
 
-    public bool RepairTimestamps(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> RepairTimestampsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Only process Matroska files, the audio timestamp repair does not require a video stream
         if (!SidecarFile.IsMkvFile(FileInfo.FullName))
@@ -2910,7 +2989,7 @@ public class ProcessFile
         }
 
         // Classify the current verify state
-        _lastVerifyResult = VerifyMediaStreams(FileInfo, killToken, stopToken);
+        _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
 
         // Cancel requested
         if (stopToken.IsCancellationRequested)
@@ -2927,10 +3006,10 @@ public class ProcessFile
                 _sidecarFile.State &= ~SidecarFile.StatesType.RepairFailed;
                 _sidecarFile.State &= ~SidecarFile.StatesType.PostDecodeTimestamps;
                 _sidecarFile.State &= ~SidecarFile.StatesType.ProcessFailed;
-                return SaveState(killToken, stopToken);
+                return await SaveStateAsync(killToken, stopToken);
             case VerifyResult.TimestampOnly:
                 // Detected non-monotonic DTS, run the timestamp repair ladder
-                return RepairTimestampsAndSetState(killToken, stopToken);
+                return await RepairTimestampsAndSetStateAsync(killToken, stopToken);
             case VerifyResult.DecodeError:
                 // Genuine decode corruption, not repairable here, leave the state unchanged
                 return true;
@@ -2942,7 +3021,7 @@ public class ProcessFile
         }
     }
 
-    private bool RepairTimestampsAndSetState(
+    private async Task<bool> RepairTimestampsAndSetStateAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -2955,7 +3034,7 @@ public class ProcessFile
             || ToolErrorScope.SignalCount > 0;
 
         // A failed packet analysis falls back to the remux and re-encode tiers
-        DtsInfo? dtsInfo = GetPacketAnalysis(false, killToken, stopToken)?.DtsInfo;
+        DtsInfo? dtsInfo = (await GetPacketAnalysisAsync(false, killToken, stopToken))?.DtsInfo;
         if (dtsInfo == null)
         {
             if (ToolFailed())
@@ -2967,7 +3046,7 @@ public class ProcessFile
 
         // Escalate from setts to remux to re-encode, and the first clean re-verify wins
         // A post-decode only DTS stops after the remux
-        (bool repaired, bool residualPostDecode) = TryLosslessTimestampRepair(
+        (bool repaired, bool residualPostDecode) = await TryLosslessTimestampRepairAsync(
             dtsInfo,
             killToken,
             stopToken
@@ -2975,10 +3054,10 @@ public class ProcessFile
         bool postDecodeOnly = residualPostDecode || DtsInfo.IsPostDecodeOnly(dtsInfo);
         (bool ladderRepaired, bool reEncoded) = repaired
             ? (true, false)
-            : RepairAndReVerify(postDecodeOnly, killToken, stopToken);
+            : await RepairAndReVerifyAsync(postDecodeOnly, killToken, stopToken);
         if (ladderRepaired)
         {
-            return SetRepairedState(reEncoded, killToken, stopToken);
+            return await SetRepairedStateAsync(reEncoded, killToken, stopToken);
         }
         if (ToolFailed())
         {
@@ -3002,11 +3081,11 @@ public class ProcessFile
         {
             SetInvalid("Repair failed");
         }
-        _ = SaveState(killToken, stopToken);
+        _ = await SaveStateAsync(killToken, stopToken);
         return false;
     }
 
-    private (bool Repaired, bool ResidualPostDecode) TryLosslessTimestampRepair(
+    private async Task<(bool Repaired, bool ResidualPostDecode)> TryLosslessTimestampRepairAsync(
         DtsInfo? dtsInfo,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -3025,10 +3104,12 @@ public class ProcessFile
         // Decision to modify the media, log once at Warning before the rewrite so it shows at Warning level
         Log.Warning("Repairing non-monotonic DTS timestamps : {FileName}", FileInfo.FullName);
         if (
-            !Tools
-                .FfMpeg.SetTimestampsAsync(FileInfo.FullName, tempName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.FfMpeg.SetTimestampsAsync(
+                FileInfo.FullName,
+                tempName,
+                killToken,
+                stopToken
+            )
         )
         {
             File.Delete(tempName);
@@ -3036,19 +3117,26 @@ public class ProcessFile
         }
 
         // The MkvMerge pass drops tags and attachments like every other rewrite, and the gate judges its output
-        if (!Convert.ReMux(tempName, killToken, stopToken))
+        if (!await Convert.ReMuxAsync(tempName, killToken, stopToken))
         {
             File.Delete(tempName);
             return (false, false);
         }
 
         // Reject unless the payload is byte-identical and the result verifies clean
-        if (!TimestampRepairRegressionGate(FileInfo.FullName, tempName, killToken, stopToken))
+        if (
+            !await TimestampRepairRegressionGateAsync(
+                FileInfo.FullName,
+                tempName,
+                killToken,
+                stopToken
+            )
+        )
         {
             File.Delete(tempName);
             return (false, false);
         }
-        VerifyResult verifyResult = VerifyMediaStreams(
+        VerifyResult verifyResult = await VerifyMediaStreamsAsync(
             new FileInfo(tempName),
             killToken,
             stopToken
@@ -3058,12 +3146,13 @@ public class ProcessFile
             // A timestamp failure left after setts cleared every demux-visible DTS arises after decode
             bool residualPostDecode =
                 verifyResult == VerifyResult.TimestampOnly
-                && GetPacketAnalysis(tempName, false, killToken, stopToken) is { } residualAnalysis
+                && await GetPacketAnalysisAsync(tempName, false, killToken, stopToken)
+                    is { } residualAnalysis
                 && DtsInfo.IsPostDecodeOnly(residualAnalysis.DtsInfo);
             File.Delete(tempName);
             return (false, residualPostDecode);
         }
-        if (!Convert.RestoreLanguageTags(tempName, MkvMergeProps, killToken, stopToken))
+        if (!await Convert.RestoreLanguageTagsAsync(tempName, MkvMergeProps, killToken, stopToken))
         {
             File.Delete(tempName);
             return (false, false);
@@ -3079,7 +3168,7 @@ public class ProcessFile
     // perceptibility threshold, so the repair never introduces audible drift
     private const double SyncToleranceSeconds = 0.040;
 
-    private static bool TimestampRepairRegressionGate(
+    private static async Task<bool> TimestampRepairRegressionGateAsync(
         string original,
         string repaired,
         CancellationToken killToken,
@@ -3089,15 +3178,9 @@ public class ProcessFile
         // Payload must be byte-identical; the streamhash muxer hashes packet data only, not timestamps,
         // so a matching hash proves only the timestamps changed
         if (
-            Tools
-                .FfMpeg.GetStreamHashesAsync(original, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            await Tools.FfMpeg.GetStreamHashesAsync(original, killToken, stopToken)
                 is not { } beforeHash
-            || Tools
-                .FfMpeg.GetStreamHashesAsync(repaired, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            || await Tools.FfMpeg.GetStreamHashesAsync(repaired, killToken, stopToken)
                 is not { } afterHash
             || beforeHash.Count != afterHash.Count
             || !beforeHash.All(kvp =>
@@ -3110,22 +3193,17 @@ public class ProcessFile
 
         // Timing must be preserved; the streamhash proves the samples are identical but not where they
         // play, so verify no stream's start or duration moved beyond the A/V-sync tolerance
-        return TimestampRepairSyncPreserved(original, repaired, killToken, stopToken);
+        return await TimestampRepairSyncPreservedAsync(original, repaired, killToken, stopToken);
     }
 
-    private static bool TimestampRepairSyncPreserved(
+    private static async Task<bool> TimestampRepairSyncPreservedAsync(
         string original,
         string repaired,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        Tools.FfProbe.GetStreamTimingsAsync(original, killToken, stopToken).GetAwaiter().GetResult()
-            is { } before
-        && Tools
-            .FfProbe.GetStreamTimingsAsync(repaired, killToken, stopToken)
-            .GetAwaiter()
-            .GetResult()
-            is { } after
+        await Tools.FfProbe.GetStreamTimingsAsync(original, killToken, stopToken) is { } before
+        && await Tools.FfProbe.GetStreamTimingsAsync(repaired, killToken, stopToken) is { } after
         && before.Count == after.Count
         && before.All(kvp =>
             after.TryGetValue(kvp.Key, out (double Start, double Duration) other)
@@ -3139,7 +3217,7 @@ public class ProcessFile
         double.IsNaN(before) == double.IsNaN(after)
         && (double.IsNaN(before) || Math.Abs(after - before) <= SyncToleranceSeconds);
 
-    public bool SetLastWriteTimeUtc(
+    public async Task<bool> SetLastWriteTimeUtcAsync(
         DateTime lastWriteTimeUtc,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -3155,10 +3233,14 @@ public class ProcessFile
         File.SetLastWriteTimeUtc(FileInfo.FullName, lastWriteTimeUtc);
 
         // Refresh sidecar info
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
-    private bool Refresh(string fileName, CancellationToken killToken, CancellationToken stopToken)
+    private async Task<bool> RefreshAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Media filename changed
         // Compare case sensitive for Linux support
@@ -3172,14 +3254,22 @@ public class ProcessFile
         }
 
         // Refresh sidecar info
-        return Refresh(true, killToken, stopToken);
+        return await RefreshAsync(true, killToken, stopToken);
     }
 
     // Without a sidecar the state is not persisted, and a Refresh() would probe the unchanged media again
-    private bool SaveState(CancellationToken killToken, CancellationToken stopToken) =>
-        !Program.Config.ProcessOptions.UseSidecarFiles || Refresh(false, killToken, stopToken);
+    private async Task<bool> SaveStateAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        !Program.Config.ProcessOptions.UseSidecarFiles
+        || await RefreshAsync(false, killToken, stopToken);
 
-    private bool Refresh(bool modified, CancellationToken killToken, CancellationToken stopToken)
+    private async Task<bool> RefreshAsync(
+        bool modified,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Call Refresh() at each processing function exit
         // Set modified to true if the media file has been modified
@@ -3189,7 +3279,7 @@ public class ProcessFile
         if (Program.Config.ProcessOptions.UseSidecarFiles)
         {
             // Open will read, create, update
-            if (!_sidecarFile.Open(killToken, stopToken, modified))
+            if (!await _sidecarFile.OpenAsync(killToken, stopToken, modified))
             {
                 // Failed to read or create sidecar
                 return false;
@@ -3204,7 +3294,9 @@ public class ProcessFile
         }
 
         // Get info directly from tools
-        if (MediaProps.GetMediaProps(FileInfo, killToken, stopToken) is not { } toolProps)
+        if (
+            await MediaProps.GetMediaPropsAsync(FileInfo, killToken, stopToken) is not { } toolProps
+        )
         {
             return false;
         }
@@ -3251,10 +3343,12 @@ public class ProcessFile
         return true;
     }
 
-    public bool GetMediaProps(CancellationToken killToken, CancellationToken stopToken) =>
-        GetMediaProps(false, killToken, stopToken);
+    public Task<bool> GetMediaPropsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) => GetMediaPropsAsync(false, killToken, stopToken);
 
-    internal bool GetMediaProps(
+    internal async Task<bool> GetMediaPropsAsync(
         bool skipProcessFailed,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -3264,7 +3358,7 @@ public class ProcessFile
         Debug.Assert(SidecarFile.IsMkvFile(FileInfo));
 
         // Get media info, without a sidecar only the media tools can fail
-        if (!Refresh(false, killToken, stopToken))
+        if (!await RefreshAsync(false, killToken, stopToken))
         {
             Log.Error("Failed to get media tool info : {FileName}", FileInfo.FullName);
             if (!Program.Config.ProcessOptions.UseSidecarFiles || _sidecarFile.ToolInfoFailed)
@@ -3307,16 +3401,21 @@ public class ProcessFile
         return true;
     }
 
-    public BitrateInfo? GetBitrateInfo(CancellationToken killToken, CancellationToken stopToken) =>
-        GetPacketAnalysis(Program.Options.QuickScan, killToken, stopToken)?.BitrateInfo;
+    public async Task<BitrateInfo?> GetBitrateInfoAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        (
+            await GetPacketAnalysisAsync(Program.Options.QuickScan, killToken, stopToken)
+        )?.BitrateInfo;
 
-    public (BitrateInfo BitrateInfo, DtsInfo DtsInfo)? GetPacketAnalysis(
+    public Task<(BitrateInfo BitrateInfo, DtsInfo DtsInfo)?> GetPacketAnalysisAsync(
         bool quickScan,
         CancellationToken killToken,
         CancellationToken stopToken
-    ) => GetPacketAnalysis(FileInfo.FullName, quickScan, killToken, stopToken);
+    ) => GetPacketAnalysisAsync(FileInfo.FullName, quickScan, killToken, stopToken);
 
-    private (BitrateInfo BitrateInfo, DtsInfo DtsInfo)? GetPacketAnalysis(
+    private async Task<(BitrateInfo BitrateInfo, DtsInfo DtsInfo)?> GetPacketAnalysisAsync(
         string fileName,
         bool quickScan,
         CancellationToken killToken,
@@ -3342,21 +3441,18 @@ public class ProcessFile
         DtsInfo packetDts = new();
 
         if (
-            !Tools
-                .FfProbe.GetAnalysisPacketsAsync(
-                    fileName,
-                    packet =>
-                    {
-                        packetBitrate.Add(packet);
-                        packetDts.Add(packet);
-                        return true;
-                    },
-                    quickScan,
-                    killToken,
-                    stopToken
-                )
-                .GetAwaiter()
-                .GetResult()
+            !await Tools.FfProbe.GetAnalysisPacketsAsync(
+                fileName,
+                packet =>
+                {
+                    packetBitrate.Add(packet);
+                    packetDts.Add(packet);
+                    return true;
+                },
+                quickScan,
+                killToken,
+                stopToken
+            )
         )
         {
             return null;
@@ -3367,13 +3463,13 @@ public class ProcessFile
         return (packetBitrate, packetDts);
     }
 
-    private (bool Success, FfMpegIdetInfo? IdetInfo) GetIdetInfo(
+    private async Task<(bool Success, FfMpegIdetInfo? IdetInfo)> GetIdetInfoAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Count the frame types using the idet filter
-        (bool counted, FfMpegIdetInfo? idetInfo) = FfMpegIdetInfo.GetIdetInfo(
+        (bool counted, FfMpegIdetInfo? idetInfo) = await FfMpegIdetInfo.GetIdetInfoAsync(
             FileInfo.FullName,
             killToken,
             stopToken

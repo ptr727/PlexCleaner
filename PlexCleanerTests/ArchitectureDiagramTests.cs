@@ -20,7 +20,9 @@ public partial class ArchitectureDiagramTests
         typeof(PlexCleaner.Convert),
     ];
 
-    [GeneratedRegex(@"operation = nameof\(processFile\.(\w+)\);")]
+    [GeneratedRegex(
+        @"operation = (?:MediaTool\.OperationName\(\s*)?nameof\(processFile\.(\w+?)(?:Async)?\)"
+    )]
     private static partial Regex ProcessStepRegex();
 
     [GeneratedRegex(@"\bP(\d{2})\[""(\w+)\(\)")]

@@ -89,12 +89,12 @@ public class SidecarFile
     // A media tool that cannot read or describe the file judges the media, unlike a sidecar write failure
     public bool ToolInfoFailed { get; private set; }
 
-    public bool Create(CancellationToken killToken, CancellationToken stopToken)
+    public async Task<bool> CreateAsync(CancellationToken killToken, CancellationToken stopToken)
     {
         // Do not modify the state, it is managed external to the create path
 
         // Get tool info
-        if (!GetToolInfo(killToken, stopToken))
+        if (!await GetToolInfoAsync(killToken, stopToken))
         {
             return false;
         }
@@ -187,7 +187,11 @@ public class SidecarFile
         return (true, current);
     }
 
-    private bool Update(bool modified, CancellationToken killToken, CancellationToken stopToken)
+    private async Task<bool> UpdateAsync(
+        bool modified,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         // Create or Read must be called before update
         Debug.Assert(_sidecarJson != null);
@@ -198,7 +202,7 @@ public class SidecarFile
         if (refreshTools)
         {
             // Get updated tool info
-            if (!GetToolInfo(killToken, stopToken))
+            if (!await GetToolInfoAsync(killToken, stopToken))
             {
                 return false;
             }
@@ -225,7 +229,7 @@ public class SidecarFile
         return true;
     }
 
-    public bool Open(
+    public async Task<bool> OpenAsync(
         CancellationToken killToken,
         CancellationToken stopToken,
         bool modified = false
@@ -250,7 +254,7 @@ public class SidecarFile
                 if (!read)
                 {
                     // Failed to read, create it
-                    return Create(killToken, stopToken);
+                    return await CreateAsync(killToken, stopToken);
                 }
                 // Media file changed, force an update
                 if (!current)
@@ -263,7 +267,7 @@ public class SidecarFile
             else
             {
                 // Sidecar file does not exist, create it
-                return Create(killToken, stopToken);
+                return await CreateAsync(killToken, stopToken);
             }
         }
         Debug.Assert(_sidecarJson != null);
@@ -272,7 +276,7 @@ public class SidecarFile
         if (modified || !IsStateCurrent())
         {
             // Update will write the JSON including state, but only update tool and hash info if modified set
-            return Update(modified, killToken, stopToken);
+            return await UpdateAsync(modified, killToken, stopToken);
         }
 
         // Already up to date
@@ -530,27 +534,33 @@ public class SidecarFile
         return true;
     }
 
-    private bool GetToolInfo(CancellationToken killToken, CancellationToken stopToken)
+    private async Task<bool> GetToolInfoAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
     {
         Log.Debug("Reading media info from tools : {FileName}", _mediaFileInfo.FullName);
         ToolInfoFailed = false;
 
         // Read the tool data text
         if (
-            Tools
-                .MediaInfo.GetMediaPropsJsonAsync(_mediaFileInfo.FullName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            await Tools.MediaInfo.GetMediaPropsJsonAsync(
+                _mediaFileInfo.FullName,
+                killToken,
+                stopToken
+            )
                 is not { } mediaInfoJson
-            || Tools
-                .MkvMerge.GetMediaPropsJsonAsync(_mediaFileInfo.FullName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            || await Tools.MkvMerge.GetMediaPropsJsonAsync(
+                _mediaFileInfo.FullName,
+                killToken,
+                stopToken
+            )
                 is not { } mkvMergeJson
-            || Tools
-                .FfProbe.GetMediaPropsJsonAsync(_mediaFileInfo.FullName, killToken, stopToken)
-                .GetAwaiter()
-                .GetResult()
+            || await Tools.FfProbe.GetMediaPropsJsonAsync(
+                _mediaFileInfo.FullName,
+                killToken,
+                stopToken
+            )
                 is not { } ffProbeJson
         )
         {
@@ -740,7 +750,7 @@ public class SidecarFile
         return true;
     }
 
-    public static bool Create(
+    public static async Task<bool> CreateAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -751,10 +761,10 @@ public class SidecarFile
 
         // Create new or overwrite existing sidecar file
         SidecarFile sidecarFile = new(fileName);
-        return sidecarFile.Create(killToken, stopToken);
+        return await sidecarFile.CreateAsync(killToken, stopToken);
     }
 
-    public static bool Update(
+    public static Task<bool> UpdateAsync(
         string fileName,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -765,6 +775,6 @@ public class SidecarFile
 
         // Create new or update existing sidecar file
         SidecarFile sidecarFile = new(fileName);
-        return sidecarFile.Open(killToken, stopToken, true);
+        return sidecarFile.OpenAsync(killToken, stopToken, true);
     }
 }

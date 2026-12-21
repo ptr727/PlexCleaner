@@ -52,11 +52,15 @@ public sealed class ScanStateTests : IDisposable
         Directory.Delete(_directory, true);
     }
 
-    private static ProcessFile OpenProcessFile(string mediaFile)
+    private static async Task<ProcessFile> OpenProcessFileAsync(string mediaFile)
     {
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         return processFile;
@@ -69,7 +73,7 @@ public sealed class ScanStateTests : IDisposable
     }
 
     [Fact]
-    public void RemoveClosedCaptions_CleanScan_SetsScannedCaptionsAndSkipsNextRun()
+    public async Task RemoveClosedCaptions_CleanScan_SetsScannedCaptionsAndSkipsNextRun()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -77,26 +81,28 @@ public sealed class ScanStateTests : IDisposable
         string ffProbe = Tools.FfProbe.GetToolPath();
         FakeTools.WriteScript(ffProbe, "echo '{ \"streams\": [ { \"closed_captions\": 0 } ] }'\n");
 
-        ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile
-            .RemoveClosedCaptions(
+        ProcessFile processFile = await OpenProcessFileAsync(mediaFile);
+        _ = (
+            await processFile.RemoveClosedCaptionsAsync(
                 true,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedCaptions);
 
         string marker = WriteFailingTool(ffProbe);
-        ProcessFile nextRun = OpenProcessFile(mediaFile);
+        ProcessFile nextRun = await OpenProcessFileAsync(mediaFile);
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.ScannedCaptions);
-        _ = nextRun
-            .RemoveClosedCaptions(
+        _ = (
+            await nextRun.RemoveClosedCaptionsAsync(
                 true,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
@@ -105,7 +111,7 @@ public sealed class ScanStateTests : IDisposable
     }
 
     [Fact]
-    public void DeInterlace_CleanScan_SetsScannedInterlaceAndSkipsNextRun()
+    public async Task DeInterlace_CleanScan_SetsScannedInterlaceAndSkipsNextRun()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -121,18 +127,28 @@ public sealed class ScanStateTests : IDisposable
             """
         );
 
-        ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        ProcessFile processFile = await OpenProcessFileAsync(mediaFile);
+        _ = (
+            await processFile.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
 
         string marker = WriteFailingTool(ffMpeg);
-        ProcessFile nextRun = OpenProcessFile(mediaFile);
+        ProcessFile nextRun = await OpenProcessFileAsync(mediaFile);
         _ = nextRun.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
-        _ = nextRun
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await nextRun.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = File.Exists(marker).Should().BeFalse();
@@ -141,7 +157,7 @@ public sealed class ScanStateTests : IDisposable
     }
 
     [Fact]
-    public void DeInterlace_DecodeErrorRateExceeded_SkipsDetectionWithoutScanState()
+    public async Task DeInterlace_DecodeErrorRateExceeded_SkipsDetectionWithoutScanState()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -159,9 +175,14 @@ public sealed class ScanStateTests : IDisposable
         );
         string handBrakeMarker = WriteFailingTool(Tools.HandBrake.GetToolPath());
 
-        ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        ProcessFile processFile = await OpenProcessFileAsync(mediaFile);
+        _ = (
+            await processFile.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
@@ -170,7 +191,7 @@ public sealed class ScanStateTests : IDisposable
     }
 
     [Fact]
-    public void DeInterlace_CleanScanWithoutSidecars_ProbesNoMediaProps()
+    public async Task DeInterlace_CleanScanWithoutSidecars_ProbesNoMediaProps()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -185,11 +206,16 @@ public sealed class ScanStateTests : IDisposable
             """
         );
         string marker = WriteFailingTool(Tools.FfProbe.GetToolPath());
-        ProcessFile processFile = OpenProcessFile(mediaFile);
+        ProcessFile processFile = await OpenProcessFileAsync(mediaFile);
         Program.Config.ProcessOptions.UseSidecarFiles = false;
 
-        _ = processFile
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.ScannedInterlace);
@@ -197,28 +223,29 @@ public sealed class ScanStateTests : IDisposable
     }
 
     [Fact]
-    public void RemoveClosedCaptions_ScanFails_LeavesStateUnchanged()
+    public async Task RemoveClosedCaptions_ScanFails_LeavesStateUnchanged()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         _ = WriteFailingTool(Tools.FfProbe.GetToolPath());
 
-        ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile
-            .RemoveClosedCaptions(
+        ProcessFile processFile = await OpenProcessFileAsync(mediaFile);
+        _ = (
+            await processFile.RemoveClosedCaptionsAsync(
                 true,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeFalse();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = OpenProcessFile(mediaFile).State.Should().Be(SidecarFile.StatesType.None);
+        _ = (await OpenProcessFileAsync(mediaFile)).State.Should().Be(SidecarFile.StatesType.None);
     }
 
     [Fact]
-    public void RemoveClosedCaptions_QuickScan_DoesNotSetScannedCaptions()
+    public async Task RemoveClosedCaptions_QuickScan_DoesNotSetScannedCaptions()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -229,17 +256,18 @@ public sealed class ScanStateTests : IDisposable
             "echo '{ \"streams\": [ { \"closed_captions\": 0 } ] }'\n"
         );
 
-        ProcessFile processFile = OpenProcessFile(mediaFile);
-        _ = processFile
-            .RemoveClosedCaptions(
+        ProcessFile processFile = await OpenProcessFileAsync(mediaFile);
+        _ = (
+            await processFile.RemoveClosedCaptionsAsync(
                 true,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
             .Should()
             .BeTrue();
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
-        _ = OpenProcessFile(mediaFile).State.Should().Be(SidecarFile.StatesType.None);
+        _ = (await OpenProcessFileAsync(mediaFile)).State.Should().Be(SidecarFile.StatesType.None);
     }
 
     [Fact]

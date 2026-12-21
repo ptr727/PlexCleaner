@@ -270,7 +270,7 @@ public abstract partial class MediaTool
     }
 
     // A logged operation is the step name, without the Async suffix
-    protected static string OperationName(string member) =>
+    internal static string OperationName(string member) =>
         member.EndsWith("Async", StringComparison.Ordinal) ? member[..^"Async".Length] : member;
 
     protected void RecordCancelledExecution(string operation, int processId, string arguments)

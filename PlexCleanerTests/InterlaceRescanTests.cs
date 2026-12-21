@@ -140,7 +140,7 @@ public sealed class InterlaceRescanTests : IDisposable
     [InlineData(true, true, false)]
     [InlineData(true, false, true)]
     [InlineData(false, true, false)]
-    public void DeInterlaceAfterRepair_Repair_RescansOnlyASkippedScan(
+    public async Task DeInterlaceAfterRepair_Repair_RescansOnlyASkippedScan(
         bool skipped,
         bool reEncode,
         bool rescanInterlaced
@@ -158,16 +158,29 @@ public sealed class InterlaceRescanTests : IDisposable
             );
 
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
-        _ = processFile
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         SidecarFile.StatesType saved = (SidecarFile.StatesType)FakeTools.ReadSidecarState(sidecar);
@@ -179,13 +192,17 @@ public sealed class InterlaceRescanTests : IDisposable
             _ = measured.HasFlag(SidecarFile.StatesType.Repaired).Should().BeTrue();
             _ = measured.HasFlag(SidecarFile.StatesType.Verified).Should().Be(!skipped);
         }
-        _ = processFile
-            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAfterRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
 
         bool deInterlaced = skipped && rescanInterlaced;
-        _ = File.ReadAllText(ffMpeg + ".step")
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
             .Trim()
             .Should()
             .Be((skipped ? rescanStep : rescanStep - 1).ToString(CultureInfo.InvariantCulture));
@@ -207,7 +224,7 @@ public sealed class InterlaceRescanTests : IDisposable
     }
 
     [Fact]
-    public void HandleFailedFile_RescanAfterRepairFails_KeepsRepairedFileAndMarksProcessFailed()
+    public async Task HandleFailedFile_RescanAfterRepairFails_KeepsRepairedFileAndMarksProcessFailed()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -221,29 +238,47 @@ public sealed class InterlaceRescanTests : IDisposable
         );
 
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeTrue();
-        _ = processFile
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeTrue();
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeTrue();
-        _ = processFile
-            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeFalse();
-
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.DeInterlaceAfterRepair),
+        _ = (
+            await processFile.GetMediaPropsAsync(
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
+            .Should()
+            .BeTrue();
+        _ = (
+            await processFile.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = (
+            await processFile.DeInterlaceAfterRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.DeInterlaceAfterRepairAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
@@ -255,7 +290,7 @@ public sealed class InterlaceRescanTests : IDisposable
     }
 
     [Fact]
-    public void DeInterlaceAfterRepair_RescanSkippedAgain_MarksProcessFailedNotVerified()
+    public async Task DeInterlaceAfterRepair_RescanSkippedAgain_MarksProcessFailedNotVerified()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -269,28 +304,46 @@ public sealed class InterlaceRescanTests : IDisposable
         );
 
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeTrue();
-        _ = processFile
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeTrue();
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeTrue();
-        _ = processFile
-            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
-            .Should()
-            .BeFalse();
-        _ = processFile
-            .HandleFailedFile(
-                nameof(ProcessFile.DeInterlaceAfterRepair),
+        _ = (
+            await processFile.GetMediaPropsAsync(
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
+        )
+            .Should()
+            .BeTrue();
+        _ = (
+            await processFile.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = (
+            await processFile.DeInterlaceAfterRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.DeInterlaceAfterRepairAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
 
@@ -300,8 +353,13 @@ public sealed class InterlaceRescanTests : IDisposable
         _ = saved.HasFlag(SidecarFile.StatesType.Repaired).Should().BeTrue();
         _ = saved.HasFlag(SidecarFile.StatesType.Verified).Should().BeFalse();
         _ = saved.HasFlag(SidecarFile.StatesType.ProcessFailed).Should().BeTrue();
-        _ = new ProcessFile(mediaFile)
-            .GetMediaProps(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await new ProcessFile(mediaFile).GetMediaPropsAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeFalse();
     }
@@ -309,7 +367,7 @@ public sealed class InterlaceRescanTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ReEncode_AfterSkippedScan_RescansBeforeVerified(bool rescanSkipped)
+    public async Task ReEncode_AfterSkippedScan_RescansBeforeVerified(bool rescanSkipped)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -346,20 +404,38 @@ public sealed class InterlaceRescanTests : IDisposable
         );
 
         ProcessFile processFile = new(mediaFile);
-        _ = processFile
-            .GetMediaProps(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
-        _ = processFile
-            .DeInterlace(true, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
-        _ = processFile
-            .ReEncode(false, CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.ReEncodeAsync(
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
-        _ = processFile
-            .VerifyAndRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .BeTrue();
         _ = ((SidecarFile.StatesType)FakeTools.ReadSidecarState(sidecar))
@@ -367,11 +443,18 @@ public sealed class InterlaceRescanTests : IDisposable
             .Should()
             .BeFalse();
 
-        _ = processFile
-            .DeInterlaceAfterRepair(CancellationToken.None, TestContext.Current.CancellationToken)
+        _ = (
+            await processFile.DeInterlaceAfterRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
             .Should()
             .Be(!rescanSkipped);
-        _ = File.ReadAllText(ffMpeg + ".idet").Trim().Should().Be("2");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".idet", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("2");
         _ = processFile.State.HasFlag(SidecarFile.StatesType.ReEncoded).Should().BeTrue();
         _ = processFile.State.HasFlag(SidecarFile.StatesType.Verified).Should().Be(!rescanSkipped);
         _ = ((SidecarFile.StatesType)FakeTools.ReadSidecarState(sidecar))
