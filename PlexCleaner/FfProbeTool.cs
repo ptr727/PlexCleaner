@@ -331,7 +331,8 @@ public partial class FfProbe
                 killToken,
                 stopToken
             );
-            // GetPackets is false on a non-zero exit where the scan still ran, count completion when it ran (exit 0 or stderr output), not on cancellation or a failure to start
+            // GetPacketsAsync is false on a non-zero exit where the scan still ran.
+            // Count completion when it ran (exit 0 or stderr output), not on cancellation or a failure to start.
             if (got || !string.IsNullOrEmpty(error))
             {
                 Metrics.OpCompleted();

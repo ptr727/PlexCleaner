@@ -197,7 +197,7 @@ public partial class SevenZip
                 return false;
             }
 
-            // Follow the pattern from Update()
+            // Follow the pattern from UpdateAsync()
 
             // Use 7zr.exe to extract the archive to the tools folder
             Log.Information("Extracting {UpdateFile} ...", updateFile);
