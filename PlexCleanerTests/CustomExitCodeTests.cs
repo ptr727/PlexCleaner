@@ -47,6 +47,12 @@ public sealed class CustomExitCodeTests : IDisposable
         _ = (await RunAsync(_ => true)).Should().Be(0);
 
     [Fact]
+    public async Task Custom_PluginThrows_ExitsOne() =>
+        _ = (await RunAsync(_ => throw new InvalidOperationException("plugin failure")))
+            .Should()
+            .Be(1);
+
+    [Fact]
     public async Task Custom_StopRequested_ExitsOne()
     {
         using CancellationTokenSource stopSource = CancellationTokenSource.CreateLinkedTokenSource(
