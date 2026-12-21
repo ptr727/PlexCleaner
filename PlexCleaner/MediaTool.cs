@@ -50,7 +50,7 @@ public abstract partial class MediaTool
     protected abstract string GetToolNameLinux();
 
     // Installed version information retrieved from the tool commandline
-    public abstract MediaToolInfo? GetInstalledVersion(
+    public abstract Task<MediaToolInfo?> GetInstalledVersionAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     );
@@ -156,7 +156,7 @@ public abstract partial class MediaTool
     protected virtual string GetSubFolder() => string.Empty;
 
     // Tools can override the default behavior as needed
-    public virtual bool Update(
+    public virtual async Task<bool> UpdateAsync(
         string updateFile,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -172,7 +172,7 @@ public abstract partial class MediaTool
 
         // Extract the update file
         Log.Information("Extracting {UpdateFile} ...", updateFile);
-        return Tools.SevenZip.UnZip(updateFile, toolPath, killToken, stopToken);
+        return await Tools.SevenZip.UnZipAsync(updateFile, toolPath, killToken, stopToken);
     }
 
     public string GetToolName() =>
@@ -226,12 +226,12 @@ public abstract partial class MediaTool
         }
     }
 
-    public BufferedCommandResult? Execute(
+    public Task<BufferedCommandResult?> ExecuteAsync(
         Command command,
         CancellationToken killToken,
         CancellationToken stopToken,
         [CallerMemberName] string operation = ""
-    ) => Execute(command, false, false, killToken, stopToken, operation);
+    ) => ExecuteAsync(command, false, false, killToken, stopToken, operation);
 
     // Stream carrying tool error text; stderr by default, stdout for the mkvtoolnix tools
     protected virtual string GetErrorOutput(BufferedCommandResult result) => result.StandardError;
@@ -269,12 +269,16 @@ public abstract partial class MediaTool
         );
     }
 
+    // A logged operation is the step name, without the Async suffix
+    protected static string OperationName(string member) =>
+        member.EndsWith("Async", StringComparison.Ordinal) ? member[..^"Async".Length] : member;
+
     protected void RecordCancelledExecution(string operation, int processId, string arguments)
     {
         Log.Warning(
             "Cancelled execution of {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
             GetToolType(),
-            operation,
+            OperationName(operation),
             processId,
             arguments
         );
@@ -294,7 +298,7 @@ public abstract partial class MediaTool
             Log.Warning(
                 "Cancelled execution of {ToolType} : {Operation:l} : ExitCode: {ExitCode} : {FileName}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 exitCode,
                 fileName
             );
@@ -304,7 +308,7 @@ public abstract partial class MediaTool
             Log.Error(
                 "Failed execution of {ToolType} : {Operation:l} : ExitCode: {ExitCode} : {FileName}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 exitCode,
                 fileName
             );
@@ -314,7 +318,7 @@ public abstract partial class MediaTool
             Log.Error(
                 "Failed execution of {ToolType} : {Operation:l} : ExitCode: {ExitCode} : {Error} : {FileName}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 exitCode,
                 summary,
                 fileName
@@ -339,7 +343,7 @@ public abstract partial class MediaTool
         return builder.ToString().Trim();
     }
 
-    public BufferedCommandResult? Execute(
+    public async Task<BufferedCommandResult?> ExecuteAsync(
         Command command,
         bool stdOutSummary,
         bool stdErrSummary,
@@ -372,12 +376,12 @@ public abstract partial class MediaTool
             Log.Debug(
                 "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 processId,
                 command.Arguments
             );
 
-            CommandResult commandResult = task.Task.GetAwaiter().GetResult();
+            CommandResult commandResult = await task;
             BufferedCommandResult bufferedCommandResult = new(
                 commandResult.ExitCode,
                 commandResult.StartTime,
@@ -410,7 +414,7 @@ public abstract partial class MediaTool
         }
     }
 
-    public int? ExecuteStreamStdErr(
+    public async Task<int?> ExecuteStreamStdErrAsync(
         Command command,
         Action<string> lineAction,
         CancellationToken killToken,
@@ -449,12 +453,12 @@ public abstract partial class MediaTool
             Log.Debug(
                 "Executing {ToolType} : {Operation:l} : ProcessId: {ProcessId}, Arguments: {Arguments}",
                 GetToolType(),
-                operation,
+                OperationName(operation),
                 processId,
                 command.Arguments
             );
 
-            CommandResult commandResult = task.Task.GetAwaiter().GetResult();
+            CommandResult commandResult = await task;
             return task.Task.IsCompletedSuccessfully ? commandResult.ExitCode : null;
         }
         catch (OperationCanceledException)

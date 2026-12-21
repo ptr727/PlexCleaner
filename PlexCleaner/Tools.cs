@@ -97,7 +97,10 @@ public static class Tools
         foreach (MediaTool mediaTool in GetToolList())
         {
             // Query the installed version information
-            MediaToolInfo? mediaToolInfo = mediaTool.GetInstalledVersion(killToken, stopToken);
+            MediaToolInfo? mediaToolInfo = mediaTool
+                .GetInstalledVersionAsync(killToken, stopToken)
+                .GetAwaiter()
+                .GetResult();
             if (mediaToolInfo == null)
             {
                 if (stopToken.IsCancellationRequested)
@@ -168,7 +171,10 @@ public static class Tools
                 // Make sure the tool exists
                 // Query the installed version information
                 MediaToolInfo? mediaToolInfo = File.Exists(mediaTool.GetToolPath())
-                    ? mediaTool.GetInstalledVersion(killToken, stopToken)
+                    ? mediaTool
+                        .GetInstalledVersionAsync(killToken, stopToken)
+                        .GetAwaiter()
+                        .GetResult()
                     : null;
                 if (mediaToolInfo == null)
                 {
@@ -249,7 +255,7 @@ public static class Tools
                 SevenZip.GetToolType(),
                 SevenZip.GetToolPath()
             );
-            if (!SevenZip.BootstrapDownload(killToken, stopToken))
+            if (!SevenZip.BootstrapDownloadAsync(killToken, stopToken).GetAwaiter().GetResult())
             {
                 return false;
             }
@@ -357,7 +363,12 @@ public static class Tools
                 }
 
                 // Update the tool using the downloaded file
-                if (!mediaTool.Update(downloadFile, killToken, stopToken))
+                if (
+                    !mediaTool
+                        .UpdateAsync(downloadFile, killToken, stopToken)
+                        .GetAwaiter()
+                        .GetResult()
+                )
                 {
                     File.Delete(downloadFile);
                     return false;

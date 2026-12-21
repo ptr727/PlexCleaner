@@ -102,8 +102,8 @@ Critical performance feature - DO NOT break compatibility:
 - Tool version info retrieved from CLI output, cached in `Tools.json`
 - Windows supports auto-download via `GitHubRelease.cs`; Linux uses system tools
 - Tool paths: `ToolsOptions.UseSystem` or `RootPath + ToolFamily/SubFolder/ToolName`
-- Tool execution: Base `Execute()` method with cancellation, logging, and error handling, started through `RunTool()`
-- Version checking: `GetInstalledVersion()`, `GetLatestVersion()` (Windows only)
+- Tool execution: Base `ExecuteAsync()` method with cancellation, logging, and error handling, started through `RunTool()`
+- Version checking: `GetInstalledVersionAsync()`, `GetLatestVersion()` (Windows only)
 - Minimum version: `MediaTool.MinimumVersion` sets one minimum per tool family, and `Tools.VerifyTools()` fails startup before processing when an installed tool is older
 - Version-dependent tool behavior raises its family's minimum rather than branching per version at a call site
 
@@ -927,7 +927,7 @@ For formatter, EditorConfig, pre-commit hooks, line endings, and charset details
 ### Async and Concurrency
 
 - Main loop: `MonitorFolders` polls the stop token it is passed between processing cycles instead of using async/await. Processing itself observes the stop token it is passed.
-- Tool execution: Synchronous wrappers around CliWrap async operations
+- Tool execution: the tool layer awaits CliWrap in `...Async` methods. Application callers block on them until stage 2 of #1316
 - Parallel processing: PLINQ with `AsParallel()`, `WithDegreeOfParallelism()`
 - Lock-based synchronization: `Lock` instances for collection access
 - Cancellation: the stop token and the kill token are parameters, from the actions down to the tool run
@@ -968,9 +968,9 @@ The elevation trigger (Warning) must be preserved: keep exactly one decision-War
 
 ### Tool execution and failure logging
 
-- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer, so never run a tool without consuming its pipes: `MediaTool.Execute` buffers them (summarize when the output is huge), and `ExecuteStreamStdErr` streams stderr line by line for the unbounded `-f null` verify pass. `Execute`, its cancellation path, and `LogFailedResult` record the **operation** (the calling method, captured via `[CallerMemberName]`, rendered with `:l`) so a command line ties to its purpose in a parallel log without correlating separate lines.
+- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line for the unbounded `-f null` verify pass. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
 - **Tools write errors to different streams.** ffmpeg, ffprobe, HandBrake, and 7-Zip use **stderr**; the MkvToolNix tools (mkvmerge, mkvpropedit) write everything including errors to **stdout** (confirmed from the MkvToolNix source - all output goes through the one stdout object) and override `GetErrorOutput` to it. MediaInfo also emits to stdout but keeps the stderr default; its errors are caught by the `LogFailedResult` fallback, which reads the other captured stream when the tool's declared stream is empty, so an error is never lost.
-- **Do not add a per-method debug line that just restates the command about to run** (e.g. `Getting media info`); the `Executing {Tool} : {operation} : args` line from `Execute` already covers it.
+- **Do not add a per-method debug line that just restates the command about to run** (e.g. `Getting media info`). The `Executing {Tool} : {operation} : args` line from `ExecuteAsync` already covers it.
 
 ### Failure-handling philosophy
 

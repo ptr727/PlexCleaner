@@ -26,10 +26,10 @@ public class ToolFailureLogFormatTests
 
         protected override string GetToolNameLinux() => "test";
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
-        ) => null;
+        ) => Task.FromResult<MediaToolInfo?>(null);
 
         protected override MediaToolInfo? GetLatestVersionWindows() => null;
 
@@ -87,6 +87,15 @@ public class ToolFailureLogFormatTests
         _ = rendered.Should().EndWith("\"file.mkv\"");
         // The stray-quote bug rendered "ExitCode: 0\" : ..." with the quote right after the number
         _ = rendered.Should().NotContain("ExitCode: 0\"");
+    }
+
+    [Fact]
+    public void LogFailedResult_AsyncCaller_LogsTheStepName()
+    {
+        string rendered = RenderLogFailedResult(2, string.Empty, operation: "VerifyMediaAsync");
+        _ = rendered
+            .Should()
+            .Be("Failed execution of FfMpeg : VerifyMedia : ExitCode: 2 : \"file.mkv\"");
     }
 
     [Fact]

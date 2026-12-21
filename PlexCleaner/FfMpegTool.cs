@@ -53,7 +53,7 @@ public partial class FfMpeg
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override async Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -61,7 +61,7 @@ public partial class FfMpeg
             // Get version info
             MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
                 ? mediaToolInfo
                 : null;
@@ -128,7 +128,7 @@ public partial class FfMpeg
             return mediaToolInfo;
         }
 
-        public override bool Update(
+        public override async Task<bool> UpdateAsync(
             string updateFile,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -142,7 +142,7 @@ public partial class FfMpeg
 
             // Extract the update file
             Log.Information("Extracting {UpdateFile} ...", updateFile);
-            if (!Tools.SevenZip.UnZip(updateFile, extractPath, killToken, stopToken))
+            if (!await Tools.SevenZip.UnZipAsync(updateFile, extractPath, killToken, stopToken))
             {
                 return false;
             }
@@ -184,7 +184,7 @@ public partial class FfMpeg
         protected internal override bool EndedBySignal(int exitCode) =>
             base.EndedBySignal(exitCode) || (!OperatingSystem.IsWindows() && exitCode == 255);
 
-        public VerifyResult VerifyMedia(
+        public async Task<VerifyResult> VerifyMediaAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -197,7 +197,7 @@ public partial class FfMpeg
             VerifyClassifier.Accumulator classifier = new();
             Metrics.OpStarted();
             if (
-                ExecuteStreamStdErr(command, classifier.Add, killToken, stopToken)
+                await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken)
                 is not { } exitCode
             )
             {
@@ -223,21 +223,21 @@ public partial class FfMpeg
                     exitCode,
                     CleanForLog(string.Join(" | ", classifier.Errors)),
                     fileName,
-                    nameof(VerifyMedia),
+                    nameof(VerifyMediaAsync),
                     stopToken
                 );
             }
             return verifyResult;
         }
 
-        public bool ReMuxToMkv(
+        public Task<bool> ReMuxToMkvAsync(
             string inputName,
             string outputName,
             CancellationToken killToken,
             CancellationToken stopToken
-        ) => ReMuxToFormat(inputName, outputName, "matroska", killToken, stopToken);
+        ) => ReMuxToFormatAsync(inputName, outputName, "matroska", killToken, stopToken);
 
-        public bool ReMuxToFormat(
+        public async Task<bool> ReMuxToFormatAsync(
             string inputName,
             string outputName,
             string format,
@@ -258,7 +258,13 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             return result != null
                 && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
@@ -338,7 +344,7 @@ public partial class FfMpeg
             };
         }
 
-        public bool ConvertToMkv(
+        public async Task<bool> ConvertToMkvAsync(
             string inputName,
             SelectMediaProps? selectMediaProps,
             string outputName,
@@ -349,7 +355,7 @@ public partial class FfMpeg
             if (selectMediaProps == null)
             {
                 // No track selection, use default conversion
-                return ConvertToMkv(inputName, outputName, killToken, stopToken);
+                return await ConvertToMkvAsync(inputName, outputName, killToken, stopToken);
             }
 
             // Delete output file
@@ -378,7 +384,13 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 Metrics.OpAborted();
@@ -388,7 +400,7 @@ public partial class FfMpeg
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
-        public bool ConvertToMkv(
+        public async Task<bool> ConvertToMkvAsync(
             string inputName,
             string outputName,
             CancellationToken killToken,
@@ -418,7 +430,13 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 Metrics.OpAborted();
@@ -428,7 +446,7 @@ public partial class FfMpeg
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
-        public bool SetTimestamps(
+        public async Task<bool> SetTimestampsAsync(
             string inputName,
             string outputName,
             CancellationToken killToken,
@@ -462,12 +480,18 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             return result != null
                 && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
-        public Dictionary<int, string>? GetStreamHashes(
+        public async Task<Dictionary<int, string>?> GetStreamHashesAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -493,7 +517,13 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command, capturing full stdout
-            BufferedCommandResult? result = Execute(command, false, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 return null;
@@ -526,7 +556,7 @@ public partial class FfMpeg
             return streamHashes.Count > 0 ? streamHashes : null;
         }
 
-        public bool RemoveNalUnits(
+        public async Task<bool> RemoveNalUnitsAsync(
             string inputName,
             int nalUnit,
             string outputName,
@@ -555,14 +585,24 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             return result != null
                 && (result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken));
         }
 
         private const int DecodeErrorRateExceededExitCode = 69;
 
-        public (bool Success, string Text, bool DecodeErrorRateExceeded) GetIdetText(
+        public async Task<(
+            bool Success,
+            string Text,
+            bool DecodeErrorRateExceeded
+        )> GetIdetTextAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
@@ -584,7 +624,13 @@ public partial class FfMpeg
 
             // Execute command
             Metrics.OpStarted();
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 Metrics.OpAborted();

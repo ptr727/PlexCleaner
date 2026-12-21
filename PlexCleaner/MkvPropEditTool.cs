@@ -29,7 +29,7 @@ public partial class MkvPropEdit
         protected override string GetErrorOutput(BufferedCommandResult result) =>
             result.StandardOutput;
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override async Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -37,7 +37,7 @@ public partial class MkvPropEdit
             // Get version info
             MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return
                 result is { ExitCode: 0 }
                 && MkvMerge.Tool.GetVersion(result.StandardOutput, mediaToolInfo)
@@ -48,7 +48,7 @@ public partial class MkvPropEdit
         protected override MediaToolInfo? GetLatestVersionWindows() =>
             throw new NotImplementedException();
 
-        public bool SetTrackLanguage(
+        public async Task<bool> SetTrackLanguageAsync(
             string fileName,
             MediaProps mediaProps,
             CancellationToken killToken,
@@ -82,12 +82,12 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
-        public bool SetTrackFlags(
+        public async Task<bool> SetTrackFlagsAsync(
             string fileName,
             MediaProps mediaProps,
             CancellationToken killToken,
@@ -119,12 +119,12 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
-        public bool ClearDefaultFlags(
+        public async Task<bool> ClearDefaultFlagsAsync(
             string fileName,
             IEnumerable<TrackProps> trackList,
             CancellationToken killToken,
@@ -154,12 +154,12 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
-        public bool ClearTags(
+        public async Task<bool> ClearTagsAsync(
             string fileName,
             MediaProps mediaProps,
             CancellationToken killToken,
@@ -196,12 +196,12 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
-        public bool ClearAttachments(
+        public async Task<bool> ClearAttachmentsAsync(
             string fileName,
             MediaProps mediaProps,
             CancellationToken killToken,
@@ -230,7 +230,7 @@ public partial class MkvPropEdit
                 .Build();
 
             // Execute command
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result != null
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }

@@ -29,7 +29,7 @@ public partial class HandBrake
 
         public IGlobalOptions GetBuilder() => Builder.Create(GetToolPath());
 
-        public override MediaToolInfo? GetInstalledVersion(
+        public override async Task<MediaToolInfo?> GetInstalledVersionAsync(
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -37,7 +37,7 @@ public partial class HandBrake
             // Get version info
             MediaToolInfo mediaToolInfo = new(this) { FileName = GetToolPath() };
             Command command = Builder.Version(GetToolPath());
-            BufferedCommandResult? result = Execute(command, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
             return result is { ExitCode: 0 } && GetVersion(result.StandardOutput, mediaToolInfo)
                 ? mediaToolInfo
                 : null;
@@ -114,7 +114,7 @@ public partial class HandBrake
         [GeneratedRegex("\"Progress\":\\s*([0-9.]+)")]
         private static partial Regex ProgressRegex();
 
-        public bool ConvertToMkv(
+        public async Task<bool> ConvertToMkvAsync(
             string inputName,
             string outputName,
             bool deInterlace,
@@ -143,7 +143,13 @@ public partial class HandBrake
 
             // Execute command
             Metrics.OpStarted();
-            BufferedCommandResult? result = Execute(command, true, true, killToken, stopToken);
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                true,
+                true,
+                killToken,
+                stopToken
+            );
             if (result == null)
             {
                 Metrics.OpAborted();

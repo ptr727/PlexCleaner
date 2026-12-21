@@ -51,8 +51,8 @@ internal static class Metrics
     private static long s_runInflight;
     private static long s_runStartTimestamp;
 
-    // The current file's size, set on the worker thread so OpStarted and OpCompleted can weight by it.
-    private static readonly ThreadLocal<long> s_currentFileSize = new();
+    // The current file's size, set in the file's flow so OpStarted and OpCompleted can weight by it.
+    private static readonly AsyncLocal<long> s_currentFileSize = new();
 
     // Each State flag (minus None) with its tag, pre-built once so RecordStates allocates nothing per file.
     private static readonly (
@@ -184,11 +184,7 @@ internal static class Metrics
     internal static void RecordToolDuration(MediaTool.ToolType tool, double milliseconds) =>
         s_toolDuration.Record(milliseconds, s_toolTags[tool]);
 
-    internal static void Dispose()
-    {
-        s_currentFileSize.Dispose();
-        s_meter.Dispose();
-    }
+    internal static void Dispose() => s_meter.Dispose();
 
     // Completed operation work over discovered operation work, guarding a zero total.
     internal static double ComputeProgress()

@@ -537,11 +537,20 @@ public class SidecarFile
 
         // Read the tool data text
         if (
-            Tools.MediaInfo.GetMediaPropsJson(_mediaFileInfo.FullName, killToken, stopToken)
+            Tools
+                .MediaInfo.GetMediaPropsJsonAsync(_mediaFileInfo.FullName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
                 is not { } mediaInfoJson
-            || Tools.MkvMerge.GetMediaPropsJson(_mediaFileInfo.FullName, killToken, stopToken)
+            || Tools
+                .MkvMerge.GetMediaPropsJsonAsync(_mediaFileInfo.FullName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
                 is not { } mkvMergeJson
-            || Tools.FfProbe.GetMediaPropsJson(_mediaFileInfo.FullName, killToken, stopToken)
+            || Tools
+                .FfProbe.GetMediaPropsJsonAsync(_mediaFileInfo.FullName, killToken, stopToken)
+                .GetAwaiter()
+                .GetResult()
                 is not { } ffProbeJson
         )
         {
