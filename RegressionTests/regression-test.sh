@@ -68,6 +68,7 @@ UnknownArgument() {
 
 Refused=0
 Provisioned=0
+PluginFailures=()
 
 Refuse() {
     if (($#)); then
@@ -455,6 +456,7 @@ RunPlugin() {
     # Any other status is a docker or signal failure and stays fatal.
     if [[ "$Status" -eq 1 ]]; then
         echo "Plugin $Dll exited 1, check PlexCleaner_custom_${Dll%.dll}.log, continuing" >&2
+        PluginFailures+=("$Dll")
         return 0
     fi
     return "$Status"
@@ -577,6 +579,10 @@ RunRegressionTests() {
     done
     RestoreDataset
     Provisioned=0
+    local Failed
+    for Failed in "${PluginFailures[@]}"; do
+        echo "Plugin $Failed exited 1, see its PlexCleaner_custom log" >&2
+    done
 }
 
 if [[ "$(id -u)" -ne 0 ]]; then

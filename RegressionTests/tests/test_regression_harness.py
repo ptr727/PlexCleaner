@@ -245,9 +245,9 @@ class RunPluginTests(unittest.TestCase):
             'RunContainer() { return "$STUB_STATUS"; }\n'
             "SetLaunch() { :; }\n"
             "ConfigPath=/c Corpus=full Settings=s.json ImageRef=img HostMedia=/m HostConfig=/h\n"
-            "MediaPath=/media ThreadCount=2 LogOptions=()\n"
+            "MediaPath=/media ThreadCount=2 LogOptions=() PluginFailures=()\n"
             "RunPlugin 1.2.3 Example.dll\n"
-            "echo reached-next-plugin\n"
+            "echo reached-next-plugin failures=${PluginFailures[*]:-}\n"
         )
         return subprocess.run(
             ["bash", "-Eeuo", "pipefail", "-c", script, "runplugin", str(HARNESS)],
@@ -267,7 +267,7 @@ class RunPluginTests(unittest.TestCase):
         proc = self.run_plugin(1)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("Plugin Example.dll exited 1", proc.stderr)
-        self.assertIn("reached-next-plugin", proc.stdout)
+        self.assertIn("reached-next-plugin failures=Example.dll", proc.stdout)
 
     def test_other_status_stays_fatal(self) -> None:
         for status in (2, 125, 143):
