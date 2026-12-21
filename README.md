@@ -629,7 +629,7 @@ Global options apply to all commands:
 - `--logfile`:
   - Path to the log file. The file appends by default and rolls to a numbered file (`<name>_001.<ext>`) when it reaches 1 GiB, retaining the most recent 31 files and deleting older ones.
 - `--logclear`:
-  - Clear the log file before writing, default appends to the existing log file.
+  - Clear the log file and its rolled `<name>_NNN.<ext>` files before writing, default appends to the existing log file.
 - `--logelevate`:
   - Raise a file's log level back to `Information` after it logs a warning or error, so the full context of a problem file is shown even at a higher `--loglevel`.
 - `--logwarning`:
