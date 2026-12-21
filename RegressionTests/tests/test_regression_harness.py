@@ -261,7 +261,7 @@ class RunPluginTests(unittest.TestCase):
     def test_success_continues(self) -> None:
         proc = self.run_plugin(0)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("reached-next-plugin", proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "reached-next-plugin failures=")
 
     def test_exit_one_is_logged_and_continues(self) -> None:
         proc = self.run_plugin(1)
