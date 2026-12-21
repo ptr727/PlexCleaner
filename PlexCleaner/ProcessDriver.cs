@@ -138,6 +138,7 @@ public static class ProcessDriver
         int processedCount = 0;
         int errorCount = 0;
         bool error = false;
+        Exception? stopException = null;
         try
         {
             // Group files by path ignoring extensions
@@ -212,6 +213,12 @@ public static class ProcessDriver
                         {
                             taskResult = false;
                         }
+                        catch (Exception e) when (e is not OperationCanceledException)
+                        {
+                            // Keep the first error that a stop would otherwise hide
+                            _ = Interlocked.CompareExchange(ref stopException, e, null);
+                            throw;
+                        }
                         finally
                         {
                             Metrics.FileInflightDone();
@@ -251,6 +258,13 @@ public static class ProcessDriver
         {
             // Cancelled
             error = true;
+            if (stopException is not null)
+            {
+                _ = Log.Logger.LogAndHandle(
+                    stopException,
+                    MediaTool.OperationName(nameof(ProcessFilesAsync))
+                );
+            }
         }
         catch (Exception e)
             when (Log.Logger.LogAndHandle(e, MediaTool.OperationName(nameof(ProcessFilesAsync))))

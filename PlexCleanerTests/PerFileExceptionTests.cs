@@ -111,24 +111,27 @@ public sealed class PerFileExceptionTests : IDisposable
         using CancellationTokenSource stopSource = CancellationTokenSource.CreateLinkedTokenSource(
             TestContext.Current.CancellationToken
         );
+        string mediaFile = Path.Combine(_directory, "a.mkv");
+        await File.WriteAllTextAsync(mediaFile, "", TestContext.Current.CancellationToken);
+        IOException thrown = new(mediaFile);
         bool result = true;
 
         IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
             result = await ProcessDriver.ProcessFilesAsync(
-                ["a.mkv"],
+                [mediaFile],
                 nameof(ProcessFiles_ThrowsAfterStop_LogsTheException),
                 false,
-                async fileName =>
+                async _ =>
                 {
                     await stopSource.CancelAsync();
-                    throw new IOException(fileName);
+                    throw thrown;
                 },
                 stopSource.Token
             )
         );
 
         _ = result.Should().BeFalse();
-        _ = events.Should().ContainSingle(item => item.Exception is IOException);
+        _ = events.Should().ContainSingle(item => ReferenceEquals(item.Exception, thrown));
     }
 
     [Fact]
