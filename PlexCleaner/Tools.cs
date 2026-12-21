@@ -319,6 +319,10 @@ public static class Tools
                 MediaToolInfo? latestToolInfo = await mediaTool.GetLatestVersionAsync(stopToken);
                 if (latestToolInfo == null)
                 {
+                    if (stopToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
                     Log.Error("{Tool} : Failed to get latest version", mediaTool.GetToolFamily());
                     return false;
                 }
@@ -331,6 +335,10 @@ public static class Tools
                 );
                 if (!await GetUrlInfoAsync(latestToolInfo, stopToken))
                 {
+                    if (stopToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
                     Log.Error(
                         "{Tool} : Failed to get download URI details : {Uri}",
                         mediaTool.GetToolFamily(),

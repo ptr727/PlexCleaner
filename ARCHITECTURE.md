@@ -231,10 +231,10 @@ flowchart TD
   A1 -->|no| B["ProcessCommandAsync()"]
   B --> C["Program.CreateAsync(): LoadSettings(), log versions, set thread count"]
   C --> C1{"ToolsOptions.AutoUpdate on?"}
-  C1 -->|yes| C2["Tools.CheckForNewToolsAsync(): a failure is logged and ignored"]
+  C1 -->|yes| C2["Tools.CheckForNewToolsAsync(): a failure is logged and ignored, a stop returns 1"]
   C1 -->|no| C3
   C2 --> C3["Tools.VerifyToolsAsync()"]
-  C --> |settings fail| R1
+  C --> |settings fail or stop requested| R1
   C3 -->|fail| R1["Return 1"]
   C3 --> D["ProcessDriver.GetFiles(): a folder adds all of its files recursively"]
   MON["Monitor.ProcessChangesAsync(): one batch of settled folders"] --> D
