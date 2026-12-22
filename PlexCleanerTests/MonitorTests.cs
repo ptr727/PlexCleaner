@@ -447,61 +447,81 @@ public sealed class MonitorTests : IDisposable
         return file;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessChanges_Deletes_The_Settled_Folder_It_Emptied(bool nested)
+    {
+        string disc = Path.GetDirectoryName(NewUnwantedFile("media", "season", "disc", "a.junk"))!;
+        string season = Path.GetDirectoryName(disc)!;
+        string media = Path.GetDirectoryName(season)!;
+        string created = Path.Combine(media, "created");
+        _ = Directory.CreateDirectory(created);
+
+        await ProcessMonitoredAsync(nested ? [media, season] : [media], [disc, created]);
+
+        _ = Directory.Exists(disc).Should().BeFalse();
+        _ = Directory.Exists(season).Should().Be(nested);
+        _ = Directory.Exists(created).Should().BeTrue();
+        _ = Directory.Exists(media).Should().BeTrue();
+    }
+
     // On Windows the delete of the last file queues its folder again while the pass runs
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task ProcessChanges_Deletes_Only_The_Folders_It_Emptied(
-        bool queuedAgain,
-        bool nested
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessChanges_Cleans_Up_Inside_A_Nested_Monitored_Folder(bool queuedAgain)
+    {
+        string disc = Path.GetDirectoryName(NewUnwantedFile("media", "season", "disc", "a.junk"))!;
+        string season = Path.GetDirectoryName(disc)!;
+        string media = Path.GetDirectoryName(season)!;
+
+        await ProcessMonitoredAsync([media, season], [media, season], queuedAgain ? disc : null);
+
+        _ = Directory.Exists(disc).Should().BeFalse();
+        _ = Directory.Exists(season).Should().BeTrue();
+    }
+
+    private static async Task ProcessMonitoredAsync(
+        List<string> monitored,
+        List<string> settled,
+        string? queuedDuringPass = null
     )
     {
-        string unwanted = NewUnwantedFile("media", "season", "disc", "unwanted.junk");
-        string disc = Path.GetDirectoryName(unwanted)!;
-        string created = Path.Combine(_directory, "media", "created");
-        _ = Directory.CreateDirectory(created);
-        string media = Path.Combine(_directory, "media");
         Monitor monitor = new() { SettleTime = TimeSpan.FromHours(1) };
         using CancellationTokenSource cancelSource = new();
         Task<bool> monitorTask = monitor.MonitorFoldersAsync(
-            nested ? [media, Path.Combine(media, "season")] : [media],
+            monitored,
             CancellationToken.None,
             cancelSource.Token
         );
-        if (queuedAgain)
-        {
-            monitor.OnChanged(Changed(WatcherChangeTypes.Changed, disc));
-        }
 
-        _ = (
-            await monitor.ProcessChangesAsync(
-                [disc, created],
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-        )
-            .Should()
-            .BeTrue();
-        _ = Directory.Exists(disc).Should().BeFalse();
-        _ = Directory.Exists(Path.Combine(media, "season")).Should().Be(nested);
-        _ = Directory.Exists(created).Should().BeTrue();
-
-        // A monitored folder inside the settled one stays too
-        _ = (
-            await monitor.ProcessChangesAsync(
-                [media],
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-        )
-            .Should()
-            .BeTrue();
+        bool processed = false;
+        _ = await LogCapture.CaptureAsync(
+            async () =>
+                processed = await monitor.ProcessChangesAsync(
+                    settled,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                ),
+            logEvent =>
+            {
+                if (
+                    queuedDuringPass != null
+                    && logEvent.MessageTemplate.Text.StartsWith(
+                        "Processing changes in",
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    monitor.OnChanged(Changed(WatcherChangeTypes.Changed, queuedDuringPass));
+                }
+            }
+        );
         await cancelSource.CancelAsync();
+
+        _ = processed.Should().BeTrue();
         _ = (await monitorTask).Should().BeTrue();
-        _ = Directory.Exists(created).Should().BeFalse();
-        _ = Directory.Exists(Path.Combine(media, "season")).Should().Be(nested);
-        _ = Directory.Exists(media).Should().BeTrue();
     }
 
     [Fact]

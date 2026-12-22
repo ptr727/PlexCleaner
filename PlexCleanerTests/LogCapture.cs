@@ -7,11 +7,15 @@ namespace PlexCleanerTests;
 
 internal static class LogCapture
 {
-    private sealed class CapturingSink : ILogEventSink
+    private sealed class CapturingSink(Action<LogEvent>? onEvent = null) : ILogEventSink
     {
         public List<LogEvent> Events { get; } = [];
 
-        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
+        public void Emit(LogEvent logEvent)
+        {
+            Events.Add(logEvent);
+            onEvent?.Invoke(logEvent);
+        }
     }
 
     // Swaps the global Log.Logger, so every caller joins the Sequential collection
@@ -23,9 +27,12 @@ internal static class LogCapture
         return sink.Events;
     }
 
-    public static async Task<IReadOnlyList<LogEvent>> CaptureAsync(Func<Task> action)
+    public static async Task<IReadOnlyList<LogEvent>> CaptureAsync(
+        Func<Task> action,
+        Action<LogEvent>? onEvent = null
+    )
     {
-        CapturingSink sink = new();
+        CapturingSink sink = new(onEvent);
         using LoggerSwap swap = new(sink);
         await action();
         return sink.Events;

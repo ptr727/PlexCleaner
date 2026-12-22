@@ -564,7 +564,8 @@ public static class Process
         IEnumerable<string> folderList,
         CancellationToken stopToken,
         Func<string, bool>? keepFolder = null,
-        IEnumerable<(string Folder, string RootFolder)>? emptiedFolders = null
+        IReadOnlySet<string>? rootFolders = null,
+        IEnumerable<string>? emptiedFolders = null
     )
     {
         // Conditional
@@ -594,7 +595,11 @@ public static class Process
                     Log.Debug("Looking for empty folders in {Folder}", folder);
                     try
                     {
-                        (int deleted, int failed) = DeleteEmptyDirectories(folder, keepFolder);
+                        (int deleted, int failed) = DeleteEmptyDirectories(
+                            folder,
+                            keepFolder,
+                            rootFolders
+                        );
                         _ = Interlocked.Add(ref totalDeleted, deleted);
                         _ = Interlocked.Add(ref totalFailed, failed);
                     }
@@ -605,10 +610,10 @@ public static class Process
                 });
 
             // One at a time, since folders can share a parent that empties with the last of them
-            foreach ((string folder, string rootFolder) in emptiedFolders ?? [])
+            foreach (string folder in emptiedFolders ?? [])
             {
                 stopToken.ThrowIfCancellationRequested();
-                (int deleted, int failed) = DeleteEmptyParents(folder, rootFolder);
+                (int deleted, int failed) = DeleteEmptyParents(folder, rootFolders);
                 totalDeleted += deleted;
                 totalFailed += failed;
             }
@@ -631,7 +636,8 @@ public static class Process
 
     private static (int Deleted, int Failed) DeleteEmptyDirectories(
         string directory,
-        Func<string, bool>? keepFolder
+        Func<string, bool>? keepFolder,
+        IReadOnlySet<string>? rootFolders
     )
     {
         int deleted = 0;
@@ -652,12 +658,19 @@ public static class Process
             }
 
             // Call recursively for this directory
-            (int subDeleted, int subFailed) = DeleteEmptyDirectories(dirInfo.FullName, keepFolder);
+            (int subDeleted, int subFailed) = DeleteEmptyDirectories(
+                dirInfo.FullName,
+                keepFolder,
+                rootFolders
+            );
             deleted += subDeleted;
             failed += subFailed;
 
-            // Test for files and directories, if none, delete this directory
-            if (dirInfo.EnumerateFileSystemInfos().Any())
+            // Test for files and directories, if none, delete this directory, but never a root folder
+            if (
+                rootFolders?.Contains(dirInfo.FullName) == true
+                || dirInfo.EnumerateFileSystemInfos().Any()
+            )
             {
                 continue;
             }
@@ -672,14 +685,17 @@ public static class Process
         return (deleted, failed);
     }
 
-    // Deletes the folder, then each parent it leaves empty, up to but not including the root folder
-    private static (int Deleted, int Failed) DeleteEmptyParents(string directory, string rootFolder)
+    // Deletes the folder, then each parent it leaves empty, up to but not including a root folder
+    private static (int Deleted, int Failed) DeleteEmptyParents(
+        string directory,
+        IReadOnlySet<string>? rootFolders
+    )
     {
         int deleted = 0;
         try
         {
             while (
-                directory != rootFolder
+                rootFolders?.Contains(directory) != true
                 && Directory.Exists(directory)
                 && !Directory.EnumerateFileSystemEntries(directory).Any()
             )
