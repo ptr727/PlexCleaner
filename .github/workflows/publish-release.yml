@@ -78,7 +78,7 @@ jobs:
         with:
           codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
-  # Build, version, and publish the triggering branch: the multi-runtime PlexCleaner.7z and the multi-arch
+  # Build, version, and publish the triggering branch: the multi-runtime PlexCleaner.7z and the
   # Docker image, then the GitHub release. Grants the write scopes the hub task needs, since it declares none
   # of its own: contents: write for the release, and actions: write to delete the consumed release-asset-*
   # transfer artifacts.
