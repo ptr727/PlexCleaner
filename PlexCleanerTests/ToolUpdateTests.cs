@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using AwesomeAssertions;
 using PlexCleaner;
 using Xunit;
@@ -100,17 +99,12 @@ public sealed class ToolUpdateTests : IDisposable
         );
     }
 
-    [UnsupportedOSPlatform("windows")]
-    private void WriteSevenZip(int exitCode)
-    {
-        string folder = Path.Combine(_toolsRoot, nameof(MediaTool.ToolFamily.SevenZip));
-        _ = Directory.CreateDirectory(folder);
-        string path = Path.Combine(folder, "7z");
-        File.WriteAllText(
-            path,
-            "#!/bin/sh\nfor arg; do case $arg in -o*) out=${arg#-o} ;; esac; done\n"
+    // Writes only where 7-Zip would drop the archive's root folder
+    private static void WriteSevenZip(int exitCode) =>
+        FakeTools.WriteScript(
+            Tools.SevenZip.GetToolPath(),
+            "for arg; do case $arg in -o*/MkvToolNix) out=${arg#-o} ;; esac; done\n"
+                + "[ -n \"$out\" ] || exit 1\n"
                 + $"mkdir -p \"$out\"\n: > \"$out/extracted\"\nexit {exitCode}\n"
         );
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-    }
 }

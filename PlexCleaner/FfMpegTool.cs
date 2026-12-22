@@ -145,18 +145,25 @@ public partial class FfMpeg
             // The 7Zip -spe option does not work for zip files
             // https://sourceforge.net/p/sevenzip/discussion/45798/thread/8cb61347/
             // We need to extract to the root tools folder, that will create a subdir, then rename to the destination folder
-            string extractPath = Tools.GetToolsRoot();
+            string extractPath = Tools.CombineToolPath(
+                Path.GetFileNameWithoutExtension(updateFile)
+            );
+            DeleteFolder(extractPath);
 
             // Extract the update file
             Log.Information("Extracting {UpdateFile} ...", updateFile);
-            if (!await Tools.SevenZip.UnZipAsync(updateFile, extractPath, killToken, stopToken))
+            if (
+                !await Tools.SevenZip.UnZipAsync(
+                    updateFile,
+                    Tools.GetToolsRoot(),
+                    killToken,
+                    stopToken
+                )
+            )
             {
+                DeleteFolder(extractPath);
                 return false;
             }
-
-            // Build the versioned out folder from the downloaded filename
-            // E.g. ffmpeg-3.4-win64-static.zip to .\Tools\FFmpeg\ffmpeg-3.4-win64-static
-            extractPath = Tools.CombineToolPath(Path.GetFileNameWithoutExtension(updateFile));
 
             // Rename the extract folder to the tool folder
             // E.g. ffmpeg-3.4-win64-static to .\Tools\FFMpeg

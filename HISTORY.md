@@ -31,6 +31,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A tool it ends at startup is no longer reported as not found.
     - A file it interrupts is kept as `Cancelled` rather than as a tool error.
     - A tool run ended by a cancel is logged as cancelled at warning level, rather than as a failed execution at error level.
+  - A tool update on Windows replaces the installed tool only after the download extracts. A failed or stopped extract deleted the installed tool before.
   - Moved to .NET 11, in the Docker image and the release executables.
     - The release executables need the .NET 11 runtime installed.
   - Signals and failures end a run through one lifetime owner, created before the command line is parsed.

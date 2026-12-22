@@ -190,7 +190,7 @@ public abstract partial class MediaTool
         Directory.Move(extractPath, toolPath);
     }
 
-    private static void DeleteFolder(string path)
+    protected static void DeleteFolder(string path)
     {
         if (Directory.Exists(path))
         {

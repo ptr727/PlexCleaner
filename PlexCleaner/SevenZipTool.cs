@@ -103,39 +103,6 @@ public partial class SevenZip
             return mediaToolInfo;
         }
 
-        public override async Task<bool> UpdateAsync(
-            string updateFile,
-            CancellationToken killToken,
-            CancellationToken stopToken
-        )
-        {
-            // Keep the previous copy of 7zip so we can extract the new copy
-            // Extract to a temp location in the root tools folder, then rename to the destination folder
-            // Build the versioned folder from the downloaded filename
-            // E.g. 7z1805-extra.7z to .\Tools\7z1805-extra
-            string extractPath = Tools.CombineToolPath(
-                Path.GetFileNameWithoutExtension(updateFile)
-            );
-
-            // Extract the update file
-            Log.Information("Extracting {UpdateFile} ...", updateFile);
-            if (!await UnZipAsync(updateFile, extractPath, killToken, stopToken))
-            {
-                if (stopToken.IsCancellationRequested)
-                {
-                    return false;
-                }
-                Log.Error("Failed to extract archive");
-                return false;
-            }
-
-            // Rename the folder
-            // E.g. 7z1805-extra to .\Tools\7Zip
-            ReplaceToolFolder(extractPath);
-
-            return true;
-        }
-
         public Task<bool> UnZipAsync(
             string inputFile,
             string outputFolder,
@@ -207,8 +174,6 @@ public partial class SevenZip
                 return false;
             }
 
-            // Follow the pattern from UpdateAsync()
-
             // Use 7zr.exe to extract the archive to the tools folder
             Log.Information("Extracting {UpdateFile} ...", updateFile);
             string extractPath = Tools.CombineToolPath(
@@ -233,7 +198,7 @@ public partial class SevenZip
             }
 
             // Rename the folder
-            // E.g. 7z1805-extra to .\Tools\7Zip
+            // E.g. 7z1805-extra to .\Tools\SevenZip
             ReplaceToolFolder(extractPath);
 
             return true;
