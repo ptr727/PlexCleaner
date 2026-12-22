@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CliWrap;
 using CliWrap.Buffered;
+using Serilog.Events;
 
 namespace PlexCleaner;
 
@@ -157,7 +158,7 @@ public abstract partial class MediaTool
     // Tool subfolder, e.g. /x64, /bin
     protected virtual string GetSubFolder() => string.Empty;
 
-    // The root folder in the tool's archive
+    // The folder to extract into, it must match the archive's root folder when the archive has one
     protected virtual string GetArchiveFolder(string updateFile) => GetToolFamily().ToString();
 
     public async Task<bool> UpdateAsync(
@@ -187,9 +188,35 @@ public abstract partial class MediaTool
 
     protected void ReplaceToolFolder(string extractPath)
     {
+        // A failed move keeps the installed tool, such as when a file in it is in use
         string toolPath = GetToolFolder();
-        DeleteFolder(toolPath);
-        Directory.Move(extractPath, toolPath);
+        string previousPath = toolPath + ".previous";
+        DeleteFolder(previousPath);
+        if (Directory.Exists(toolPath))
+        {
+            Directory.Move(toolPath, previousPath);
+        }
+        try
+        {
+            Directory.Move(extractPath, toolPath);
+        }
+        catch when (Directory.Exists(previousPath))
+        {
+            Directory.Move(previousPath, toolPath);
+            throw;
+        }
+
+        // The next update deletes a folder left here
+        if (Directory.Exists(previousPath))
+        {
+            _ = FileDelete.TryDelete(
+                LogEventLevel.Debug,
+                "folder",
+                "Replaced",
+                previousPath,
+                path => Directory.Delete(path, true)
+            );
+        }
     }
 
     private static void DeleteFolder(string path)
