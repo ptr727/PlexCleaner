@@ -3365,16 +3365,8 @@ public class ProcessFile
     }
 
     // The output was made from the media last read, so it does not overwrite a file that replaced it
-    private bool ReplaceMedia(string tempName)
-    {
-        if (LogMediaReplaced())
-        {
-            File.Delete(tempName);
-            return false;
-        }
-        File.Move(tempName, FileInfo.FullName, true);
-        return true;
-    }
+    private bool ReplaceMedia(string tempName) =>
+        Convert.ReplaceInput(FileInfo.FullName, tempName, FileInfo.FullName, LogMediaReplaced);
 
     private bool LogMediaReplaced()
     {

@@ -536,7 +536,7 @@ flowchart TD
   D9 --> D10{"MediaInfo still reports cover art?"}
   D10 -->|yes| D11["Convert.ReMuxAsync(), sets ReMuxed and RemovedCoverArt"]
   D10 -->|no| D12
-  D11 -->|"media replaced"| DF
+  D11 -->|"remux or refresh failed, or media replaced"| DF
   D11 --> D12{"Any tool still reports cover art?"}
   D12 -->|no| DOK
   D12 -->|yes| D13["Warn once, set RemovedCoverArt and save state"]

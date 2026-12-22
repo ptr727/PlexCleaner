@@ -165,7 +165,7 @@ public class SidecarFile
         // Do not get new tool data, do not check state, will be set in UpdateAsync()
 
         // Verify the media file matches the json info
-        if (!IsMediaCurrent(true))
+        if (!IsMediaCurrent())
         {
             // The media file has been changed
             current = false;
@@ -215,7 +215,8 @@ public class SidecarFile
 
         // Another program replaced the media file, so the state describes a file that is gone
         // A failed in-place edit also changes the file, and its ProcessFailed must stop the retries
-        bool mediaChanged = !modified && !IsMediaCurrent(false);
+        bool mediaChanged =
+            !modified && GetMediaIdentity() != (_sidecarJson.MediaLength, _sidecarJson.MediaHash);
         if (mediaChanged && !(EditFailed && State.HasFlag(StatesType.ProcessFailed)))
         {
             Log.Warning(
@@ -372,7 +373,7 @@ public class SidecarFile
         return true;
     }
 
-    private bool IsMediaCurrent(bool log)
+    private bool IsMediaCurrent()
     {
         // Refresh file info
         _mediaFileInfo.Refresh();
@@ -388,30 +389,24 @@ public class SidecarFile
         {
             // Ignore LastWriteTimeUtc, it is unreliable over SMB
             // current = false;
-            if (log)
-            {
-                Log.Warning(
-                    "Sidecar LastWriteTimeUtc out of sync with media file : {SidecarJsonMediaLastWriteTimeUtc} != {MediaFileLastWriteTimeUtc} : {FileName}",
-                    _sidecarJson.MediaLastWriteTimeUtc,
-                    _mediaFileInfo.LastWriteTimeUtc,
-                    _sidecarFileInfo.FullName
-                );
-            }
+            Log.Warning(
+                "Sidecar LastWriteTimeUtc out of sync with media file : {SidecarJsonMediaLastWriteTimeUtc} != {MediaFileLastWriteTimeUtc} : {FileName}",
+                _sidecarJson.MediaLastWriteTimeUtc,
+                _mediaFileInfo.LastWriteTimeUtc,
+                _sidecarFileInfo.FullName
+            );
         }
 
         // Compare size
         if (_mediaFileInfo.Length != _sidecarJson.MediaLength)
         {
             current = false;
-            if (log)
-            {
-                Log.Warning(
-                    "Sidecar FileLength out of sync with media file : {SidecarJsonMediaLength} != {MediaFileLength} : {FileName}",
-                    _sidecarJson.MediaLength,
-                    _mediaFileInfo.Length,
-                    _sidecarFileInfo.FullName
-                );
-            }
+            Log.Warning(
+                "Sidecar FileLength out of sync with media file : {SidecarJsonMediaLength} != {MediaFileLength} : {FileName}",
+                _sidecarJson.MediaLength,
+                _mediaFileInfo.Length,
+                _sidecarFileInfo.FullName
+            );
         }
 
         // Compare hash
@@ -419,15 +414,12 @@ public class SidecarFile
         if (!string.Equals(hash, _sidecarJson.MediaHash, StringComparison.OrdinalIgnoreCase))
         {
             current = false;
-            if (log)
-            {
-                Log.Warning(
-                    "Sidecar SHA256 out of sync with media file : {SidecarJsonHash} != {MediaFileHash} : {FileName}",
-                    _sidecarJson.MediaHash,
-                    hash,
-                    _sidecarFileInfo.FullName
-                );
-            }
+            Log.Warning(
+                "Sidecar SHA256 out of sync with media file : {SidecarJsonHash} != {MediaFileHash} : {FileName}",
+                _sidecarJson.MediaHash,
+                hash,
+                _sidecarFileInfo.FullName
+            );
         }
 
         return current;

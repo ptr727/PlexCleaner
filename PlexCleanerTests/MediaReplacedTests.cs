@@ -270,6 +270,34 @@ public sealed class MediaReplacedTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task VerifyAndRepair_MediaRemovedDuringVerify_IsNotSaved()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        (string mediaFile, ProcessFile processFile) = await OpenSampleAsync(true);
+        string sidecarFile = SidecarFile.GetSidecarName(mediaFile);
+        byte[] sidecar = await File.ReadAllBytesAsync(
+            sidecarFile,
+            TestContext.Current.CancellationToken
+        );
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), $"rm \"{mediaFile}\"\n");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        await HandleFailedFileAsync(processFile, false);
+
+        _ = (await File.ReadAllBytesAsync(sidecarFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Equal(sidecar);
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]

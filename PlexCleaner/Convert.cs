@@ -399,7 +399,7 @@ public static class Convert
     }
 
     // The output was made from the input last read, so a file that replaced the input is kept
-    private static bool ReplaceInput(
+    public static bool ReplaceInput(
         string inputName,
         string tempName,
         string outputName,
