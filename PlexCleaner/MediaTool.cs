@@ -157,8 +157,10 @@ public abstract partial class MediaTool
     // Tool subfolder, e.g. /x64, /bin
     protected virtual string GetSubFolder() => string.Empty;
 
-    // Tools can override the default behavior as needed
-    public virtual async Task<bool> UpdateAsync(
+    // The root folder in the tool's archive
+    protected virtual string GetArchiveFolder(string updateFile) => GetToolFamily().ToString();
+
+    public async Task<bool> UpdateAsync(
         string updateFile,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -167,7 +169,7 @@ public abstract partial class MediaTool
         // A failed extract keeps the installed tool
         // 7-Zip drops the archive's root folder only when the output folder has the same name
         string updatePath = Tools.CombineToolPath(Path.GetFileNameWithoutExtension(updateFile));
-        string extractPath = Path.Combine(updatePath, GetToolFamily().ToString());
+        string extractPath = Path.Combine(updatePath, GetArchiveFolder(updateFile));
         DeleteFolder(updatePath);
 
         // Extract the update file
@@ -190,7 +192,7 @@ public abstract partial class MediaTool
         Directory.Move(extractPath, toolPath);
     }
 
-    protected static void DeleteFolder(string path)
+    private static void DeleteFolder(string path)
     {
         if (Directory.Exists(path))
         {

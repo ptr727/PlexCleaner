@@ -42,7 +42,7 @@ public sealed class ToolUpdateTests : IDisposable
     public async Task Update_ExtractFails_KeepsInstalledToolAndRemovesPartialFiles()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The stub tool is a shell script");
-        WriteSevenZip(exitCode: 2);
+        WriteSevenZip("MkvToolNix", exitCode: 2);
         string toolFolder = InstallTool();
 
         bool updated = await UpdateAsync();
@@ -52,13 +52,18 @@ public sealed class ToolUpdateTests : IDisposable
         _ = Names(_toolsRoot).Should().BeEquivalentTo("MkvToolNix", "SevenZip", "update-1.0.7z");
     }
 
-    [Fact]
-    public async Task Update_ExtractSucceeds_ReplacesInstalledToolAndIgnoresStaleFiles()
+    [Theory]
+    [InlineData(MediaTool.ToolFamily.MkvToolNix, "MkvToolNix")]
+    [InlineData(MediaTool.ToolFamily.FfMpeg, "update-1.0")]
+    public async Task Update_ExtractSucceeds_ReplacesInstalledToolAndIgnoresStaleFiles(
+        MediaTool.ToolFamily toolFamily,
+        string archiveFolder
+    )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The stub tool is a shell script");
-        WriteSevenZip(exitCode: 0);
-        string toolFolder = InstallTool();
-        string stale = Path.Combine(_toolsRoot, "update-1.0", "MkvToolNix");
+        WriteSevenZip(archiveFolder, exitCode: 0);
+        string toolFolder = InstallTool(toolFamily);
+        string stale = Path.Combine(_toolsRoot, "update-1.0", archiveFolder);
         _ = Directory.CreateDirectory(stale);
         await File.WriteAllTextAsync(
             Path.Combine(stale, "stale"),
@@ -66,25 +71,29 @@ public sealed class ToolUpdateTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-        bool updated = await UpdateAsync();
+        bool updated = await UpdateAsync(toolFamily);
 
         _ = updated.Should().BeTrue();
         _ = Names(toolFolder).Should().Equal("extracted");
-        _ = Names(_toolsRoot).Should().BeEquivalentTo("MkvToolNix", "SevenZip", "update-1.0.7z");
+        _ = Names(_toolsRoot)
+            .Should()
+            .BeEquivalentTo(toolFamily.ToString(), "SevenZip", "update-1.0.7z");
     }
 
     private static IEnumerable<string?> Names(string path) =>
         Directory.GetFileSystemEntries(path).Select(Path.GetFileName);
 
-    private string InstallTool()
+    private string InstallTool(MediaTool.ToolFamily toolFamily = MediaTool.ToolFamily.MkvToolNix)
     {
-        string toolFolder = Path.Combine(_toolsRoot, nameof(MediaTool.ToolFamily.MkvToolNix));
+        string toolFolder = Path.Combine(_toolsRoot, toolFamily.ToString());
         _ = Directory.CreateDirectory(toolFolder);
         File.WriteAllText(Path.Combine(toolFolder, "previous"), string.Empty);
         return toolFolder;
     }
 
-    private async Task<bool> UpdateAsync()
+    private async Task<bool> UpdateAsync(
+        MediaTool.ToolFamily toolFamily = MediaTool.ToolFamily.MkvToolNix
+    )
     {
         string updateFile = Path.Combine(_toolsRoot, "update-1.0.7z");
         await File.WriteAllTextAsync(
@@ -92,7 +101,9 @@ public sealed class ToolUpdateTests : IDisposable
             string.Empty,
             TestContext.Current.CancellationToken
         );
-        return await new MkvMerge.Tool().UpdateAsync(
+        MediaTool tool =
+            toolFamily == MediaTool.ToolFamily.FfMpeg ? new FfMpeg.Tool() : new MkvMerge.Tool();
+        return await tool.UpdateAsync(
             updateFile,
             CancellationToken.None,
             TestContext.Current.CancellationToken
@@ -100,10 +111,10 @@ public sealed class ToolUpdateTests : IDisposable
     }
 
     // Writes only where 7-Zip would drop the archive's root folder
-    private static void WriteSevenZip(int exitCode) =>
+    private static void WriteSevenZip(string archiveFolder, int exitCode) =>
         FakeTools.WriteScript(
             Tools.SevenZip.GetToolPath(),
-            "for arg; do case $arg in -o*/MkvToolNix) out=${arg#-o} ;; esac; done\n"
+            $"for arg; do case $arg in -o*/{archiveFolder}) out=${{arg#-o}} ;; esac; done\n"
                 + "[ -n \"$out\" ] || exit 1\n"
                 + $"mkdir -p \"$out\"\n: > \"$out/extracted\"\nexit {exitCode}\n"
         );
