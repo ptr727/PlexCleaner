@@ -360,6 +360,15 @@ def log_segments(run_dir: Path) -> list[Path]:
     return chain
 
 
+def read_lines(paths):
+    """Yield the lines of the paths that exist, one at a time, since a log segment can reach 1 GiB."""
+    for path in map(Path, paths):
+        if path.exists():
+            with path.open(errors="replace") as log:
+                for line in log:
+                    yield line.rstrip("\n")
+
+
 def parse_log(*paths):
     """{stem: {detections, errors, tracks, idet}} by thread affinity + line filename.
 
@@ -373,13 +382,7 @@ def parse_log(*paths):
             stem, {"detections": set(), "errors": set(), "tracks": [], "idet": None}
         )
 
-    lines = [
-        line
-        for path in map(Path, paths)
-        if path.exists()
-        for line in path.read_text(errors="replace").splitlines()
-    ]
-    for raw in lines:
+    for raw in read_lines(paths):
         m = LINE_RE.match(raw)
         if not m:
             continue
