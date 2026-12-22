@@ -222,7 +222,6 @@ A version with a release prefix, a HandBrake nightly (by branch or build date), 
 ### Docker
 
 - Builds are published on [Docker Hub][docker-hub-link].
-- See the [Docker README][docker-hub-link] for current distribution and media tool versions.
 - `ptr727/plexcleaner:latest` is based on [Ubuntu][ubuntu-hub-link] (`ubuntu:rolling`) built from the `main` branch.
 - `ptr727/plexcleaner:develop` is based on [Ubuntu][ubuntu-hub-link] (`ubuntu:rolling`) built from the `develop` branch.
 - The `main` Docker image is rebuilt weekly on the latest `ubuntu:rolling` base image, and each new `main` version also publishes a GitHub Release. Either branch publishes on demand, and `develop` publishes only then. Pull requests are smoke-tested only and do not publish.
@@ -1072,7 +1071,6 @@ The third-party tools, libraries, and actions this project depends on.
 - [ISO 639-2 language tags][iso639-2-link]: Language code standard.
 - [ISO 639-3 language tags][iso639-3-link]: Language code standard.
 - [jq][jq-link]: JSON processor.
-- [JSON2CSharp][json2csharp-link]: JSON to C# class generator.
 - [markdownlint-cli2][markdownlint-cli2-link]: Markdown linter.
 - [MediaInfo][mediainfo-link]: Media file inspector.
 - [MKVToolNix][mkvtoolnix-link]: Matroska container toolset.
@@ -1081,7 +1079,6 @@ The third-party tools, libraries, and actions this project depends on.
 - [Nerdbank.GitVersioning][nerdbank-gitversioning-action-link]: Version computation from git height.
 - [Paths Filter][paths-filter-link]: GitHub action that filters jobs by changed paths.
 - [Qodo][qodo-link]: AI code review service.
-- [regex101.com][regex101-link]: Regular expression tester.
 - [ReportGenerator][reportgenerator-link]: Coverage report generator.
 - [RFC 5646 language tags][rfc5646-link]: Language tag standard.
 - [ruff][ruff-link]: Python linter and formatter.
@@ -1169,7 +1166,6 @@ Licensed under the [MIT License][license]\
 [jellyfin-playmethod-link]: https://jellyfin.org/docs/plugin-api/MediaBrowser.Model.Session.PlayMethod.html
 [jellyfish-link]: http://jell.yfish.us/
 [jq-link]: https://jqlang.org/
-[json2csharp-link]: https://json2csharp.com
 [kodi-samples-link]: https://kodi.wiki/view/Samples
 [markdownlint-cli2-link]: https://github.com/DavidAnson/markdownlint-cli2
 [matroska-test-files-link]: https://github.com/ietf-wg-cellar/matroska-test-files
@@ -1187,7 +1183,6 @@ Licensed under the [MIT License][license]\
 [paths-filter-link]: https://github.com/dorny/paths-filter
 [plex-directplay-link]: https://support.plex.tv/articles/200250387-streaming-media-direct-play-and-direct-stream/
 [qodo-link]: https://www.qodo.ai/
-[regex101-link]: https://regex101.com/
 [reportgenerator-link]: https://github.com/danielpalme/ReportGenerator
 [rfc5646-link]: https://www.rfc-editor.org/rfc/rfc5646.html
 [ruff-link]: https://docs.astral.sh/ruff/
