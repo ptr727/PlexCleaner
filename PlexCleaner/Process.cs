@@ -945,6 +945,9 @@ public static class Process
         }
         try
         {
+            // Another instance must not write between this read and write
+            using FileStream? settingsLock = PersistentFile.Lock(settingsFile);
+
             // The file can hold edits made since startup, or entries from another instance
             ConfigFileJsonSchema config = Program.Config;
             if (File.Exists(settingsFile))

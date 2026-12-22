@@ -311,6 +311,120 @@ public sealed class PostRunWriteTests : IDisposable
     }
 
     [Fact]
+    public async Task RegisterInvalidFiles_OtherInstanceWriting_KeepsBothEntries()
+    {
+        (string settingsFile, string failed, string other) = CreateSharedSettings();
+
+        // The other instance read the file before this one registers, and writes it after
+        ConfigFileJsonSchema4 otherConfig = ConfigFileJsonSchema4.FromFile(settingsFile);
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> register = Task.FromResult(false);
+        FileStream? settingsLock = PersistentFile.Lock(settingsFile);
+        try
+        {
+            _ = settingsLock.Should().NotBeNull();
+            register = Task.Run(
+                () =>
+                {
+                    started.SetResult();
+                    return Process.RegisterInvalidFiles(
+                        [CreateResult(failed, SidecarFile.StatesType.VerifyFailed)],
+                        settingsFile
+                    );
+                },
+                TestContext.Current.CancellationToken
+            );
+            await started.Task.WaitAsync(TestContext.Current.CancellationToken);
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+            _ = otherConfig.ProcessOptions.FileIgnoreList.Add(other);
+            ConfigFileJsonSchema4.ToFile(settingsFile, otherConfig);
+        }
+        finally
+        {
+            if (settingsLock != null)
+            {
+                await settingsLock.DisposeAsync();
+            }
+            _ = await register;
+        }
+
+        _ = (await register).Should().BeTrue();
+        _ = ReadIgnoreList(settingsFile).Should().BeEquivalentTo(failed, other);
+    }
+
+    // An instance of another user leaves a lock file this one cannot write
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegisterInvalidFiles_LockNotReleased_IsRetriedOnNextCall(bool readOnly)
+    {
+        Assert.SkipWhen(readOnly && OperatingSystem.IsWindows(), "Unix file modes");
+        (string settingsFile, string failed, _) = CreateSharedSettings();
+        if (readOnly && !OperatingSystem.IsWindows())
+        {
+            File.WriteAllText(settingsFile + ".lock", string.Empty);
+            File.SetUnixFileMode(settingsFile + ".lock", UnixFileMode.UserRead);
+        }
+        using (FileStream? settingsLock = PersistentFile.Lock(settingsFile))
+        {
+            _ = settingsLock.Should().NotBeNull();
+            _ = Process
+                .RegisterInvalidFiles(
+                    [CreateResult(failed, SidecarFile.StatesType.VerifyFailed)],
+                    settingsFile
+                )
+                .Should()
+                .BeFalse();
+            _ = ReadIgnoreList(settingsFile).Should().BeEmpty();
+        }
+
+        _ = Process.RegisterInvalidFiles([], settingsFile).Should().BeTrue();
+        _ = ReadIgnoreList(settingsFile).Should().Equal(failed);
+    }
+
+    // A settings file in a read-only folder is written in place, without a lock beside it
+    [Fact]
+    public void RegisterInvalidFiles_ReadOnlyFolder_IsWritten()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix folder modes");
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "Root ignores folder modes");
+        (string settingsFile, string failed, _) = CreateSharedSettings();
+        UnixFileMode mode = File.GetUnixFileMode(_directory);
+        File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            _ = Process
+                .RegisterInvalidFiles(
+                    [CreateResult(failed, SidecarFile.StatesType.VerifyFailed)],
+                    settingsFile
+                )
+                .Should()
+                .BeTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(_directory, mode);
+        }
+        _ = ReadIgnoreList(settingsFile).Should().Equal(failed);
+    }
+
+    private (string SettingsFile, string Failed, string Other) CreateSharedSettings()
+    {
+        string settingsFile = Path.Combine(_directory, "settings.json");
+        string failed = Path.Combine(_directory, "failed.mkv");
+        string other = Path.Combine(_directory, "other.mkv");
+        File.WriteAllText(failed, string.Empty);
+        File.WriteAllText(other, string.Empty);
+        ConfigFileJsonSchema4 config = new();
+        config.SetDefaults();
+        ConfigFileJsonSchema4.ToFile(settingsFile, config);
+        return (settingsFile, failed, other);
+    }
+
+    private static HashSet<string> ReadIgnoreList(string settingsFile) =>
+        ConfigFileJsonSchema4.FromFile(settingsFile).ProcessOptions.FileIgnoreList;
+
+    [Fact]
     public void RegisterInvalidFiles_SettingsUnreadable_KeepsTheFileAndRetries()
     {
         string settingsFile = Path.Combine(_directory, "settings.json");

@@ -32,6 +32,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
     - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
     - `RegisterInvalidFiles` adds its entries to the settings file as it is on disk. Edits made during a long run, and entries from another instance, were lost before.
+    - Two instances that share a settings file no longer drop each other's `FileIgnoreList` entries when they register at the same moment. A `.lock` file beside the settings file guards the update, and it stays there.
   - The Windows tool update records each tool as it completes, so a later failure no longer downloads the earlier tools again.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.

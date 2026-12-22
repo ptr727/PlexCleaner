@@ -299,7 +299,7 @@ flowchart TD
   Q -->|no| W
   Q1 --> Q2["IsMissingFile(): prune the entries whose file is gone from a folder that exists"]
   Q2 --> Q3{"FileIgnoreList changed, or an earlier settings write failed?"}
-  Q3 -->|yes| Q4["Write the settings file, a failure is logged and retried by the next monitor batch"]
+  Q3 -->|yes| Q4["Lock, read, and write the settings file, a failure is logged and retried by the next monitor batch"]
   Q3 -->|no| W
   Q4 --> W{"--resultsfile set?"}
   W -->|yes| W1["Write the results JSON, a failure is logged"]
@@ -1099,6 +1099,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Every persistent state file goes through it, namely the sidecar, settings, settings schema, results, and tool information files. The append-only log, media files, and tool output are exempt.
 - The temporary file takes the target's Unix mode, and a link is written through to its target.
 - A target that cannot be replaced, such as a bind mounted file or a file in a read-only folder, is written in place instead. An interrupt then can leave a partial file.
+- `RegisterInvalidFiles()` holds `PersistentFile.Lock()` while it reads, changes, and writes the settings file, which several instances can share. The lock is an exclusive open of a `.lock` file beside the target. It waits up to 2 seconds, and the file stays in place. Without a lock file the user can create or read, the update runs without the lock. Containers that each mount the settings as a single file do not share a lock. Outside Windows the lock is an `flock()`, so a network mount that does not support it gives no protection.
 
 ## Testing
 

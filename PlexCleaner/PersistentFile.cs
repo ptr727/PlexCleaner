@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace PlexCleaner;
@@ -5,6 +6,48 @@ namespace PlexCleaner;
 internal static class PersistentFile
 {
     private static readonly UTF8Encoding s_encoding = new(false);
+    private static readonly TimeSpan s_lockTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan s_lockPoll = TimeSpan.FromMilliseconds(50);
+
+    // Hold the lock over a read and a write, so another process cannot write between them
+    // The lock file stays, since a waiter could lock a deleted one while a third process locks a new one
+    // Returns null where the lock file cannot be created or read, and the write is then not guarded
+    public static FileStream? Lock(string path)
+    {
+        string lockPath = ResolvePath(path) + ".lock";
+        FileAccess access = FileAccess.ReadWrite;
+        long started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(lockPath, FileMode.OpenOrCreate, access, FileShare.None);
+            }
+            catch (UnauthorizedAccessException)
+                when (access == FileAccess.ReadWrite && File.Exists(lockPath))
+            {
+                // Another user created the lock file, and a read-only open locks it too
+                access = FileAccess.Read;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
+            catch (IOException) when (Stopwatch.GetElapsedTime(started) < s_lockTimeout)
+            {
+                Thread.Sleep(s_lockPoll);
+            }
+        }
+    }
+
+    private static string ResolvePath(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        FileInfo info = new(fullPath);
+        return info.LinkTarget is not null && info.ResolveLinkTarget(true) is { } target
+            ? target.FullName
+            : fullPath;
+    }
 
     public static void WriteAllText(string path, string contents) =>
         WriteAllText(path, contents, File.Move);
@@ -15,12 +58,7 @@ internal static class PersistentFile
         Action<string, string, bool> move
     )
     {
-        string fullPath = Path.GetFullPath(path);
-        FileInfo info = new(fullPath);
-        if (info.LinkTarget is not null && info.ResolveLinkTarget(true) is { } target)
-        {
-            fullPath = target.FullName;
-        }
+        string fullPath = ResolvePath(path);
         byte[] bytes = s_encoding.GetBytes(contents);
         string tempPath = Path.Combine(Path.GetDirectoryName(fullPath)!, $"{Guid.NewGuid():N}.tmp");
         bool created = false;
