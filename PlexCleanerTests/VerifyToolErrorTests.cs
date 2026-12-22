@@ -231,9 +231,61 @@ public sealed class VerifyToolErrorTests : IDisposable
             .Should()
             .BeFalse();
         _ = ToolErrorScope.Count.Should().Be(0);
-        SidecarFile saved = new(mediaFile);
-        _ = saved.Read().Should().BeTrue();
-        _ = saved.State.HasFlag(SidecarFile.StatesType.ProcessFailed).Should().BeTrue();
+        _ = FakeTools
+            .ReadSidecarState(SidecarFile.GetSidecarName(mediaFile))
+            .Should()
+            .Be((int)SidecarFile.StatesType.ProcessFailed);
+    }
+
+    // A failed state an earlier run saved says nothing about a file that replaced the media
+    [Fact]
+    public async Task DeInterlace_FailedMediaReplacedDuringScan_IsNotSaved()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = FakeTools.CopyUnverifiedSample(
+            _directory,
+            SidecarFile.StatesType.ProcessFailed
+        );
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        string sidecarFile = SidecarFile.GetSidecarName(mediaFile);
+        byte[] sidecar = await File.ReadAllBytesAsync(
+            sidecarFile,
+            TestContext.Current.CancellationToken
+        );
+        FakeTools.WriteSampleToolData(_directory);
+        FakeTools.WriteScript(
+            Tools.FfMpeg.GetToolPath(),
+            $$"""
+            echo replaced >> "{{mediaFile}}"
+            echo '[Parsed_idet_0 @ 0] Repeated Fields: Neither: 1000 Top: 0 Bottom: 0' >&2
+            echo '[Parsed_idet_0 @ 0] Single frame detection: TFF: 0 BFF: 0 Progressive: 1000 Undetermined: 0' >&2
+            echo '[Parsed_idet_0 @ 0] Multi frame detection: TFF: 0 BFF: 0 Progressive: 1000 Undetermined: 0' >&2
+
+            """
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.DeInterlaceAsync(
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = ToolErrorScope.Count.Should().Be(1);
+        _ = (await File.ReadAllBytesAsync(sidecarFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Equal(sidecar);
     }
 
     [Fact]

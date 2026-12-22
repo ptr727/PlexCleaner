@@ -197,9 +197,12 @@ public class SidecarFile
         Debug.Assert(_sidecarJson != null);
 
         // Another program replaced the media file, so the state describes a file that is gone
-        // A failed in-place edit also changes the file, and ProcessFailed must stop its retries
+        // A failed in-place edit also changes the file, and a new ProcessFailed must stop its retries
         bool mediaChanged = !modified && !IsMediaCurrent(false);
-        if (mediaChanged && !State.HasFlag(StatesType.ProcessFailed))
+        bool newlyFailed =
+            State.HasFlag(StatesType.ProcessFailed)
+            && !_sidecarJson.State.HasFlag(StatesType.ProcessFailed);
+        if (mediaChanged && !newlyFailed)
         {
             Log.Warning(
                 "Media file changed during processing, not saving state : State: {State} : {FileName}",
