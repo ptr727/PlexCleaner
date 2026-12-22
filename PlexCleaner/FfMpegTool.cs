@@ -597,10 +597,9 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            // Every segment's counts are kept, and of the rest, such as a warning per packet, only the last lines
-            const int otherLines = 8;
+            // Every segment's counts are kept, and of the rest, such as a warning per packet, only the first and last lines
             List<string> counts = [];
-            Queue<string> others = [];
+            List<string> others = [];
             void AddLine(string line)
             {
                 if (line.Contains("[Parsed_idet_", StringComparison.Ordinal))
@@ -608,11 +607,11 @@ public partial class FfMpeg
                     counts.Add(line);
                     return;
                 }
-                others.Enqueue(line);
-                if (others.Count > otherLines)
+                if (others.Count == StartLines + StopLines)
                 {
-                    _ = others.Dequeue();
+                    others.RemoveAt(StartLines);
                 }
+                others.Add(line);
             }
             Metrics.OpStarted();
             if (

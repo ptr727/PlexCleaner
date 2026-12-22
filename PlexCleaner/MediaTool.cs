@@ -36,8 +36,8 @@ public abstract partial class MediaTool
     }
 
     // Default to 2 start lines and 8 end lines
-    private const int StartLines = 2;
-    private const int StopLines = 8;
+    protected const int StartLines = 2;
+    protected const int StopLines = 8;
 
     // The tool info must be set during initialization
     // Version information is used in the sidecar tool logic

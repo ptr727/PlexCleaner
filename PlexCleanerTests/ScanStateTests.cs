@@ -158,7 +158,7 @@ public sealed class ScanStateTests : IDisposable
 
     // FFmpeg reports the counts of each segment when the video changes midway
     [Fact]
-    public async Task GetIdetText_WarningsBetweenSegments_KeepsEveryCountAndTheLastWarnings()
+    public async Task GetIdetText_WarningsBetweenSegments_KeepsEveryCountAndTheFirstAndLastWarnings()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         FakeTools.WriteScript(
@@ -183,6 +183,7 @@ public sealed class ScanStateTests : IDisposable
             .Should()
             .Equal([
                 .. Enumerable.Range(1, 3).Select(s => $"[Parsed_idet_0 @ 0] segment {s}"),
+                .. Enumerable.Range(1, 2).Select(i => $"warning 1.{i}"),
                 .. Enumerable.Range(2, 8).Select(i => $"warning 3.{i}"),
             ]);
     }
