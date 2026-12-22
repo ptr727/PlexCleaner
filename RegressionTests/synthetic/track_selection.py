@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from interrupts import reserve_sibling, run_main
-from synthesize import FFMPEG, MKVMERGE, SDR_SOURCE, run, write_srt
+from synthesize import FFMPEG, MKVMERGE, gen_sdr_video, run, write_srt
 
 
 class Case(NamedTuple):
@@ -99,10 +99,7 @@ def build(out_dir: Path) -> None:
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
         video = work / "video.mkv"
-        run(
-            [FFMPEG, "-y", "-f", "lavfi", "-i", f"{SDR_SOURCE}=size=320x240:duration=4:rate=24",
-             "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)]
-        )  # fmt: skip
+        gen_sdr_video(video, seconds=4)
         for name, case in CASES.items():
             out = out_dir / f"{name}.mkv"
             args = ["--language", "0:en", str(video)]
