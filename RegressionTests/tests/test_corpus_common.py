@@ -150,6 +150,19 @@ class ParseLogTests(unittest.TestCase):
         self.assertEqual(a["errors"], {"bad thing"})
         self.assertNotIn("B", result)
 
+    def test_parse_reads_rolled_segments_as_one_log(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            run = Path(d)
+            (run / "PlexCleaner_process.log").write_text(
+                '10:00:00 [INF] <1> ProcessFiles : Before : "/media/A.mkv"\n', encoding="utf-8"
+            )
+            (run / "PlexCleaner_process_001.log").write_text(
+                '10:00:01 [ERR] <1> Failed execution of FfMpeg : Verify : ExitCode: 183 : "bad thing"\n',
+                encoding="utf-8",
+            )
+            result = cc.parse_log(*cc.log_segments(run))
+        self.assertEqual(result["A"]["errors"], {"bad thing"})
+
     def test_parse_idet_counts(self) -> None:
         counts = (
             "Interlace scan counts : Interlaced: False, "

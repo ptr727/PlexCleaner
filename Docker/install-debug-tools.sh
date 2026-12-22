@@ -10,27 +10,38 @@ Refuse() {
     exit 64
 }
 
-pids=()
 RunChild() {
-    local Pid Status=0
+    local Status=0
     "$@" <&0 &
-    Pid=$!
-    pids=("$Pid")
-    wait "$Pid" || Status=$?
-    pids=()
+    wait "$!" || Status=$?
     return "$Status"
 }
 
+Installer=""
 OnExit() {
     local Status=$?
+    if [[ -n "$Installer" ]]; then
+        rm -f -- "$Installer"
+    fi
     if ((Status == 64 && Refused == 0)); then
         exit 1
     fi
 }
 
 OnSignal() {
+    trap '' INT TERM
+    local pids=() left=() i
+    mapfile -t pids < <(jobs -pr)
     if ((${#pids[@]})); then
         kill -s TERM "${pids[@]}" 2>/dev/null || :
+        for ((i = 0; i < 100; i++)); do
+            kill -0 "${pids[@]}" 2>/dev/null || break
+            sleep 0.1 || :
+        done
+        mapfile -t left < <(jobs -pr)
+        if ((${#left[@]})); then
+            kill -s KILL "${left[@]}" 2>/dev/null || :
+        fi
         wait "${pids[@]}" || :
     fi
     echo "install-debug-tools.sh: interrupted by SIG$1" >&2
@@ -64,10 +75,9 @@ set -x
 # https://learn.microsoft.com/en-us/visualstudio/debugger/remote-debugging-dotnet-core-linux-with-ssh
 # https://github.com/OmniSharp/omnisharp-vscode/wiki/Attaching-to-remote-processes
 echo "Installing VS debug tools to /vsdbg"
-set +x
-Script="$(wget -nv -O - https://aka.ms/getvsdbgsh)"
-set -x
-bash -s -- -v latest -l /vsdbg <<<"$Script"
+Installer="$(mktemp)"
+RunChild wget -nv -O "$Installer" https://aka.ms/getvsdbgsh
+bash "$Installer" -v latest -l /vsdbg
 
 # Get the RID for this OS using the same technique as used by getvsdbg.sh get_dotnet_runtime_id()
 __RuntimeID=

@@ -19,7 +19,15 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-from corpus_common import corpus_dir, error_shape, find_run, parse_log, scratch_dir, stem_of
+from corpus_common import (
+    corpus_dir,
+    error_shape,
+    find_run,
+    log_segments,
+    parse_log,
+    scratch_dir,
+    stem_of,
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "synthetic"))
 
@@ -47,7 +55,7 @@ def main() -> None:
     reduced = Path(args.reduced) if args.reduced else corpus_dir() / "reduced"
     work = Path(args.work) if args.work else scratch_dir() / "work"
     run = find_run(args.run)
-    ground = parse_log(run / "PlexCleaner_process.log")
+    ground = parse_log(*log_segments(run))
     collection = json.loads((reduced / "catalog.json").read_text())
     manifest = collection["files"]
 

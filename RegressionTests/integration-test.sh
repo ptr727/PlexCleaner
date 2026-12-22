@@ -28,14 +28,10 @@ Refuse() {
     exit 64
 }
 
-pids=()
 RunChild() {
-    local Pid Status=0
+    local Status=0
     "$@" <&0 &
-    Pid=$!
-    pids=("$Pid")
-    wait "$Pid" || Status=$?
-    pids=()
+    wait "$!" || Status=$?
     return "$Status"
 }
 
@@ -51,8 +47,19 @@ OnExit() {
 }
 
 OnSignal() {
+    trap '' INT TERM
+    local pids=() left=() i
+    mapfile -t pids < <(jobs -pr)
     if ((${#pids[@]})); then
         kill -s TERM "${pids[@]}" 2>/dev/null || :
+        for ((i = 0; i < 100; i++)); do
+            kill -0 "${pids[@]}" 2>/dev/null || break
+            sleep 0.1 || :
+        done
+        mapfile -t left < <(jobs -pr)
+        if ((${#left[@]})); then
+            kill -s KILL "${left[@]}" 2>/dev/null || :
+        fi
         wait "${pids[@]}" || :
     fi
     echo "integration-test.sh: interrupted by SIG$1" >&2
