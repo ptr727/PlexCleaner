@@ -12,7 +12,9 @@ from script_helpers import (
     NEEDS_JQ,
     PIDFILE_PUBLISH,
     PIDFILE_STUB,
+    STUBBORN_STUB,
     interrupt,
+    quicken_sleep,
     run_script,
     signals,
     stubbed_env,
@@ -205,6 +207,24 @@ class HarnessSignalTests(StubbedHarnessTestCase):
         after = lines[run + 1 :]
         self.assertEqual(after[0], "docker kill --signal TERM PlexCleaner-RegressionTest")
         self.assertIn("rollback pool/test@backup", after[1:])
+
+    @NEEDS_JQ
+    def test_container_ignoring_the_stop_is_killed_before_the_restore(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            env, log = self.stub_full_run(
+                Path(d),
+                'if [[ "$1" == kill ]]; then echo "docker $*" >> "$STUB_LOG"; exit 0; fi\n',
+                STUBBORN_STUB,
+            )
+            quicken_sleep(Path(d) / "bin")
+            argv = ["bash", str(HARNESS), "quick", "develop"]
+            interrupt(self, argv, env, Path(d) / "child.pid", signals()[0])
+            lines = log.read_text().splitlines()
+        name = "PlexCleaner-RegressionTest"
+        stop = lines.index(f"docker kill --signal TERM {name}")
+        kill = lines.index(f"docker kill --signal KILL {name}")
+        self.assertLess(stop, kill)
+        self.assertIn("rollback pool/test@backup", lines[kill:])
 
 
 CRASH_DUMP_SETTINGS = (

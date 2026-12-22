@@ -8,7 +8,9 @@ from pathlib import Path
 from script_helpers import (
     NEEDS_BASH,
     PIDFILE_STUB,
+    STUBBORN_STUB,
     interrupt,
+    quicken_sleep,
     run_script,
     signals,
     stubbed_env,
@@ -106,32 +108,60 @@ class InterruptTests(unittest.TestCase):
                 self.assertFalse(zip_file.exists())
 
     def test_debug_tools_script_stops_its_download(self) -> None:
-        wget = '[[ "$*" == *"-O -"* ]] && exit 0\n' + PIDFILE_STUB
         for sig in signals():
             with self.subTest(signal=sig.name), tempfile.TemporaryDirectory() as d:
                 stubs = Path(d) / "bin"
                 stubs.mkdir()
-                write_stub(stubs, "wget", wget)
-                write_stub(stubs, "mkdir", "exit 0\n")
+                write_stub(stubs, "wget", PIDFILE_STUB)
+                tmp = Path(d) / "tmp"
+                tmp.mkdir()
                 pidfile = Path(d) / "child.pid"
-                env = stubbed_env(clean_env(), stubs, pidfile)
+                env = stubbed_env(clean_env() | {"TMPDIR": str(tmp)}, stubs, pidfile)
                 script = REPO / "Docker" / "install-debug-tools.sh"
                 interrupt(self, ["bash", str(script)], env, pidfile, sig)
+                self.assertEqual(list(tmp.iterdir()), [])
+
+    @unittest.skipIf(Path("/Test/Media").exists(), "the host has /Test/Media")
+    def test_child_ignoring_the_stop_is_killed_at_the_bound(self) -> None:
+        for name in ("test.sh", "install-debug-tools.sh"):
+            with self.subTest(script=name), tempfile.TemporaryDirectory() as d:
+                stubs = Path(d) / "bin"
+                stubs.mkdir()
+                write_stub(stubs, "wget", STUBBORN_STUB)
+                quicken_sleep(stubs)
+                pidfile = Path(d) / "child.pid"
+                env = stubbed_env(clean_env() | {"TMPDIR": d}, stubs, pidfile)
+                argv = ["bash", str(REPO / "Docker" / name)]
+                interrupt(self, argv, env, pidfile, signals()[0])
 
     def test_integration_script_stops_its_container(self) -> None:
         tools = json.loads((REPO / ".config" / "dotnet-tools.json").read_text())
         version = tools["tools"]["dotnet-coverage"]["version"]
-        for sig in signals():
-            with self.subTest(signal=sig.name), tempfile.TemporaryDirectory() as d:
+        cases = [(sig, PIDFILE_STUB) for sig in signals()] + [(signals()[0], STUBBORN_STUB)]
+        for sig, docker in cases:
+            with (
+                self.subTest(signal=sig.name, stubborn=docker is STUBBORN_STUB),
+                tempfile.TemporaryDirectory() as d,
+            ):
                 stubs = Path(d) / "bin"
                 stubs.mkdir()
-                write_stub(stubs, "docker", PIDFILE_STUB)
+                log = Path(d) / "docker.log"
+                write_stub(
+                    stubs,
+                    "docker",
+                    'echo "$*" >> "$STUB_LOG"\n'
+                    'case "$1" in container) exit 1 ;; rm) exit 0 ;; esac\n' + docker,
+                )
+                if docker is STUBBORN_STUB:
+                    quicken_sleep(stubs)
                 dll = Path(d) / "nuget" / "dotnet-coverage" / version / "x" / "dotnet-coverage.dll"
                 dll.parent.mkdir(parents=True)
                 dll.write_bytes(b"")
                 pidfile = Path(d) / "child.pid"
                 env = stubbed_env(
-                    clean_env() | {"NUGET_PACKAGES": str(Path(d) / "nuget")}, stubs, pidfile
+                    clean_env() | {"NUGET_PACKAGES": str(Path(d) / "nuget"), "STUB_LOG": str(log)},
+                    stubs,
+                    pidfile,
                 )
                 argv = [
                     "bash",
@@ -140,6 +170,10 @@ class InterruptTests(unittest.TestCase):
                     str(Path(d) / "work"),
                 ]
                 interrupt(self, argv, env, pidfile, sig)
+                calls = log.read_text().splitlines()
+                run = next(call for call in calls if call.startswith("run "))
+                name = run.split("--name ")[1].split()[0]
+                self.assertEqual(calls[-1], f"rm --force {name}")
 
 
 if __name__ == "__main__":

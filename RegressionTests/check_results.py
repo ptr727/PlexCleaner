@@ -15,7 +15,15 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from corpus_common import BEFORE_RE, LINE_FILE_RE, LINE_RE, state_flags
+from corpus_common import (
+    BEFORE_RE,
+    LINE_FILE_RE,
+    LINE_RE,
+    PROCESS_LOG,
+    log_segments,
+    numbered_segments,
+    state_flags,
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "synthetic"))
 
@@ -24,7 +32,6 @@ from interrupts import atomic_write_text, run_main
 Outcome = dict[str, Any]
 
 BUILD_INFO = "buildinfo.json"
-PROCESS_LOG = "PlexCleaner_process.log"
 INPUT_FIELDS = (
     "Mode",
     "Corpus",
@@ -109,33 +116,6 @@ def tool_versions(log: str) -> dict[str, str]:
     for match in TOOL_VERSION.finditer(log):
         found.setdefault(match["tool"], match["version"])
     return found
-
-
-def numbered_segments(run_dir: Path) -> dict[int, Path]:
-    """Return a run's rolled log segments by sequence number, PlexCleaner_process_001.log and on."""
-    base = Path(PROCESS_LOG)
-    found: dict[int, Path] = {}
-    for path in run_dir.glob(f"{base.stem}_*{base.suffix}"):
-        number = path.name[len(base.stem) + 1 : len(path.name) - len(base.suffix)]
-        if re.fullmatch(r"[0-9]{3,}", number) and path.is_file():
-            found[int(number)] = path
-    return found
-
-
-def log_segments(run_dir: Path) -> list[Path]:
-    """Return a run's process log files in write order, or an empty list when it wrote no base log.
-
-    The Serilog file sink rolls the base log to numbered segments, and it resumes the highest
-    existing segment on startup. So a run's log is the base followed by the contiguous segments from 001.
-    """
-    base = run_dir / PROCESS_LOG
-    if not base.is_file():
-        return []
-    segments = numbered_segments(run_dir)
-    chain = [base]
-    while len(chain) in segments:
-        chain.append(segments[len(chain)])
-    return chain
 
 
 def orphan_segments(run_dir: Path) -> bool:

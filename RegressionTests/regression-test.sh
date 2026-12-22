@@ -78,15 +78,11 @@ Refuse() {
     exit 64
 }
 
-pids=()
 Container=""
 RunChild() {
-    local Pid Status=0
+    local Status=0
     "$@" <&0 &
-    Pid=$!
-    pids=("$Pid")
-    wait "$Pid" || Status=$?
-    pids=()
+    wait "$!" || Status=$?
     return "$Status"
 }
 
@@ -101,10 +97,24 @@ OnExit() {
 }
 
 OnSignal() {
+    trap '' INT TERM
+    local pids=() left=() i
+    mapfile -t pids < <(jobs -pr)
     if ((${#pids[@]})); then
         # A docker CLI holding a TTY passes no SIGTERM on, so stop its container by name.
         if [[ -z "$Container" ]] || ! docker kill --signal TERM "$Container" >/dev/null 2>&1; then
             kill -s TERM "${pids[@]}" 2>/dev/null || :
+        fi
+        for ((i = 0; i < 150; i++)); do
+            kill -0 "${pids[@]}" 2>/dev/null || break
+            sleep 0.1 || :
+        done
+        mapfile -t left < <(jobs -pr)
+        if ((${#left[@]})); then
+            if [[ -n "$Container" ]]; then
+                docker kill --signal KILL "$Container" >&2 || :
+            fi
+            kill -s KILL "${left[@]}" 2>/dev/null || :
         fi
         wait "${pids[@]}" || :
     fi

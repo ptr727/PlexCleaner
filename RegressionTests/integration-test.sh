@@ -28,22 +28,18 @@ Refuse() {
     exit 64
 }
 
-pids=()
 RunChild() {
-    local Pid Status=0
+    local Status=0
     "$@" <&0 &
-    Pid=$!
-    pids=("$Pid")
-    wait "$Pid" || Status=$?
-    pids=()
+    wait "$!" || Status=$?
     return "$Status"
 }
 
-SignalContainer=""
+Container=""
 OnExit() {
     local Status=$?
-    if [[ -n "$SignalContainer" ]]; then
-        docker rm --force "$SignalContainer" >&2 || :
+    if [[ -n "$Container" ]]; then
+        docker rm --force "$Container" >&2 || :
     fi
     if ((Status == 64 && Refused == 0)); then
         exit 1
@@ -51,8 +47,19 @@ OnExit() {
 }
 
 OnSignal() {
+    trap '' INT TERM
+    local pids=() left=() i
+    mapfile -t pids < <(jobs -pr)
     if ((${#pids[@]})); then
         kill -s TERM "${pids[@]}" 2>/dev/null || :
+        for ((i = 0; i < 100; i++)); do
+            kill -0 "${pids[@]}" 2>/dev/null || break
+            sleep 0.1 || :
+        done
+        mapfile -t left < <(jobs -pr)
+        if ((${#left[@]})); then
+            kill -s KILL "${left[@]}" 2>/dev/null || :
+        fi
         wait "${pids[@]}" || :
     fi
     echo "integration-test.sh: interrupted by SIG$1" >&2
@@ -109,9 +116,16 @@ fi
 mkdir -p "$work/media" "$work/out"
 work="$(cd "$work" && pwd)"
 
+name="plexcleaner-integration-$$"
+if docker container inspect "$name" >/dev/null 2>&1; then
+    echo "integration-test.sh: the container $name already exists" >&2
+    exit 1
+fi
+Container="$name"
+
 # The image has no python3, so a root throwaway container adds it, then returns the media to the caller.
 # shellcheck disable=SC2016 # The container's shell expands the variables, not this one.
-RunChild docker run --init --rm --env OWNER="$(id -u):$(id -g)" --env MATROSKA_COMMIT="$matroska_commit" \
+RunChild docker run --init --rm --name "$Container" --env OWNER="$(id -u):$(id -g)" --env MATROSKA_COMMIT="$matroska_commit" \
     --volume "$repo/RegressionTests/synthetic:/synthetic:ro" --volume "$work/media:/media" \
     --entrypoint /bin/bash "$image" -c '
 set -Eeuo pipefail
@@ -125,7 +139,7 @@ wget -q -O /tmp/matroska.zip "https://github.com/ietf-wg-cellar/matroska-test-fi
 
 # RegisterInvalidFiles writes to the settings file, so the run gets a copy.
 cp "$repo/Docker/PlexCleaner.coverage.json" "$work/out/PlexCleaner.json"
-RunChild docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --env DOTNET_COVERAGE_TELEMETRY_OPTOUT=1 \
+RunChild docker run --rm --name "$Container" --user "$(id -u):$(id -g)" --env HOME=/tmp --env DOTNET_COVERAGE_TELEMETRY_OPTOUT=1 \
     --volume "$(dirname "$tool_dll"):/dotnet-coverage:ro" --volume "$work/media:/Test/Media" \
     --volume "$work/out:/tmp/PlexCleaner-Test" --volume "$work/out/PlexCleaner.json:/Test/PlexCleaner.json" \
     --entrypoint dotnet "$image" /dotnet-coverage/dotnet-coverage.dll \
@@ -137,18 +151,12 @@ fi
 
 mkdir -p "$work/signal/media"
 cp "$repo/Docker/PlexCleaner.coverage.json" "$work/signal/PlexCleaner.json"
-SignalContainer="plexcleaner-signal-$$"
-if docker container inspect "$SignalContainer" >/dev/null 2>&1; then
-    SignalContainer=""
-    echo "integration-test.sh: the container plexcleaner-signal-$$ already exists" >&2
-    exit 1
-fi
-RunChild docker run --detach --name "$SignalContainer" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+RunChild docker run --detach --name "$Container" --user "$(id -u):$(id -g)" --env HOME=/tmp \
     --volume "$work/signal/media:/Test/Media" --volume "$work/signal/PlexCleaner.json:/Test/PlexCleaner.json" \
     --entrypoint /PlexCleaner/PlexCleaner "$image" monitor --settingsfile /Test/PlexCleaner.json --mediafiles /Test/Media
 started=0
 for ((attempt = 0; attempt < 120; attempt++)); do
-    logs="$(docker logs "$SignalContainer" 2>&1)"
+    logs="$(docker logs "$Container" 2>&1)"
     if [[ "$logs" == *"Monitoring folders"* ]]; then
         started=1
         break
@@ -160,21 +168,21 @@ if ((started == 0)); then
     echo "$logs" >&2
     exit 1
 fi
-RunChild docker kill --signal TERM "$SignalContainer"
-if ! RunChild timeout 60 docker wait "$SignalContainer" >"$work/signal/status"; then
+RunChild docker kill --signal TERM "$Container"
+if ! RunChild timeout 60 docker wait "$Container" >"$work/signal/status"; then
     echo "integration-test.sh: the PID 1 run did not exit within 60 seconds of SIGTERM" >&2
-    docker logs "$SignalContainer" >&2
+    docker logs "$Container" >&2
     exit 1
 fi
 signal_status="$(<"$work/signal/status")"
-signal_logs="$(docker logs "$SignalContainer" 2>&1)"
+signal_logs="$(docker logs "$Container" 2>&1)"
 if [[ "$signal_status" != "143" || "$signal_logs" != *"Operation interrupted : SIGTERM"* ]]; then
     echo "integration-test.sh: the PID 1 run exited with $signal_status, expected 143 and a logged SIGTERM line" >&2
     echo "$signal_logs" >&2
     exit 1
 fi
-RunChild docker rm "$SignalContainer"
-SignalContainer=""
+RunChild docker rm "$Container"
+Container=""
 
 python3 "$repo/RegressionTests/check_results.py" \
     --expected "$repo/RegressionTests/synthetic/expected-results.json" --results "$work/out/Results.json"

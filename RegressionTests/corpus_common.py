@@ -330,20 +330,59 @@ def idet_counts(m):
     }
 
 
-def parse_log(path):
-    """{stem: {detections, errors, tracks, idet}} by thread affinity + line filename."""
+PROCESS_LOG = "PlexCleaner_process.log"
+
+
+def numbered_segments(run_dir: Path) -> dict[int, Path]:
+    """Return a run's rolled log segments by sequence number, PlexCleaner_process_001.log and on."""
+    base = Path(PROCESS_LOG)
+    found: dict[int, Path] = {}
+    for path in run_dir.glob(f"{base.stem}_*{base.suffix}"):
+        number = path.name[len(base.stem) + 1 : len(path.name) - len(base.suffix)]
+        if re.fullmatch(r"[0-9]{3,}", number) and path.is_file():
+            found[int(number)] = path
+    return found
+
+
+def log_segments(run_dir: Path) -> list[Path]:
+    """Return a run's process log files in write order, or an empty list when it wrote no base log.
+
+    The Serilog file sink rolls the base log to numbered segments, and it resumes the highest
+    existing segment on startup. So a run's log is the base followed by the contiguous segments from 001.
+    """
+    base = run_dir / PROCESS_LOG
+    if not base.is_file():
+        return []
+    segments = numbered_segments(run_dir)
+    chain = [base]
+    while len(chain) in segments:
+        chain.append(segments[len(chain)])
+    return chain
+
+
+def read_lines(paths):
+    """Yield the lines of the paths that exist, one at a time, since a log segment can reach 1 GiB."""
+    for path in map(Path, paths):
+        if path.exists():
+            with path.open(errors="replace") as log:
+                for line in log:
+                    yield line.rstrip("\n")
+
+
+def parse_log(*paths):
+    """{stem: {detections, errors, tracks, idet}} by thread affinity + line filename.
+
+    Several paths are one log in write order, such as the segments of a rolled log.
+    """
     result = {}
     thread_file = {}
-    path = Path(path)
 
     def bucket(stem):
         return result.setdefault(
             stem, {"detections": set(), "errors": set(), "tracks": [], "idet": None}
         )
 
-    if not path.exists():
-        return result
-    for raw in path.read_text(errors="replace").splitlines():
+    for raw in read_lines(paths):
         m = LINE_RE.match(raw)
         if not m:
             continue

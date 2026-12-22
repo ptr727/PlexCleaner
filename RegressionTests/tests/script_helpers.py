@@ -16,6 +16,10 @@ NEEDS_JQ = unittest.skipUnless(shutil.which("jq") is not None, "needs jq")
 PIDFILE_PUBLISH = 'echo $$ > "$STUB_PIDFILE.tmp"\nmv "$STUB_PIDFILE.tmp" "$STUB_PIDFILE"\n'
 PIDFILE_STUB = PIDFILE_PUBLISH + "exec sleep 120 </dev/null >/dev/null 2>&1\n"
 
+STUBBORN_STUB = (
+    "trap '' TERM\n" + PIDFILE_PUBLISH + "while :; do read -r -t 1 _ <> <(:) || :; done\n"
+)
+
 
 def write_stub(directory: Path, name: str, body: str) -> None:
     stub = directory / name
@@ -41,6 +45,11 @@ def with_stubs(env: dict[str, str], stubs: Path) -> dict[str, str]:
 
 def stubbed_env(env: dict[str, str], stubs: Path, pidfile: Path) -> dict[str, str]:
     return with_stubs(env, stubs) | {"STUB_PIDFILE": str(pidfile)}
+
+
+def quicken_sleep(stubs: Path) -> None:
+    """Shorten the scripts' 0.1 second poll, so a test reaches the stop bound quickly."""
+    write_stub(stubs, "sleep", f"exec {shutil.which('sleep')} 0.01\n")
 
 
 def signals() -> list[signal.Signals]:

@@ -22,6 +22,7 @@ from corpus_common import (
     buckets_for,
     classify_signature,
     find_run,
+    log_segments,
     parse_log,
     src_dir,
     state_flags,
@@ -36,7 +37,7 @@ from interrupts import atomic_write_text, run_main
 def build(run):
     res = json.loads((run / "Results_process.json").read_text())
     versions = res.get("Versions", {})
-    log = parse_log(run / "PlexCleaner_process.log")
+    log = parse_log(*log_segments(run))
     err_files = {stem_of(x) for x in res["Results"]["Errors"]["Files"]}
     vf_files = {stem_of(x) for x in res["Results"]["VerifyFailed"]["Files"]}
 
