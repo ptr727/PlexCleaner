@@ -37,7 +37,7 @@ public partial class MkvMerge
         // Drops tags and attachments whatever RemoveTags says, so a rewrite through MkvMerge never carries tool-added tags.
         public InputOptions Default() => NoGlobalTags().NoTrackTags().NoAttachments().NoButtons();
 
-        public InputOptions Identify(string option) => Add("--identify").Add($"\"{option}\"");
+        public InputOptions Identify(string option) => Add("--identify").Add(option, true);
 
         public InputOptions NoGlobalTags() => Add("--no-global-tags");
 
@@ -85,7 +85,8 @@ public partial class MkvMerge
             return this;
         }
 
-        public InputOptions InputFile(string option) => Add($"\"{option}\"");
+        // Without the = MkvMerge appends the numbered VOB files that follow this one
+        public InputOptions InputFile(string option) => Add($"={option}", true);
 
         public InputOptions Add(string option) => Add(option, false);
 
@@ -107,7 +108,7 @@ public partial class MkvMerge
 
         public OutputOptions IdentificationFormatJson() => IdentificationFormat("json");
 
-        public OutputOptions OutputFile(string option) => Add("--output").Add($"\"{option}\"");
+        public OutputOptions OutputFile(string option) => Add("--output").Add(option, true);
 
         public OutputOptions Add(string option) => Add(option, false);
 

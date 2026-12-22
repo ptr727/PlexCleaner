@@ -524,7 +524,7 @@ public class CommandLineParser
             QuickScan = Result.GetValue(_quickScanOption),
             TestSnippets = Result.GetValue(_testSnippetsOption),
             ThreadCount = Result.GetValue(_threadCountOption),
-            MediaFiles = Result.GetValue(_mediaFilesOption) ?? [],
+            MediaFiles = [.. (Result.GetValue(_mediaFilesOption) ?? []).Select(TrimQuotes)],
             LogFile = Result.GetValue(_logFileOption),
             ResultsFile = Result.GetValue(_resultsFileOption) ?? string.Empty,
             SchemaFile = Result.GetValue(_schemaFileOption) ?? string.Empty,
@@ -534,4 +534,10 @@ public class CommandLineParser
 
         return options;
     }
+
+    // Outside Windows a name can hold a quote, so only a pair around the whole path is removed
+    private static string TrimQuotes(string path) =>
+        OperatingSystem.IsWindows() ? path.Trim('"')
+        : path.Length > 1 && path.StartsWith('"') && path.EndsWith('"') ? path[1..^1]
+        : path;
 }

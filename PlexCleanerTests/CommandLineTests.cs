@@ -11,6 +11,21 @@ public class CommandLineTests
     private static readonly Lifetime s_lifetime = new();
 
     [Theory]
+    [InlineData("\"/data/foo\"", "/data/foo")]
+    [InlineData("\"", "\"")]
+    [InlineData("/data/foo \"X\"", "/data/foo \"X\"")]
+    public void Parse_MediaFiles_RemovesOnlySurroundingQuotes(string argument, string expected)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows trims every quote at either end");
+        CommandLineParser parser = new(
+            ["process", "--settingsfile=settings.json", "--mediafiles", argument],
+            s_lifetime
+        );
+
+        _ = parser.Bind().MediaFiles.Should().Equal(expected);
+    }
+
+    [Theory]
     [InlineData(
         "removeclosedcaptions",
         "--settingsfile=settings.json",

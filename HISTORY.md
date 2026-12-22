@@ -15,6 +15,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Its coverage reports to Codecov under the `integration` flag.
   - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
     - When a repair or a video re-encode then rewrites the file, the file is scanned again and deinterlaced if it is interlaced. A file whose scan fails, or is skipped again, is kept and marked `ProcessFailed` rather than `Verified`.
+  - The interlace scan counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.
+  - A DVD `VOB` file is remuxed on its own. MkvMerge appended the parts that follow it before, so each part was converted again.
+  - A file name that holds a double quote is processed as named. Such a file always failed before, or a similarly named file was changed instead.
   - With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level, so processing a collection surveys its field orders.
   - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. On such a file it clears `VerifyFailed`, `RepairFailed`, `PostDecodeTimestamps`, `ProcessFailed`, and the scan states. It keeps `Verified`, so a file that failed verify is verified again, and a verified file is not. A file with no failure state keeps its scan states too. Recreate a sidecar with `createsidecar` to verify a verified file again.
     - Apart from the case below, a retried file that fails verify or repair again is judged invalid in that run. With `DeleteInvalidFiles` on it is deleted, so turn that option off before an upgrade that brings new tools if the old failures should stay.

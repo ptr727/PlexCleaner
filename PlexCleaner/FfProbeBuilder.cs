@@ -74,7 +74,7 @@ public partial class FfProbe
         public FfProbeOptions ReadIntervalFrames(int frames) =>
             frames <= 0 ? this : Add("-read_intervals").Add($"%+#{frames}");
 
-        public FfProbeOptions InputFile(string option) => Add($"\"{option}\"");
+        public FfProbeOptions InputFile(string option) => Add(option, true);
 
         public FfProbeOptions Add(string option) => Add(option, false);
 

@@ -48,7 +48,7 @@ public partial class MkvPropEdit
     {
         public InputOptions Default() => DeleteTrackStatisticsTags();
 
-        public InputOptions InputFile(string option) => Add($"\"{option}\"");
+        public InputOptions InputFile(string option) => Add(option, true);
 
         public InputOptions DeleteTrackStatisticsTags() => Add("--delete-track-statistics-tags");
 

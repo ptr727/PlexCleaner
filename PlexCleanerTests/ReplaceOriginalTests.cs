@@ -495,7 +495,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         FakeTools.WriteScript(
             Tools.MkvMerge.GetToolPath(),
             FakeTools.SampleIdentifyCase(_directory)
-                + "for a; do case $a in *.tmp14) [ -f \"$a\" ] || exit 2 ;; esac; done\n"
+                + "for a; do case $a in *.tmp14) [ -f \"${a#=}\" ] || exit 2 ;; esac; done\n"
                 + "for a; do case $a in *.tmp4|*.tmp11) echo mkvmerge > \"$a\" ;; esac; done\n"
         );
         FakeTools.WriteScript(Tools.HandBrake.GetToolPath(), "exit 1\n");

@@ -156,6 +156,55 @@ public sealed class ScanStateTests : IDisposable
         _ = nextRun.Modified.Should().BeFalse();
     }
 
+    // FFmpeg reports the counts of each segment when the video changes midway
+    [Fact]
+    public async Task GetIdetText_WarningsBetweenSegments_KeepsEveryCountAndTheFirstAndLastWarnings()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        FakeTools.WriteScript(
+            Tools.FfMpeg.GetToolPath(),
+            """
+            for s in 1 2 3; do
+                for i in 1 2 3 4 5 6 7 8 9; do echo "warning $s.$i" >&2; done
+                echo "[Parsed_idet_0 @ 0] segment $s" >&2
+            done
+
+            """
+        );
+
+        (bool success, string text, _) = await Tools.FfMpeg.GetIdetTextAsync(
+            "name.mkv",
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        _ = success.Should().BeTrue();
+        _ = text.Split('\n')
+            .Should()
+            .Equal([
+                .. Enumerable.Range(1, 3).Select(s => $"[Parsed_idet_0 @ 0] segment {s}"),
+                .. Enumerable.Range(1, 2).Select(i => $"warning 1.{i}"),
+                .. Enumerable.Range(2, 8).Select(i => $"warning 3.{i}"),
+            ]);
+    }
+
+    [Fact]
+    public async Task GetIdetText_KilledExternally_RecordsToolError()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "kill -9 $$\n");
+
+        (bool success, _, _) = await Tools.FfMpeg.GetIdetTextAsync(
+            "name.mkv",
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        _ = success.Should().BeFalse();
+        _ = ToolErrorScope.Count.Should().Be(1);
+    }
+
     [Fact]
     public async Task DeInterlace_DecodeErrorRateExceeded_SkipsDetectionWithoutScanState()
     {
