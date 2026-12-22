@@ -68,7 +68,10 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData(TrackProps.FlagsType.Default, TrackProps.FlagsType.None)]
     [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Default)]
     [InlineData(TrackProps.FlagsType.Default, TrackProps.FlagsType.Default)]
-    public void DefaultFlag_DoesNotChangeTheKeptTracks(
+    [InlineData(TrackProps.FlagsType.Original, TrackProps.FlagsType.None)]
+    [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Original)]
+    [InlineData(TrackProps.FlagsType.Original, TrackProps.FlagsType.Original)]
+    public void DefaultAndOriginalFlags_DoNotChangeTheKeptTracks(
         TrackProps.FlagsType first,
         TrackProps.FlagsType second
     ) =>
@@ -109,6 +112,63 @@ public sealed class DuplicateTrackTests : IDisposable
             .And.OnlyContain(track =>
                 track.Flags.HasFlag(TrackProps.FlagsType.Default) == expected
             );
+    }
+
+    [Theory]
+    [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.None, false, 0)]
+    [InlineData(TrackProps.FlagsType.Original, TrackProps.FlagsType.None, true, 0)]
+    [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Original, true, 2)]
+    public void KeptTrack_TakesOverTheOriginalFlag(
+        TrackProps.FlagsType first,
+        TrackProps.FlagsType second,
+        bool expected,
+        int movedLines
+    )
+    {
+        MediaProps mediaProps = NewMediaProps([("AC-3", first), ("AAC", second)], [first, second]);
+        List<TrackProps> kept = [];
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            kept = ProcessFile.FindDuplicateTracks(mediaProps).Selected.GetTrackList()
+        );
+
+        _ = kept.Should()
+            .HaveCount(2)
+            .And.OnlyContain(track =>
+                track.Flags.HasFlag(TrackProps.FlagsType.Original) == expected
+            );
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Where(message =>
+                message.StartsWith("Original flag of a removed duplicate", StringComparison.Ordinal)
+            )
+            .Should()
+            .HaveCount(movedLines);
+    }
+
+    [Fact]
+    public void BackupAudio_WithTheOriginalFlag_KeepsItToItself()
+    {
+        Program.Config.ProcessOptions.PreferredAudioFormats = ["truehd", "ac-3"];
+        Program.Config.ProcessOptions.BackupAudioFormats = ["ac-3"];
+
+        MediaProps kept = ProcessFile
+            .FindDuplicateTracks(
+                NewMediaProps(
+                    [
+                        ("TrueHD", TrackProps.FlagsType.None),
+                        ("AC-3", TrackProps.FlagsType.Original),
+                        ("AAC", TrackProps.FlagsType.Original),
+                    ],
+                    []
+                )
+            )
+            .Selected;
+
+        _ = kept
+            .Audio.Select(track => track.Flags)
+            .Should()
+            .Equal(TrackProps.FlagsType.None, TrackProps.FlagsType.Original);
     }
 
     [Theory]
@@ -168,10 +228,10 @@ public sealed class DuplicateTrackTests : IDisposable
     }
 
     [Fact]
-    public void Remux_SetsTheDefaultFlagByTrackId()
+    public void Remux_SetsTheDefaultAndOriginalFlagsByTrackId()
     {
         MediaProps mediaProps = NewMediaProps(
-            [("AC-3", TrackProps.FlagsType.Default), ("DTS", TrackProps.FlagsType.None)],
+            [("AC-3", TrackProps.FlagsType.Default), ("DTS", TrackProps.FlagsType.Original)],
             []
         );
         mediaProps.Audio[0].Id = 5;
@@ -180,11 +240,11 @@ public sealed class DuplicateTrackTests : IDisposable
         _ = MkvMerge
             .Builder.Create("mkvmerge")
             .GlobalOptions(_ => { })
-            .InputOptions(options => options.SetDefaultFlags(mediaProps))
+            .InputOptions(options => options.SetDefaultAndOriginalFlags(mediaProps))
             .OutputOptions(_ => { })
             .Build()
             .Arguments.Should()
-            .Be("--default-track-flag 5:1");
+            .Be("--default-track-flag 5:1 --original-flag 6:1");
     }
 
     [Fact]
@@ -197,7 +257,9 @@ public sealed class DuplicateTrackTests : IDisposable
                         ("DTS", TrackProps.FlagsType.None),
                     ],
                     [
-                        TrackProps.FlagsType.Forced | TrackProps.FlagsType.Default,
+                        TrackProps.FlagsType.Forced
+                            | TrackProps.FlagsType.Default
+                            | TrackProps.FlagsType.Original,
                         TrackProps.FlagsType.None,
                         TrackProps.FlagsType.None,
                     ]

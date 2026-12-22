@@ -756,9 +756,9 @@ flowchart TD
 ```mermaid
 flowchart TD
   D0["RemoveDuplicateTracksAsync(): RemoveDuplicateTracks option"] --> D1["FindDuplicateTracks(): for each IETF language"]
-  D1 --> D2["Keep every track with a flag other than Default"]
+  D1 --> D2["Keep every track with a flag other than Default and Original"]
   D2 --> D3["Of the other tracks, keep the first video, FindPreferredAudio() with FindBackupAudio(), and the first subtitle"]
-  D3 --> D4["The best kept track takes over the Default flag of a removed one, unless the backup has it or it is the only track of its type"]
+  D3 --> D4["The best kept track takes over the Default flag of a removed one, unless the backup has it or it is the only track of its type. It takes over the Original flag unless the backup has it"]
   D4 --> RM{"Anything to remove?"}
   RM -->|no| OK(["Continue"])
   RM -->|yes| RX["Convert.ReMuxToMkvAsync() with the kept tracks, sets ReMuxed, RefreshAsync()"]
@@ -1228,10 +1228,13 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 
 - Language-based grouping with flag preservation
 - Preferred audio codec selection via `FindPreferredAudio()`
-- Keeps every track with a flag other than `Default`, plus one other track of each type, per language
+- Keeps every track with a flag other than `Default` and `Original`, plus one other track of each type, per language
 - Keeps a backup audio track when the kept format is not in `BackupAudioFormats`
 - `Default` does not count, since it marks a choice between tracks and not a different kind of track
+- `Original` does not count, since it describes the language, which duplicates share
 - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type
+- The kept track takes over the `Original` flag of a removed duplicate, even as the only track of its type, since `KeepOriginalLanguage` reads it
+- A backup audio track that has either flag keeps it, and the best track does not take it over
 
 **Language Mismatches:**
 

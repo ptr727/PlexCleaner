@@ -26,7 +26,7 @@
       "*.ssa",
       "*.vtt"
     ],
-    // Keep all tracks flagged as original language
+    // RemoveUnwantedLanguageTracks keeps tracks flagged as original language, whatever their language
     "KeepOriginalLanguage": true,
     // Remove EIA-608 and and CTA-708 Closed Captions embedded in video streams
     "RemoveClosedCaptions": true,
@@ -151,7 +151,7 @@
     // If no audio track matches, the preferred one is kept, and its backup
     "RemoveUnwantedLanguageTracks": false,
     // Remove duplicate tracks of the same type and language
-    // Tracks with a flag other than Default, such as forced or commentary, are always kept
+    // Tracks with a flag other than Default and Original, such as forced or commentary, are always kept
     // One other audio track is kept per language, by PreferredAudioFormats, then most channels, then file order
     // BackupAudioFormats can keep a second one
     "RemoveDuplicateTracks": false,
