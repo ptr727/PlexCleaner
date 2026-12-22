@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using PlexCleaner;
+using Serilog.Events;
 using Xunit;
 
 namespace PlexCleanerTests;
@@ -194,4 +195,102 @@ public sealed class DuplicateTrackTests : IDisposable
             )
             .Should()
             .BeEquivalentTo([1L, 3L, 4L, 5L]);
+
+    [Theory]
+    [InlineData("DTS", 6, "AC-3", 2, "Order of PreferredAudioFormats")]
+    [InlineData("AC-3", 2, "AC-3", 6, "Most channels")]
+    [InlineData("AC-3", 6, "AC-3", 6, "First in the file")]
+    public void AudioChoice_LogsTheTracksAndTheReason(
+        string firstFormat,
+        int firstChannels,
+        string secondFormat,
+        int secondChannels,
+        string reason
+    )
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [(firstFormat, TrackProps.FlagsType.None), (secondFormat, TrackProps.FlagsType.None)],
+            []
+        );
+        mediaProps.Audio[0].Channels = firstChannels;
+        mediaProps.Audio[1].Channels = secondChannels;
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = FindKept(mediaProps).ToList()
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .Contain(reason)
+            .And.Contain($"{firstFormat}, en, Flags: None, Channels: {firstChannels}")
+            .And.Contain($"{secondFormat}, en, Flags: None, Channels: {secondChannels}")
+            .And.Contain("name.mkv");
+    }
+
+    [Fact]
+    public void NoDuplicates_LogsNoChoice()
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [("AC-3", TrackProps.FlagsType.Default), ("DTS", TrackProps.FlagsType.Commentary)],
+            [TrackProps.FlagsType.None]
+        );
+
+        _ = LogCapture.Capture(() => _ = FindKept(mediaProps).ToList()).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, "Only track of its type")]
+    [InlineData(true, "Kept track replaces the duplicate")]
+    public void DefaultFlagOfARemovedDuplicate_LogsWhereItGoes(bool addCommentary, string reason)
+    {
+        List<(string Format, TrackProps.FlagsType Flags)> audio =
+        [
+            ("DTS", TrackProps.FlagsType.Default),
+            ("AC-3", TrackProps.FlagsType.None),
+        ];
+        if (addCommentary)
+        {
+            audio.Add(("AAC", TrackProps.FlagsType.Commentary));
+        }
+        MediaProps mediaProps = NewMediaProps(audio, []);
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = FindKept(mediaProps).ToList()
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle(message => message.StartsWith("Default flag of a removed duplicate"))
+            .Which.Should()
+            .Contain(reason)
+            .And.Contain($"Moved: {addCommentary}");
+    }
+
+    [Theory]
+    [InlineData("en", "In DefaultLanguage")]
+    [InlineData("ko", "Language of the first Default track")]
+    public void DefaultAudio_LogsTheLanguageRule(string secondLanguage, string reason)
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [("AC-3", TrackProps.FlagsType.Default), ("DTS", TrackProps.FlagsType.Default)],
+            []
+        );
+        mediaProps.Audio[0].LanguageIetf = "ja";
+        mediaProps.Audio[1].LanguageIetf = secondLanguage;
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = ProcessFile.FindRedundantDefaultTracks(mediaProps)
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .Contain(reason);
+    }
 }

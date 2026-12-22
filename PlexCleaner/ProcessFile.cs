@@ -948,7 +948,7 @@ public class ProcessFile
         List<TrackProps> clearList = [];
 
         // Video keeps the first default, audio the preferred language then format, subtitles none
-        clearList.AddRange(SelectClearableDefaults(mediaProps.Video, defaults => defaults[0]));
+        clearList.AddRange(SelectClearableDefaults(mediaProps.Video, KeepFirstTrack));
         clearList.AddRange(SelectClearableDefaults(mediaProps.Audio, FindPreferredDefaultAudio));
         clearList.AddRange(SelectClearableDefaults(mediaProps.Subtitle, _ => null));
 
@@ -969,6 +969,12 @@ public class ProcessFile
         // A lone track needs no Default flag
         if (tracks.Count == 1 && defaults.Count == 1)
         {
+            Log.Information(
+                "Default flag not needed : Track: {Track}, Reason: {Reason} : {FileName}",
+                DescribeTrack(defaults[0]),
+                "Only track of its type",
+                defaults[0].Parent.FileName
+            );
             return defaults;
         }
 
@@ -976,6 +982,15 @@ public class ProcessFile
         if (defaults.Count > 1)
         {
             TrackProps? keeper = selectKeeper(defaults);
+            if (keeper == null)
+            {
+                Log.Information(
+                    "No Default flag kept : Tracks: {Tracks}, Reason: {Reason} : {FileName}",
+                    defaults.Select(DescribeTrack),
+                    "Several subtitle tracks are Default",
+                    defaults[0].Parent.FileName
+                );
+            }
             return defaults.Where(item => !ReferenceEquals(item, keeper));
         }
 
@@ -3599,17 +3614,41 @@ public class ProcessFile
             // Keep one other track of each type
             // E.g. for subtitles it could be forced, hearing impaired, and one normal
             List<TrackProps> normalTrackList = [.. trackLanguageList.Except(flagTrackList)];
-            KeepOne([.. normalTrackList.OfType<VideoProps>()], tracks => tracks[0]);
+            if (
+                flagTrackList.Count > 0
+                && normalTrackList.GroupBy(item => item.GetType()).Any(group => group.Count() > 1)
+            )
+            {
+                Log.Information(
+                    "Flagged tracks kept : Tracks: {Tracks}, Reason: {Reason} : {FileName}",
+                    flagTrackList.Select(DescribeTrack),
+                    "Flags other than Default",
+                    mkvMergeProps.FileName
+                );
+            }
+            KeepOne([.. normalTrackList.OfType<VideoProps>()], KeepFirstTrack);
             KeepOne([.. normalTrackList.OfType<AudioProps>()], FindPreferredAudio);
-            KeepOne([.. normalTrackList.OfType<SubtitleProps>()], tracks => tracks[0]);
+            KeepOne([.. normalTrackList.OfType<SubtitleProps>()], KeepFirstTrack);
         }
 
         // A kept track takes over the Default flag, else a player can start in another language
         // A lone track of its type needs no Default flag
         List<TrackProps> keptList = selectMediaProps.Selected.GetTrackList();
-        defaultList
-            .FindAll(item => keptList.Count(track => track.GetType() == item.GetType()) > 1)
-            .ForEach(item => item.Flags |= TrackProps.FlagsType.Default);
+        foreach (TrackProps item in defaultList)
+        {
+            bool lone = keptList.Count(track => track.GetType() == item.GetType()) == 1;
+            Log.Information(
+                "Default flag of a removed duplicate : Kept track: {Track}, Moved: {Moved}, Reason: {Reason} : {FileName}",
+                DescribeTrack(item),
+                !lone,
+                lone ? "Only track of its type" : "Kept track replaces the duplicate",
+                mkvMergeProps.FileName
+            );
+            if (!lone)
+            {
+                item.Flags |= TrackProps.FlagsType.Default;
+            }
+        }
 
         // We should have at least one of each kind of track, if any exists
         Debug.Assert(selectMediaProps.Selected.Video.Count > 0 || mkvMergeProps.Video.Count == 0);
@@ -3632,7 +3671,10 @@ public class ProcessFile
 
             TrackProps keeper = selectKeeper(tracks);
             selectMediaProps.Move(keeper, true);
-            if (tracks.Exists(track => track.Flags.HasFlag(TrackProps.FlagsType.Default)))
+            if (
+                !keeper.Flags.HasFlag(TrackProps.FlagsType.Default)
+                && tracks.Exists(track => track.Flags.HasFlag(TrackProps.FlagsType.Default))
+            )
             {
                 defaultList.Add(keeper);
             }
@@ -3706,6 +3748,17 @@ public class ProcessFile
             );
         }
 
+        if (selectMediaProps.NotSelected.Count > 0)
+        {
+            Log.Information(
+                "Track languages compared : Keep: {Languages}, Keep original language: {KeepOriginal}, Remove: {Removed} : {FileName}",
+                Program.Config.ProcessOptions.KeepLanguages,
+                Program.Config.ProcessOptions.KeepOriginalLanguage,
+                selectMediaProps.NotSelected.GetTrackList().Select(DescribeTrack),
+                FileInfo.FullName
+            );
+        }
+
         // Selected is Keep
         // NotSelected is Remove
         selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Remove);
@@ -3718,18 +3771,65 @@ public class ProcessFile
         Debug.Assert(audioPropsList.Count > 0);
 
         // The sort is stable, so equal tracks keep the file order
-        AudioProps audioProps = audioPropsList
-            .OrderBy(item => (item.Flags & AlternateAudioFlags) != TrackProps.FlagsType.None)
-            .ThenBy(item => GetPreferredAudioRank(item.Format))
-            .ThenByDescending(item => item.Channels)
-            .First();
-        Log.Debug(
-            "Preferred audio selected : {Selected} in {Formats}, Preferred: {Preferred}",
-            audioProps.Format,
-            audioPropsList.Select(item => item.Format),
-            Program.Config.ProcessOptions.PreferredAudioFormats
-        );
+        List<AudioProps> rankedList =
+        [
+            .. audioPropsList
+                .OrderBy(IsAlternateAudio)
+                .ThenBy(item => GetPreferredAudioRank(item.Format))
+                .ThenByDescending(item => item.Channels),
+        ];
+        AudioProps audioProps = rankedList[0];
+        if (rankedList.Count > 1)
+        {
+            Log.Information(
+                "Preferred audio selected : Track: {Selected}, Reason: {Reason}, Over: {Others}, Preferred: {Preferred} : {FileName}",
+                DescribeTrack(audioProps),
+                GetPreferredAudioReason(audioProps, rankedList[1]),
+                rankedList.Skip(1).Select(DescribeTrack),
+                Program.Config.ProcessOptions.PreferredAudioFormats,
+                audioProps.Parent.FileName
+            );
+        }
         return audioProps;
+    }
+
+    private static bool IsAlternateAudio(AudioProps audioProps) =>
+        (audioProps.Flags & AlternateAudioFlags) != TrackProps.FlagsType.None;
+
+    // The first rule that separates the selected track from the next best one
+    private static string GetPreferredAudioReason(AudioProps selected, AudioProps next) =>
+        IsAlternateAudio(selected) != IsAlternateAudio(next) ? "Main track before an alternate one"
+        : GetPreferredAudioRank(selected.Format) != GetPreferredAudioRank(next.Format)
+            ? "Order of PreferredAudioFormats"
+        : selected.Channels != next.Channels ? "Most channels"
+        : "First in the file";
+
+    private static TrackProps KeepFirstTrack(List<TrackProps> trackList)
+    {
+        if (trackList.Count > 1)
+        {
+            Log.Information(
+                "First track selected : Track: {Selected}, Reason: {Reason}, Over: {Others} : {FileName}",
+                DescribeTrack(trackList[0]),
+                "First in the file",
+                trackList.Skip(1).Select(DescribeTrack),
+                trackList[0].Parent.FileName
+            );
+        }
+        return trackList[0];
+    }
+
+    private static string DescribeTrack(TrackProps trackProps)
+    {
+        string description =
+            $"{trackProps.Type} {trackProps.Id}, {trackProps.Format}, {trackProps.LanguageIetf}, Flags: {trackProps.Flags}";
+        if (trackProps is not AudioProps audioProps)
+        {
+            return description;
+        }
+        int rank = GetPreferredAudioRank(audioProps.Format);
+        string rankText = rank == int.MaxValue ? "unlisted" : $"{rank + 1}";
+        return $"{description}, Channels: {audioProps.Channels}, Preference: {rankText}";
     }
 
     // The longest entry the format starts with sets the rank, so DTS-ES matches dts, and DTS-HD its own entry
@@ -3747,7 +3847,8 @@ public class ProcessFile
         List<TrackProps> languageList = trackList.FindAll(item =>
             Language.IsMatch(item.LanguageIetf, [Program.Config.ProcessOptions.DefaultLanguage])
         );
-        if (languageList.Count == 0)
+        bool defaultLanguage = languageList.Count > 0;
+        if (!defaultLanguage)
         {
             languageList = trackList.FindAll(item =>
                 item.LanguageIetf.Equals(
@@ -3756,7 +3857,17 @@ public class ProcessFile
                 )
             );
         }
-        return FindPreferredAudio(languageList);
+
+        // The format decides only between tracks in that language
+        TrackProps trackProps = FindPreferredAudio(languageList);
+        Log.Information(
+            "Default audio selected : Track: {Selected}, Reason: {Reason}, From: {Tracks} : {FileName}",
+            DescribeTrack(trackProps),
+            defaultLanguage ? "In DefaultLanguage" : "Language of the first Default track",
+            trackList.Select(DescribeTrack),
+            trackProps.Parent.FileName
+        );
+        return trackProps;
     }
 
     public static bool IsTempFile(FileInfo fileInfo) =>

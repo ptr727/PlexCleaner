@@ -705,7 +705,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 
 - Set IETF language tags and Matroska special track flags if missing.
   - `SetIetfLanguageTags`
-- Set Matroska special track flags based on track titles, and clear redundant `Default` flags. One audio track keeps the flag, in `DefaultLanguage` where possible.
+- Set Matroska special track flags based on track titles, and clear redundant `Default` flags. When several audio tracks have the flag, one keeps it, in `DefaultLanguage` where one of them is.
   - `SetTrackFlags`
 - Set the default language for any track with an undefined language.
   - `SetUnknownLanguage`, `DefaultLanguage`

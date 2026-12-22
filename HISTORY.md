@@ -52,6 +52,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A duplicate with the `Default` flag was kept before, unless another step cleared the flag.
     - The first audio track was kept beside the preferred one before.
     - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
+  - The log states each choice between tracks, with the candidates, their channel counts, and the deciding rule.
   - Audio tracks are chosen by `PreferredAudioFormats` in quality order.
     - The default list is best quality first again. It was alphabetical since 2024, so AC-3 came before TrueHD and DTS-HD.
     - **Existing settings files keep their order.** Check it before you use `RemoveDuplicateTracks`. With `ac-3` first, TrueHD and DTS-HD tracks are now removed for good when the same language has AC-3.
