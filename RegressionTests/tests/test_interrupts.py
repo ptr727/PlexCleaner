@@ -2,11 +2,14 @@
 
 import json
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import FrameType
+from typing import Any
 from unittest import mock
 
 from script_helpers import PIDFILE_PUBLISH, interrupt, signals, with_stubs, write_stub
@@ -81,6 +84,62 @@ class AtomicWriteTests(unittest.TestCase):
             target.chmod(0o640)
             interrupts.atomic_write_text(target, "new")
             self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+
+
+class ChildStartTests(unittest.TestCase):
+    def setUp(self) -> None:
+        for name in ("_received", "_held"):
+            patch: Any = mock.patch.object(interrupts, name, [])
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_signal_while_a_child_starts_stops_that_child(self) -> None:
+        real = subprocess.Popen
+        started: list[subprocess.Popen[Any]] = []
+
+        def start(*args: Any, **kwargs: Any) -> subprocess.Popen[Any]:
+            started.append(real(*args, **kwargs))
+            interrupts._on_signal(signal.SIGTERM, None)
+            return started[0]
+
+        entered = False
+        with (
+            mock.patch.object(interrupts.subprocess, "Popen", side_effect=start),
+            self.assertRaises(KeyboardInterrupt),
+            interrupts.started_child([sys.executable, "-c", "import time; time.sleep(60)"]),
+        ):
+            entered = True
+        self.addCleanup(started[0].kill)
+        self.assertFalse(entered)
+        self.assertIsNotNone(started[0].poll())
+        self.assertEqual(interrupts._received, [signal.SIGTERM])
+
+    def test_signal_while_a_child_fails_to_start_still_interrupts(self) -> None:
+        def start(*_args: Any, **_kwargs: Any) -> None:
+            interrupts._on_signal(signal.SIGTERM, None)
+            raise FileNotFoundError("tool")
+
+        with (
+            mock.patch.object(interrupts.subprocess, "Popen", side_effect=start),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            interrupts.run_child(["tool"])
+        with self.assertRaises(KeyboardInterrupt):
+            interrupts._received.clear()
+            interrupts._on_signal(signal.SIGTERM, None)
+
+    def test_signal_inside_the_handler_keeps_the_first_signal(self) -> None:
+        def nested(frame: FrameType, event: str, _arg: object) -> None:
+            if event == "call" and frame.f_code is interrupts._on_signal.__code__:
+                sys.setprofile(None)
+                interrupts._on_signal(signal.SIGTERM, frame)
+
+        previous = sys.getprofile()
+        self.addCleanup(sys.setprofile, previous)
+        sys.setprofile(nested)
+        with self.assertRaises(KeyboardInterrupt):
+            interrupts._on_signal(signal.SIGINT, None)
+        self.assertEqual(interrupts._received, [signal.SIGINT])
 
 
 @unittest.skipIf(sys.platform == "win32", "Windows cannot deliver SIGINT or SIGTERM to a script")
