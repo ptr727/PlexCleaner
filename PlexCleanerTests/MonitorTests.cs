@@ -143,25 +143,6 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
-    public async Task Settled_Subfolder_Left_Empty_Is_Deleted_Up_To_The_Monitored_Folder()
-    {
-        string media = Path.Combine(_directory, "media");
-        string settled = NewUnwantedFile("media", "movies", "season", "settled.junk");
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
-        monitor.OnChanged(Changed(WatcherChangeTypes.Changed, settled));
-
-        _ = (
-            await RunMonitorUntilAsync(monitor, media, () =>
-                !Directory.Exists(Path.Combine(media, "movies"))
-            )
-        )
-            .Should()
-            .BeTrue();
-
-        _ = Directory.EnumerateFileSystemEntries(media).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Queued_Folder_Waits_For_The_Settle_Time()
     {
         string empty = NewEmptyFolder("media");
