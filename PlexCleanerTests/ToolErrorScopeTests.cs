@@ -58,7 +58,7 @@ public sealed class ToolErrorScopeTests
                     TestContext.Current.CancellationToken
                 )
             )
-                .Should()
+                .Success.Should()
                 .BeTrue();
 
             _ = counts.Should().Equal(1, 1);

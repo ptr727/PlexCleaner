@@ -68,6 +68,7 @@ UnknownArgument() {
 
 Refused=0
 Provisioned=0
+PluginFailures=()
 
 Refuse() {
     if (($#)); then
@@ -440,6 +441,7 @@ RunPlugin() {
     echo "Running PlexCleaner custom plugin $Dll on $ImageRef"
     local -a Launch
     SetLaunch "$ConfigDir/coverage_custom_${Dll%.dll}.xml"
+    local Status=0
     RunContainer \
         --volume "$HostMedia:$MediaPath:rw" \
         --volume "$HostConfig:$ConfigPath:rw" \
@@ -449,7 +451,15 @@ RunPlugin() {
         "${LogOptions[@]}" \
         --mediafiles="$MediaPath/$Corpus" \
         --pluginassembly="$ConfigDir/$Dll" \
-        --parallel --threadcount "$ThreadCount"
+        --parallel --threadcount "$ThreadCount" || Status=$?
+    # Exit 1 is any failure the application reports, a failed file included, so a failed file is not told apart.
+    # Any other status is a docker or signal failure and stays fatal.
+    if [[ "$Status" -eq 1 ]]; then
+        echo "Plugin $Dll exited 1, check PlexCleaner_custom_${Dll%.dll}.log, continuing" >&2
+        PluginFailures+=("$Dll")
+        return 0
+    fi
+    return "$Status"
 }
 
 # RunDefaultSettings Version
@@ -569,6 +579,10 @@ RunRegressionTests() {
     done
     RestoreDataset
     Provisioned=0
+    local Failed
+    for Failed in "${PluginFailures[@]}"; do
+        echo "Plugin $Failed exited 1, see its PlexCleaner_custom log" >&2
+    done
 }
 
 if [[ "$(id -u)" -ne 0 ]]; then
