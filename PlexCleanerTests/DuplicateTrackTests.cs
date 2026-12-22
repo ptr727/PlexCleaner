@@ -299,7 +299,7 @@ public sealed class DuplicateTrackTests : IDisposable
         _ = LogCapture
             .Messages(events, LogEventLevel.Information)
             .Should()
-            .ContainSingle()
+            .ContainSingle(message => message.StartsWith("Default audio selected"))
             .Which.Should()
             .Contain(reason);
     }
@@ -418,6 +418,74 @@ public sealed class DuplicateTrackTests : IDisposable
 
         _ = video.Should().BeSameAs(mediaProps.Video[expected]);
         _ = actual.Should().Be(reason);
+    }
+
+    [Fact]
+    public void CommentaryChoice_LogsTheReason()
+    {
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = ProcessFile.FindPreferredAudio(ParseAudio("AC-3:2c,DTS:6").Audio)
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle(message => message.StartsWith("Preferred audio selected"))
+            .Which.Should()
+            .Contain("Main track before an alternate one");
+    }
+
+    [Theory]
+    [InlineData(TrackProps.FlagsType.None, 0)]
+    [InlineData(TrackProps.FlagsType.Forced, 1)]
+    public void SubtitleChoice_LogsTheFirstAndTheFlaggedTracks(
+        TrackProps.FlagsType thirdFlags,
+        int flaggedLines
+    )
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [("AC-3", TrackProps.FlagsType.Commentary), ("AC-3", TrackProps.FlagsType.None)],
+            [TrackProps.FlagsType.None, TrackProps.FlagsType.None, thirdFlags]
+        );
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = FindKept(mediaProps).ToList()
+        );
+        List<string> messages = [.. LogCapture.Messages(events, LogEventLevel.Information)];
+
+        _ = messages
+            .Should()
+            .ContainSingle(message => message.StartsWith("First track selected"))
+            .Which.Should()
+            .Contain("First in the file");
+        List<string> flagged = messages.FindAll(message =>
+            message.StartsWith("Flagged tracks kept", StringComparison.Ordinal)
+        );
+        _ = flagged.Should().HaveCount(flaggedLines);
+        // The only other audio track had no competition, so its commentary is not listed
+        _ = flagged.Should().OnlyContain(message => !message.Contains("Commentary"));
+    }
+
+    [Theory]
+    [InlineData(1, "Default flag not needed", "Only track of its type")]
+    [InlineData(2, "No Default flag kept", "Several subtitle tracks are Default")]
+    public void ClearedSubtitleDefaults_LogTheReason(int count, string line, string reason)
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [],
+            Enumerable.Repeat(TrackProps.FlagsType.Default, count)
+        );
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = ProcessFile.FindRedundantDefaultTracks(mediaProps)
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle(message => message.StartsWith(line))
+            .Which.Should()
+            .Contain(reason);
     }
 
     private static MediaProps ParseAudio(string tracks)

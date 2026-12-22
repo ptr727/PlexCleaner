@@ -1477,7 +1477,7 @@ public class ProcessFile
         // Use MkvMerge for IETF language tags
         // Selected is Keep
         // NotSelected is Remove
-        SelectMediaProps selectMediaProps = FindUnwantedLanguageTracks();
+        SelectMediaProps selectMediaProps = FindUnwantedLanguageTracks(MkvMergeProps);
         if (selectMediaProps.NotSelected.Count == 0)
         {
             // Done
@@ -3730,7 +3730,7 @@ public class ProcessFile
     private static bool HasKindFlag(TrackProps trackProps) =>
         (trackProps.Flags & ~TrackProps.FlagsType.Default) != TrackProps.FlagsType.None;
 
-    public SelectMediaProps FindUnwantedLanguageTracks()
+    internal static SelectMediaProps FindUnwantedLanguageTracks(MediaProps mkvMergeProps)
     {
         // Note that zxx, und, and the default language will always be added to Program.Config.ProcessOptions.KeepLanguages
 
@@ -3738,7 +3738,7 @@ public class ProcessFile
         // Select tracks with wanted languages, or the original language if set to keep
         // Selected is Keep
         // NotSelected is Remove
-        SelectMediaProps selectMediaProps = new(MkvMergeProps, item =>
+        SelectMediaProps selectMediaProps = new(mkvMergeProps, item =>
             Language.IsMatch(item.LanguageIetf, Program.Config.ProcessOptions.KeepLanguages)
             || (
                 Program.Config.ProcessOptions.KeepOriginalLanguage
@@ -3747,22 +3747,22 @@ public class ProcessFile
         );
 
         // Keep at least one video track if any
-        if (selectMediaProps.Selected.Video.Count == 0 && MkvMergeProps.Video.Count > 0)
+        if (selectMediaProps.Selected.Video.Count == 0 && mkvMergeProps.Video.Count > 0)
         {
             // Use the first track
-            VideoProps videoProps = MkvMergeProps.Video.First();
+            VideoProps videoProps = mkvMergeProps.Video.First();
             selectMediaProps.Move(videoProps, true);
             Log.Warning(
                 "No video track matching requested language : {Available} not in {Languages}, selecting {Selected} : {FileName}",
-                Language.GetLanguageList(MkvMergeProps.Video),
+                Language.GetLanguageList(mkvMergeProps.Video),
                 Program.Config.ProcessOptions.KeepLanguages,
                 videoProps.LanguageIetf,
-                FileInfo.FullName
+                mkvMergeProps.FileName
             );
         }
 
         // Keep at least one audio track if any
-        if (selectMediaProps.Selected.Audio.Count == 0 && MkvMergeProps.Audio.Count > 0)
+        if (selectMediaProps.Selected.Audio.Count == 0 && mkvMergeProps.Audio.Count > 0)
         {
             // Use the preferred audio codec track from the unselected tracks
             AudioProps audioProps = FindPreferredAudio(selectMediaProps.NotSelected.Audio);
@@ -3782,21 +3782,21 @@ public class ProcessFile
             }
             Log.Warning(
                 "No audio track matching requested language : {Available} not in {Languages}, selecting {Selected} : {FileName}",
-                Language.GetLanguageList(MkvMergeProps.Audio),
+                Language.GetLanguageList(mkvMergeProps.Audio),
                 Program.Config.ProcessOptions.KeepLanguages,
                 audioProps.LanguageIetf,
-                FileInfo.FullName
+                mkvMergeProps.FileName
             );
         }
 
         // No language matching subtitle tracks
-        if (selectMediaProps.Selected.Subtitle.Count == 0 && MkvMergeProps.Subtitle.Count > 0)
+        if (selectMediaProps.Selected.Subtitle.Count == 0 && mkvMergeProps.Subtitle.Count > 0)
         {
             Log.Warning(
                 "No subtitle track matching requested language : {Available} not in {Languages} : {FileName}",
-                Language.GetLanguageList(MkvMergeProps.Subtitle),
+                Language.GetLanguageList(mkvMergeProps.Subtitle),
                 Program.Config.ProcessOptions.KeepLanguages,
-                FileInfo.FullName
+                mkvMergeProps.FileName
             );
         }
 
@@ -3807,7 +3807,7 @@ public class ProcessFile
                 Program.Config.ProcessOptions.KeepLanguages,
                 Program.Config.ProcessOptions.KeepOriginalLanguage,
                 selectMediaProps.NotSelected.GetTrackList().Select(DescribeTrack),
-                FileInfo.FullName
+                mkvMergeProps.FileName
             );
         }
 
