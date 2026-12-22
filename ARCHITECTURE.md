@@ -163,6 +163,7 @@ Critical performance feature - DO NOT break compatibility:
 **Processing logic:**
 
 - Files must "settle" (no changes for `SettleTime`, 60 seconds by default) before processing
+- A settled folder is listed with its subfolders. Files in a subfolder that is still queued wait for that subfolder to settle
 - Files must not be held open by a writer, and a folder holding one waits another settle time. A file that denies access does not hold its folder back, and it fails on its own when processed
 - Cleanup: deletes empty folders when `DeleteEmptyFolders` is on, see [Run Flow][run-flow]
 - Pre-process: Optional initial scan of all monitored folders on startup

@@ -6,7 +6,9 @@ public class Monitor
 
     private readonly Dictionary<string, DateTime> _watchFolders =
     [
-        with(StringComparer.OrdinalIgnoreCase),
+        with(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+        ),
     ];
 
     private readonly Lock _watchLock = new();
@@ -263,6 +265,13 @@ public class Monitor
             directoryList.AddRange(directories);
             fileList.AddRange(files);
         }
+
+        // Settled folders can nest, so a file or a folder can be listed twice
+        directoryList =
+        [
+            .. directoryList.Where(folder => !HasParentFolder(folder, directoryList.Contains)),
+        ];
+        fileList = [.. fileList.Distinct().Where(file => !IsInQueuedFolder(file))];
         if (directoryList.Count == 0)
         {
             return true;
@@ -280,6 +289,25 @@ public class Monitor
 
         // Done
         return !stopToken.IsCancellationRequested;
+    }
+
+    // A folder still in the queue has not settled, and processes its own files once it has
+    private bool IsInQueuedFolder(string fileName)
+    {
+        lock (_watchLock)
+        {
+            return HasParentFolder(fileName, _watchFolders.ContainsKey);
+        }
+    }
+
+    private static bool HasParentFolder(string path, Func<string, bool> isMatch)
+    {
+        string? folder = Path.GetDirectoryName(path);
+        while (!string.IsNullOrEmpty(folder) && !isMatch(folder))
+        {
+            folder = Path.GetDirectoryName(folder);
+        }
+        return !string.IsNullOrEmpty(folder);
     }
 
     internal void OnChanged(FileSystemEventArgs e)

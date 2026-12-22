@@ -44,6 +44,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The plugin contract moved to version 2. `IProcessPlugin.ProcessFile` became `ProcessFileAsync(fileName, killToken, stopToken)`, so a plugin built against version 1 fails to load and must be ported and rebuilt.
     - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
     - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before. A folder that cannot be listed is logged and tried again.
+    - The `monitor` command leaves files in a subfolder that is still changing until that subfolder settles. It processed them with the parent folder before, so a file still being copied could be processed.
+    - The `monitor` command processes a file once when its folder and a parent folder settle together. On Linux it keeps folders that differ only by case apart.
+    - With `RestoreFileTimestamp` on, a file whose timestamp did not change is left alone. The `monitor` command processed its folder again without end before.
     - The `process` summary logs the `Error files` count once.
     - The `custom` command exits with 1 when a plugin fails any file. It exited with 0 before. `process` and the other per-file commands still exit with 0 on per-file errors.
     - The settings, settings schema, sidecar, results, and tool information files are written to a temporary file and renamed over the target. An interrupted write leaves the old content or the new, unless the file cannot be replaced and is written in place.
