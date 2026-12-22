@@ -3,6 +3,12 @@ namespace PlexCleaner;
 public class Monitor
 {
     private readonly List<FileSystemWatcher> _watcher = [];
+    private readonly HashSet<string> _rootFolders =
+    [
+        with(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+        ),
+    ];
 
     private readonly Dictionary<string, DateTime> _watchFolders =
     [
@@ -40,6 +46,7 @@ public class Monitor
                 item.Dispose();
             });
             _watcher.Clear();
+            _rootFolders.Clear();
         }
     }
 
@@ -66,7 +73,9 @@ public class Monitor
             FileSystemWatcher watch = new();
             _watcher.Add(watch);
             WatcherCreated?.Invoke(watch);
-            watch.Path = folder;
+            // Events carry this path, and it has to match the full paths of the media files
+            watch.Path = Path.GetFullPath(folder);
+            _ = _rootFolders.Add(Path.TrimEndingDirectorySeparator(watch.Path));
             watch.NotifyFilter =
                 NotifyFilters.Size
                 | NotifyFilters.CreationTime
@@ -93,10 +102,10 @@ public class Monitor
             lock (_watchLock)
             {
                 Log.Information("Pre-processing all monitored folders");
-                foreach (string folder in folders)
+                foreach (string folder in _watcher.Select(watch => watch.Path))
                 {
                     Log.Information("Adding folder to processing queue : {Folder}", folder);
-                    _watchFolders.Add(folder, DateTime.UtcNow - SettleTime);
+                    _watchFolders[folder] = DateTime.UtcNow - SettleTime;
                 }
             }
         }
@@ -282,11 +291,34 @@ public class Monitor
         }
 
         // Delete empty folders
-        _ = Process.DeleteEmptyFolders(directoryList, stopToken, IsQueued);
+        _ = Process.DeleteEmptyFolders(
+            directoryList,
+            stopToken,
+            IsQueued,
+            _rootFolders,
+            GetEmptiedFolders(directoryList, fileList)
+        );
 
         // Done
         return !stopToken.IsCancellationRequested;
     }
+
+    // The folder delete skips a settled folder itself, and one its own file deletes queued again on Windows
+    // Only a folder that held a file is listed, since a new empty folder can be waiting for a copy
+    private IEnumerable<string> GetEmptiedFolders(
+        List<string> directoryList,
+        List<string> fileList
+    ) =>
+        directoryList
+            .Select(Path.TrimEndingDirectorySeparator)
+            .Where(folder =>
+                fileList.Exists(file => HasParentFolder(file, parent => parent == folder))
+            )
+            .Concat(
+                fileList.Select(file => Path.GetDirectoryName(file) ?? string.Empty).Where(IsQueued)
+            )
+            .Where(folder => HasParentFolder(folder, _rootFolders.Contains))
+            .Distinct();
 
     private bool IsQueued(string folder)
     {

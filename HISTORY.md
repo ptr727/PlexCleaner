@@ -31,6 +31,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
     - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
     - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
+    - `RegisterInvalidFiles` adds its entries to the settings file as it is on disk. Edits made during a long run, and entries from another instance, were lost before.
+  - The Windows tool update records each tool as it completes, so a later failure no longer downloads the earlier tools again.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.
@@ -58,6 +60,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
     - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before. A folder that cannot be listed is logged and tried again.
     - The `monitor` command leaves a subfolder that is still changing alone until it settles. It processed the subfolder with its parent before, so a file still being copied could be processed.
+    - The `monitor` command deletes a settled folder that its own cleanup emptied. It left the folder behind before.
     - The `monitor` command processes a file once when its folder and a parent folder settle together. On Linux it keeps folders that differ only by case apart.
     - With `RestoreFileTimestamp` on, a file whose timestamp did not change is left alone. The `monitor` command processed its folder again without end before.
     - The `process` summary logs the `Error files` count once.

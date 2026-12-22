@@ -25,6 +25,7 @@ public sealed class PostRunWriteTests : IDisposable
         Program.Config.ProcessOptions.FileIgnoreList = [with(StringComparer.OrdinalIgnoreCase)];
         Program.Options.ThreadCount = 1;
         Process.s_ignoreListWritePending = false;
+        Process.s_ignoreListAdded.Clear();
 
         // The results file lists the tool versions
         _toolInfos.ForEach(item =>
@@ -41,6 +42,7 @@ public sealed class PostRunWriteTests : IDisposable
         Program.Options.ThreadCount = _threadCount;
         _toolInfos.ForEach(item => item.Tool.Info = item.Info);
         Process.s_ignoreListWritePending = false;
+        Process.s_ignoreListAdded.Clear();
         Directory.Delete(_directory, true);
     }
 
@@ -273,6 +275,64 @@ public sealed class PostRunWriteTests : IDisposable
         File.Delete(settingsFile);
         _ = Process.RegisterInvalidFiles([], settingsFile).Should().BeTrue();
         _ = File.Exists(settingsFile).Should().BeFalse();
+    }
+
+    [Fact]
+    public void RegisterInvalidFiles_SettingsEditedDuringRun_KeepsTheEdits()
+    {
+        string settingsFile = Path.Combine(_directory, "settings.json");
+        string failed = Path.Combine(_directory, "failed.mkv");
+        string other = Path.Combine(_directory, "other.mkv");
+        string removed = Path.Combine(_directory, "removed.mkv");
+        string missing = Path.Combine(_directory, "missing.mkv");
+        foreach (string file in new[] { failed, other, removed })
+        {
+            File.WriteAllText(file, string.Empty);
+        }
+        Program.Config.ProcessOptions.FileIgnoreList.UnionWith([removed, missing]);
+        ConfigFileJsonSchema4 edited = new();
+        edited.SetDefaults();
+        edited.VerifyOptions.MaximumBitrate = 12345;
+        edited.ProcessOptions.FileIgnoreList.UnionWith([other, missing]);
+        ConfigFileJsonSchema4.ToFile(settingsFile, edited);
+
+        _ = Process
+            .RegisterInvalidFiles(
+                [CreateResult(failed, SidecarFile.StatesType.VerifyFailed)],
+                settingsFile
+            )
+            .Should()
+            .BeTrue();
+
+        ConfigFileJsonSchema4 saved = ConfigFileJsonSchema4.FromFile(settingsFile);
+        _ = saved.VerifyOptions.MaximumBitrate.Should().Be(12345);
+        _ = saved.ProcessOptions.FileIgnoreList.Should().BeEquivalentTo(failed, other);
+        _ = Program.Config.ProcessOptions.FileIgnoreList.Should().BeEquivalentTo(failed, removed);
+    }
+
+    [Fact]
+    public void RegisterInvalidFiles_SettingsUnreadable_KeepsTheFileAndRetries()
+    {
+        string settingsFile = Path.Combine(_directory, "settings.json");
+        string failed = Path.Combine(_directory, "failed.mkv");
+        File.WriteAllText(failed, string.Empty);
+        File.WriteAllText(settingsFile, "{ half an edit");
+
+        _ = Process
+            .RegisterInvalidFiles(
+                [CreateResult(failed, SidecarFile.StatesType.VerifyFailed)],
+                settingsFile
+            )
+            .Should()
+            .BeFalse();
+        _ = File.ReadAllText(settingsFile).Should().Be("{ half an edit");
+
+        ConfigFileJsonSchema4.WriteDefaultsToFile(settingsFile);
+        _ = Process.RegisterInvalidFiles([], settingsFile).Should().BeTrue();
+        _ = ConfigFileJsonSchema4
+            .FromFile(settingsFile)
+            .ProcessOptions.FileIgnoreList.Should()
+            .Equal(failed);
     }
 
     [Fact]

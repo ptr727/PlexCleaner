@@ -447,6 +447,121 @@ public sealed class MonitorTests : IDisposable
         return file;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessChanges_Deletes_The_Settled_Folder_It_Emptied(bool nested)
+    {
+        string disc = Path.GetDirectoryName(NewUnwantedFile("media", "season", "disc", "a.junk"))!;
+        string season = Path.GetDirectoryName(disc)!;
+        string media = Path.GetDirectoryName(season)!;
+        string created = Path.Combine(media, "created");
+        _ = Directory.CreateDirectory(created);
+
+        await ProcessMonitoredAsync(nested ? [media, season] : [media], [disc, created]);
+
+        _ = Directory.Exists(disc).Should().BeFalse();
+        _ = Directory.Exists(season).Should().Be(nested);
+        _ = Directory.Exists(created).Should().BeTrue();
+        _ = Directory.Exists(media).Should().BeTrue();
+    }
+
+    // On Windows the delete of the last file queues its folder again while the pass runs
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessChanges_Cleans_Up_Inside_A_Nested_Monitored_Folder(bool queuedAgain)
+    {
+        string disc = Path.GetDirectoryName(NewUnwantedFile("media", "season", "disc", "a.junk"))!;
+        string season = Path.GetDirectoryName(disc)!;
+        string media = Path.GetDirectoryName(season)!;
+
+        await ProcessMonitoredAsync([media, season], [media, season], queuedAgain ? disc : null);
+
+        _ = Directory.Exists(disc).Should().BeFalse();
+        _ = Directory.Exists(season).Should().BeTrue();
+    }
+
+    private static async Task ProcessMonitoredAsync(
+        List<string> monitored,
+        List<string> settled,
+        string? queuedDuringPass = null
+    )
+    {
+        Monitor monitor = new() { SettleTime = TimeSpan.FromHours(1) };
+        using CancellationTokenSource cancelSource = new();
+        Task<bool> monitorTask = monitor.MonitorFoldersAsync(
+            monitored,
+            CancellationToken.None,
+            cancelSource.Token
+        );
+
+        bool processed = false;
+        _ = await LogCapture.CaptureAsync(
+            async () =>
+                processed = await monitor.ProcessChangesAsync(
+                    settled,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                ),
+            logEvent =>
+            {
+                if (
+                    queuedDuringPass != null
+                    && logEvent.MessageTemplate.Text.StartsWith(
+                        "Processing changes in",
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    monitor.OnChanged(Changed(WatcherChangeTypes.Changed, queuedDuringPass));
+                }
+            }
+        );
+        await cancelSource.CancelAsync();
+
+        _ = processed.Should().BeTrue();
+        _ = (await monitorTask).Should().BeTrue();
+    }
+
+    // A watcher event starts with the path the watcher was given
+    [Fact]
+    public async Task MonitorFolders_RelativePath_Deletes_The_Folder_It_Emptied()
+    {
+        string season = Path.GetDirectoryName(NewUnwantedFile("media", "season", "a.junk"))!;
+        string media = Path.GetDirectoryName(season)!;
+        List<FileSystemWatcher> created = [];
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = created.Add };
+        bool queued = false;
+
+        _ = (
+            await RunMonitorUntilAsync(
+                monitor,
+                Path.GetRelativePath(Directory.GetCurrentDirectory(), media),
+                () =>
+                {
+                    if (!queued && created is [{ EnableRaisingEvents: true }])
+                    {
+                        monitor.OnChanged(
+                            new FileSystemEventArgs(
+                                WatcherChangeTypes.Changed,
+                                created[0].Path,
+                                "season"
+                            )
+                        );
+                        queued = true;
+                    }
+                    return !Directory.Exists(season);
+                }
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = Directory.Exists(season).Should().BeFalse();
+        _ = Directory.Exists(media).Should().BeTrue();
+    }
+
     [Fact]
     public async Task ProcessChanges_Leaves_A_Queued_Subfolder()
     {
