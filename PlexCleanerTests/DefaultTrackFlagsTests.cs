@@ -71,6 +71,31 @@ public class DefaultTrackFlagsTests
         _ = clear.Should().NotContain(first);
     }
 
+    [Theory]
+    [InlineData("ja", "TrueHD", "en", "AC-3", 2)]
+    [InlineData("en-US", "AC-3", "ja", "TrueHD", 1)]
+    [InlineData("ja", "AC-3", "ko", "TrueHD", 1)]
+    [InlineData("en", "AC-3", "en", "TrueHD", 2)]
+    public void MultipleAudioDefaults_KeepsLanguageThenFormat(
+        string firstLanguage,
+        string firstFormat,
+        string secondLanguage,
+        string secondFormat,
+        long expected
+    )
+    {
+        MediaProps props = NewProps();
+        AddAudio(props, 1, firstFormat, isDefault: true).LanguageIetf = firstLanguage;
+        AddAudio(props, 2, secondFormat, isDefault: true).LanguageIetf = secondLanguage;
+
+        _ = ProcessFile
+            .FindRedundantDefaultTracks(props)
+            .Should()
+            .ContainSingle()
+            .Which.Number.Should()
+            .NotBe(expected);
+    }
+
     [Fact]
     public void MultipleSubtitleDefaults_ClearsAll()
     {
