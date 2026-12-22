@@ -1074,7 +1074,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Sidecar functionality: `SidecarFileTests.cs`
 - Version parsing: `VersionParsingTests.cs`
 - Wildcards: `WildcardTests.cs`
-- Filename escaping for filters: `FileNameEscapingTests.cs`
+- File name escaping in tool arguments: `ToolFileNameTests.cs`
 - Signals: `SignalTests.cs` signals the built app mid-run, with a shell script as the child tool, run on Linux only. The script hangs the first tool check, so a signal lands during startup, before any media file is opened. `RegressionTests/integration-test.sh` ends the app as PID 1 with SIGTERM in the image.
 - Persistent state writes: `PersistentFileTests.cs`
 - Exit decision: `LifetimeExitDecisionTests.cs`
