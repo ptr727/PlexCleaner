@@ -74,7 +74,7 @@ public sealed class UnwantedLanguageTests : IDisposable
     [InlineData("AC-3:en", "fr,en", "1,3")]
     [InlineData("AC-3:en", "fr", "1")]
     // No audio in a kept language keeps the best track
-    [InlineData("AC-3:da,AAC:fr", "", "1")]
+    [InlineData("AAC:fr,AC-3:da", "", "2")]
     // And its backup in the same language only
     [InlineData("AC-3:da,DTS:da,AC-3:fr", "", "1,2")]
     [InlineData("TrueHD:da,AC-3:fr", "", "1")]
