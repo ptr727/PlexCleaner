@@ -448,15 +448,19 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
-    public async Task ProcessChanges_Leaves_Files_In_A_Queued_Subfolder()
+    public async Task ProcessChanges_Leaves_A_Queued_Subfolder()
     {
         string settled = NewUnwantedFile("media", "settled.junk");
         string copying = NewUnwantedFile("media", "season", "disc", "copying.junk");
         string sibling = NewUnwantedFile("media", "season 2", "settled.junk");
+        string empty = NewEmptyFolder("media");
+        string target = Path.Combine(_directory, "media", "target");
+        _ = Directory.CreateDirectory(target);
         Monitor monitor = new();
         monitor.OnChanged(
             Changed(WatcherChangeTypes.Changed, Path.Combine(_directory, "media", "season"))
         );
+        monitor.OnChanged(Changed(WatcherChangeTypes.Created, target));
 
         _ = (
             await monitor.ProcessChangesAsync(
@@ -471,6 +475,28 @@ public sealed class MonitorTests : IDisposable
         _ = File.Exists(settled).Should().BeFalse();
         _ = File.Exists(sibling).Should().BeFalse();
         _ = File.Exists(copying).Should().BeTrue();
+        _ = Directory.Exists(empty).Should().BeFalse();
+        _ = Directory.Exists(target).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Processes_A_Settled_Subfolder_Of_A_Queued_Folder()
+    {
+        string settled = NewUnwantedFile("media", "season", "settled.junk");
+        Monitor monitor = new();
+        monitor.OnChanged(Changed(WatcherChangeTypes.Changed, Path.Combine(_directory, "media")));
+
+        _ = (
+            await monitor.ProcessChangesAsync(
+                [Path.Combine(_directory, "media", "season")],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = File.Exists(settled).Should().BeFalse();
     }
 
     [Fact]
@@ -522,10 +548,10 @@ public sealed class MonitorTests : IDisposable
         try
         {
             ProcessFile processFile = new(file);
+            using SemaphoreSlim changed = new(0);
             using FileSystemWatcher watcher = new(Path.GetDirectoryName(file)!);
             watcher.NotifyFilter = NotifyFilters.LastWrite;
             List<string> changes = [];
-            using SemaphoreSlim changed = new(0);
             watcher.Changed += (_, e) =>
             {
                 lock (changes)

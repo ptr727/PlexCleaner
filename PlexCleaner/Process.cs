@@ -562,7 +562,8 @@ public static class Process
 
     public static bool DeleteEmptyFolders(
         IEnumerable<string> folderList,
-        CancellationToken stopToken
+        CancellationToken stopToken,
+        Func<string, bool>? keepFolder = null
     )
     {
         // Conditional
@@ -592,7 +593,7 @@ public static class Process
                     Log.Debug("Looking for empty folders in {Folder}", folder);
                     try
                     {
-                        (int deleted, int failed) = DeleteEmptyDirectories(folder);
+                        (int deleted, int failed) = DeleteEmptyDirectories(folder, keepFolder);
                         _ = Interlocked.Add(ref totalDeleted, deleted);
                         _ = Interlocked.Add(ref totalFailed, failed);
                     }
@@ -618,7 +619,10 @@ public static class Process
         return !fatalError && totalFailed == 0;
     }
 
-    private static (int Deleted, int Failed) DeleteEmptyDirectories(string directory)
+    private static (int Deleted, int Failed) DeleteEmptyDirectories(
+        string directory,
+        Func<string, bool>? keepFolder
+    )
     {
         int deleted = 0;
         int failed = 0;
@@ -632,8 +636,13 @@ public static class Process
             )
         )
         {
+            if (keepFolder?.Invoke(dirInfo.FullName) == true)
+            {
+                continue;
+            }
+
             // Call recursively for this directory
-            (int subDeleted, int subFailed) = DeleteEmptyDirectories(dirInfo.FullName);
+            (int subDeleted, int subFailed) = DeleteEmptyDirectories(dirInfo.FullName, keepFolder);
             deleted += subDeleted;
             failed += subFailed;
 

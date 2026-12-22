@@ -263,7 +263,7 @@ public class Monitor
                 continue;
             }
             directoryList.AddRange(directories);
-            fileList.AddRange(files);
+            fileList.AddRange(files.Where(file => !IsInQueuedSubfolder(file, folder)));
         }
 
         // Settled folders can nest, so a file or a folder can be listed twice
@@ -271,7 +271,7 @@ public class Monitor
         [
             .. directoryList.Where(folder => !HasParentFolder(folder, directoryList.Contains)),
         ];
-        fileList = [.. fileList.Distinct().Where(file => !IsInQueuedFolder(file))];
+        fileList = [.. fileList.Distinct()];
         if (directoryList.Count == 0)
         {
             return true;
@@ -285,19 +285,34 @@ public class Monitor
         }
 
         // Delete empty folders
-        _ = Process.DeleteEmptyFolders(directoryList, stopToken);
+        _ = Process.DeleteEmptyFolders(directoryList, stopToken, IsQueued);
 
         // Done
         return !stopToken.IsCancellationRequested;
     }
 
-    // A folder still in the queue has not settled, and processes its own files once it has
-    private bool IsInQueuedFolder(string fileName)
+    private bool IsQueued(string folder)
     {
         lock (_watchLock)
         {
-            return HasParentFolder(fileName, _watchFolders.ContainsKey);
+            return _watchFolders.ContainsKey(folder);
         }
+    }
+
+    // A subfolder still in the queue has not settled, and processes its own files once it has
+    private bool IsInQueuedSubfolder(string fileName, string settledFolder)
+    {
+        string topFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(settledFolder));
+        string? folder = Path.GetDirectoryName(fileName);
+        while (!string.IsNullOrEmpty(folder) && folder != topFolder)
+        {
+            if (IsQueued(folder))
+            {
+                return true;
+            }
+            folder = Path.GetDirectoryName(folder);
+        }
+        return false;
     }
 
     private static bool HasParentFolder(string path, Func<string, bool> isMatch)
