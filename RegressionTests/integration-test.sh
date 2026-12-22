@@ -188,6 +188,7 @@ if [[ "$signal_status" != "143" || "$signal_logs" != *"Operation interrupted : S
 fi
 RunChild docker rm "$Container"
 
+failed=0
 cp "$repo/Docker/PlexCleaner.coverage.json" "$work/tracks.json"
 # shellcheck disable=SC2016 # The container's shell expands the variables, not this one.
 RunChild docker run --init --rm --name "$Container" --user "$(id -u):$(id -g)" --env HOME=/tmp \
@@ -201,11 +202,10 @@ done
 ' >"$work/tracks.log" || {
     echo "integration-test.sh: processing the track selection cases failed" >&2
     cat "$work/tracks.log" >&2
-    exit 1
+    failed=1
 }
 Container=""
 
-failed=0
 python3 "$repo/RegressionTests/synthetic/track_selection.py" --check "$work/tracks" || failed=1
 python3 "$repo/RegressionTests/check_results.py" \
     --expected "$repo/RegressionTests/synthetic/expected-results.json" --results "$work/out/Results.json" || failed=1
