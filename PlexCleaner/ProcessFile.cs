@@ -607,6 +607,50 @@ public class ProcessFile
             return true;
         }
 
+        // Detected: metadata errors requiring a remux
+        Log.Warning(
+            "Metadata errors detected : Remove: {Remove}, ReMux: {ReMux}, SetLanguage: {SetLanguage} : {FileName}",
+            removeErrors,
+            remuxErrors,
+            setLanguageErrors,
+            FileInfo.FullName
+        );
+
+        // A remux can fix a track that would be removed, so keep all tracks first
+        if (removeErrors)
+        {
+            Log.Information("Remux to repair metadata errors : {FileName}", FileInfo.FullName);
+            (bool remuxed, string remuxName) = await Convert.ReMuxToMkvAsync(
+                FileInfo.FullName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            );
+            if (stopToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            // A track that breaks the remux can still be left out below
+            if (remuxed)
+            {
+                // Refresh
+                ChangeCount++;
+                _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
+                if (!await RefreshAsync(remuxName, killToken, stopToken))
+                {
+                    return false;
+                }
+                (removeErrors, remuxErrors, setLanguageErrors) = GetRemuxErrors();
+                if (!removeErrors)
+                {
+                    // Another remux of every track would not fix what this one did not
+                    return (!remuxErrors && !setLanguageErrors)
+                        || await SetVerifyFailedAsync("remuxing", killToken, stopToken);
+                }
+            }
+        }
+
         // Start with keeping all tracks
         // Selected is Keep
         // NotSelected is Remove
@@ -627,15 +671,6 @@ public class ProcessFile
         selectMediaProps.Move(mkvMergeRemoveList, false);
 
         // Do not call SetState() on items that are not in scope, further processing is done by state
-
-        // Detected: metadata errors requiring a remux
-        Log.Warning(
-            "Metadata errors detected : Remove: {Remove}, ReMux: {ReMux}, SetLanguage: {SetLanguage} : {FileName}",
-            removeErrors,
-            remuxErrors,
-            setLanguageErrors,
-            FileInfo.FullName
-        );
 
         // ReMux the file
         Log.Information("Remux to repair metadata errors : {FileName}", FileInfo.FullName);
@@ -713,8 +748,17 @@ public class ProcessFile
         // NotSelected is Remove
         SelectMediaProps selectMediaProps = new(MkvMergeProps, true);
 
-        // Remove all but first video track
-        List<VideoProps> mkvMergeRemoveList = [.. MkvMergeProps.Video.Skip(1)];
+        // Remove all but the first video track that is not cover art
+        // Motion JPEG reads as cover art but can be the video, PNG is a still image
+        VideoProps keepVideo = MkvMergeProps.Video.Find(item => !item.CoverArt)
+            ?? MkvMergeProps.Video.Find(item =>
+                !item.Codec.Contains("png", StringComparison.OrdinalIgnoreCase)
+                && !item.Format.Contains("png", StringComparison.OrdinalIgnoreCase)
+            )
+            ?? MkvMergeProps.Video[0];
+        List<VideoProps> mkvMergeRemoveList = MkvMergeProps.Video.FindAll(item =>
+            item != keepVideo
+        );
         mkvMergeRemoveList.ForEach(item => item.State = TrackProps.StateType.Remove);
 
         // To be removed tracks
@@ -1153,8 +1197,26 @@ public class ProcessFile
             return true;
         }
 
+        // A Motion JPEG video reads as cover art, removing it would leave no video
+        if (MkvMergeProps.HasCovertArt())
+        {
+            Log.Information(
+                "Keeping video that reads as Cover Art, no other video track : {FileName}",
+                FileInfo.FullName
+            );
+
+            // An attached image that another tool counts as a video track fails the track count check
+            bool extraVideo =
+                FfProbeProps.Video.Count > MkvMergeProps.Video.Count
+                || MediaInfoProps.Video.Count > MkvMergeProps.Video.Count;
+            if (!extraVideo)
+            {
+                return true;
+            }
+        }
+
         // Cover art that remained after removing it is not removed again, else every run edits the file
-        if (_coverArtRemains == true && !MkvMergeProps.HasCovertArt())
+        if (_coverArtRemains == true)
         {
             Log.Information(
                 "Cover Art remains after removing, not removing again : {FileName}",
@@ -1174,17 +1236,12 @@ public class ProcessFile
             return false;
         }
 
-        // Cover art can be detected by MediaInfo or FfMpeg or MkvMerge
-        // Process MkvMerge first, sometimes FfProbe detects attachments, and sometimes it detects video streams
-
-        // Any MkvMergeInfo cover art
-        if (
-            MkvMergeProps.HasCovertArt() && !await RemoveCoverArtMkvMergeAsync(killToken, stopToken)
-        )
+        if (MkvMergeProps.HasCovertArt())
         {
-            // Error
-            return false;
+            return await RemoveAttachmentsAsync(killToken, stopToken);
         }
+
+        // MkvMerge reports one video track here, and it is not cover art
 
         // Any FfProbe cover art
         if (FfProbeProps.HasCovertArt() && !await RemoveCoverArtFfProbeAsync(killToken, stopToken))
@@ -1212,8 +1269,7 @@ public class ProcessFile
 
         // Warn once, the state stops later runs from removing it again
         Log.Warning(
-            "Cover Art remains after removing : MkvMerge: {MkvMerge}, FfProbe: {FfProbe}, MediaInfo: {MediaInfo} : {FileName}",
-            MkvMergeProps.HasCovertArt(),
+            "Cover Art remains after removing : FfProbe: {FfProbe}, MediaInfo: {MediaInfo} : {FileName}",
             FfProbeProps.HasCovertArt(),
             MediaInfoProps.HasCovertArt(),
             FileInfo.FullName
@@ -1228,8 +1284,8 @@ public class ProcessFile
         CancellationToken stopToken
     )
     {
-        // MkvMerge has no track for this cover art, MkvMerge cover art is removed by track
-        if (!MediaInfoProps.HasCovertArt() || MkvMergeProps.HasCovertArt())
+        // Any MediaInfo cover art
+        if (!MediaInfoProps.HasCovertArt())
         {
             // Nothing to do
             return true;
@@ -1306,66 +1362,6 @@ public class ProcessFile
 
         // Done
         return true;
-    }
-
-    public async Task<bool> RemoveCoverArtMkvMergeAsync(
-        CancellationToken killToken,
-        CancellationToken stopToken
-    )
-    {
-        // Any MkvMergeInfo cover art
-        if (!MkvMergeProps.HasCovertArt())
-        {
-            // No cover art
-            return true;
-        }
-
-        // Detected: cover art present
-        Log.Warning(
-            "Cover Art detected : Format: {Format} : {FileName}",
-            MkvMergeProps.Video.First(item => item.CoverArt).Format,
-            FileInfo.FullName
-        );
-
-        // Already removed?
-        if (_sidecarFile.State.HasFlag(SidecarFile.StatesType.RemovedCoverArt))
-        {
-            Log.Warning("Cover Art re-detected after removing : {FileName}", FileInfo.FullName);
-        }
-
-        // Select all tracks with cover art
-        // Use MkvMerge for cover art logic
-        // Selected is Keep
-        // NotSelected is Remove
-        SelectMediaProps selectMediaProps = new(MkvMergeProps, true);
-        // First() will throw if not found
-        selectMediaProps.Move(MkvMergeProps.Video.First(item => item.CoverArt), false);
-
-        // There must be something left to keep
-        Debug.Assert(selectMediaProps.Selected.Count > 0);
-        selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Remove);
-
-        Log.Information("Removing Cover Art from media file : {FileName}", FileInfo.FullName);
-        selectMediaProps.WriteLine("Keep", "Remove");
-
-        // ReMux and only keep the selected tracks
-        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
-            FileInfo.FullName,
-            selectMediaProps,
-            killToken,
-            stopToken
-        );
-        if (!success)
-        {
-            // Error
-            return false;
-        }
-
-        // Refresh
-        ChangeCount++;
-        _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        _sidecarFile.State |= SidecarFile.StatesType.RemovedCoverArt;
-        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
     public async Task<bool> SetUnknownLanguageTracksAsync(
@@ -2861,8 +2857,8 @@ public class ProcessFile
         return true;
     }
 
-    // HandBrake drops WebVTT subtitles, the IETF tags, and embedded closed captions
-    // It encodes without subtitles, MkvMerge merges the original subtitles back, and the tags are restored
+    // HandBrake drops WebVTT subtitles, the IETF tags, the track flags, and embedded closed captions
+    // It encodes without subtitles, MkvMerge merges the original subtitles back, and the tags and flags are restored
     private async Task<bool> ConvertUsingHandBrakeAsync(
         string outputName,
         bool deInterlace,
@@ -2926,10 +2922,14 @@ public class ProcessFile
             File.Delete(outputName);
             return false;
         }
+
+        // The subtitle tracks come from the original with their flags
+        MediaProps trackOrder = Convert.GetHandBrakeTrackOrder(MkvMergeProps);
         if (
-            !await Convert.RestoreLanguageTagsAsync(
+            !await Convert.RestoreLanguageTagsAsync(outputName, trackOrder, killToken, stopToken)
+            || !await Tools.MkvPropEdit.RestoreTrackFlagsAsync(
                 outputName,
-                Convert.GetHandBrakeTrackOrder(MkvMergeProps),
+                [.. trackOrder.Video, .. trackOrder.Audio],
                 killToken,
                 stopToken
             )

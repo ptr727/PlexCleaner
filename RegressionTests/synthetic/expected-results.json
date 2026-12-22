@@ -154,7 +154,6 @@
     "NewFileName": "interlaced.mkv",
     "Result": true,
     "State": [
-      "ClearedDefaultFlags",
       "ClearedTags",
       "DeInterlaced",
       "ReMuxed",

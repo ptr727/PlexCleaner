@@ -359,7 +359,7 @@ public partial class MkvMerge
             CancellationToken stopToken
         )
         {
-            // Merge all tracks from sourceOne with selected tracks in sourceTwo
+            // Merge all tracks and the chapters from sourceOne with selected tracks in sourceTwo
 
             // Verify correct parser type
             Debug.Assert(keepTwo.Parser == ToolType.MkvMerge);
@@ -375,6 +375,7 @@ public partial class MkvMerge
                         .Default()
                         .InputFile(sourceOne)
                         .Default()
+                        .NoChapters()
                         .SelectTracks(keepTwo)
                         .InputFile(sourceTwo)
                 )
