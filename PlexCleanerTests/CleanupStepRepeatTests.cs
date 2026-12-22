@@ -162,10 +162,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
     private static JsonNode TrackNode(JsonNode mkvMerge, string type) =>
         mkvMerge["tracks"]!.AsArray().First(item => (string?)item!["type"] == type)!;
 
-    private static void SetCoverArt(JsonNode track)
+    private static void SetCoverArt(
+        JsonNode track,
+        string codec = "Motion JPEG",
+        string codecId = "V_MJPEG"
+    )
     {
-        track["codec"] = "Motion JPEG";
-        track["properties"]!["codec_id"] = "V_MJPEG";
+        track["codec"] = codec;
+        track["properties"]!["codec_id"] = codecId;
     }
 
     // The sample holds video track 0 and audio track 1
@@ -346,11 +350,35 @@ public sealed class CleanupStepRepeatTests : IDisposable
         _ = processFile.VerifyMediaInfo().Should().BeTrue();
     }
 
+    [Fact]
+    public async Task RemoveCoverArt_MotionJpegWithAttachedImageAndReMuxOff_Fails()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        Program.Config.ProcessOptions.ReMux = false;
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data => SetCoverArt(TrackNode(data, "video")),
+            mediaInfo: AddMediaInfoCoverArt
+        );
+
+        _ = (
+            await processFile.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = Calls.Should().BeEmpty();
+    }
+
     [Theory]
-    [InlineData(true, 2)]
-    [InlineData(false, 0)]
+    [InlineData(true, false, 2)]
+    [InlineData(false, false, 0)]
+    [InlineData(true, true, 2)]
     public async Task RemuxRemoveExtraVideoTracks_KeepsFirstTrackNotCoverArt(
         bool firstIsCoverArt,
+        bool secondIsMotionJpeg,
         int keptId
     )
     {
@@ -360,10 +388,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
             SidecarFile.StatesType.None,
             mkvMerge: data =>
             {
-                _ = AddTrack(data, "video");
+                JsonNode second = AddTrack(data, "video");
                 if (firstIsCoverArt)
                 {
-                    SetCoverArt(TrackNode(data, "video"));
+                    SetCoverArt(TrackNode(data, "video"), "PNG", "V_PNG");
+                }
+                if (secondIsMotionJpeg)
+                {
+                    SetCoverArt(second);
                 }
             },
             mkvMergeRemuxBody: $"echo \"$*\" > \"{arguments}\"; cp \"{_directory}/MkvMergeInfoData.orig.json\" \"{_directory}/MkvMergeInfoData.json\""
@@ -384,12 +416,14 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
     public async Task RepairMetadataErrors_VobSubWithoutMuxingMode_RemovesOnlyWhenRemuxDoesNotFix(
         bool remuxFixes,
-        bool otherErrorRemains
+        bool otherErrorRemains,
+        bool remuxFails
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
@@ -399,8 +433,9 @@ public sealed class CleanupStepRepeatTests : IDisposable
         string fixedInfo = Path.Combine(_directory, "fixed.json");
         string restore =
             $"for k in MkvMergeInfoData MediaInfoData; do cp \"{_directory}/$k.orig.json\" \"{_directory}/$k.json\"; done";
-        string firstRemux = remuxFixes
-            ? $"cp \"{fixedInfo}\" \"{_directory}/MediaInfoData.json\""
+        string firstRemux =
+            remuxFixes ? $"cp \"{fixedInfo}\" \"{_directory}/MediaInfoData.json\""
+            : remuxFails ? "exit 2"
             : ":";
         ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,

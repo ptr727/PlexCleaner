@@ -626,25 +626,28 @@ public class ProcessFile
                 killToken,
                 stopToken
             );
-            if (!remuxed)
+            if (stopToken.IsCancellationRequested)
             {
-                // Error
                 return false;
             }
 
-            // Refresh
-            ChangeCount++;
-            _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-            if (!await RefreshAsync(remuxName, killToken, stopToken))
+            // A track that breaks the remux can still be left out below
+            if (remuxed)
             {
-                return false;
-            }
-            (removeErrors, remuxErrors, setLanguageErrors) = GetRemuxErrors();
-            if (!removeErrors)
-            {
-                // Another remux of every track would not fix what this one did not
-                return (!remuxErrors && !setLanguageErrors)
-                    || await SetVerifyFailedAsync("remuxing", killToken, stopToken);
+                // Refresh
+                ChangeCount++;
+                _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
+                if (!await RefreshAsync(remuxName, killToken, stopToken))
+                {
+                    return false;
+                }
+                (removeErrors, remuxErrors, setLanguageErrors) = GetRemuxErrors();
+                if (!removeErrors)
+                {
+                    // Another remux of every track would not fix what this one did not
+                    return (!remuxErrors && !setLanguageErrors)
+                        || await SetVerifyFailedAsync("remuxing", killToken, stopToken);
+                }
             }
         }
 
@@ -746,7 +749,12 @@ public class ProcessFile
         SelectMediaProps selectMediaProps = new(MkvMergeProps, true);
 
         // Remove all but the first video track that is not cover art
+        // Motion JPEG reads as cover art but can be the video, PNG is a still image
         VideoProps keepVideo = MkvMergeProps.Video.Find(item => !item.CoverArt)
+            ?? MkvMergeProps.Video.Find(item =>
+                !item.Codec.Contains("png", StringComparison.OrdinalIgnoreCase)
+                && !item.Format.Contains("png", StringComparison.OrdinalIgnoreCase)
+            )
             ?? MkvMergeProps.Video[0];
         List<VideoProps> mkvMergeRemoveList = MkvMergeProps.Video.FindAll(item =>
             item != keepVideo
@@ -1201,9 +1209,10 @@ public class ProcessFile
             bool extraVideo =
                 FfProbeProps.Video.Count > MkvMergeProps.Video.Count
                 || MediaInfoProps.Video.Count > MkvMergeProps.Video.Count;
-            return !extraVideo
-                || !Program.Config.ProcessOptions.ReMux
-                || await RemoveAttachmentsAsync(killToken, stopToken);
+            if (!extraVideo)
+            {
+                return true;
+            }
         }
 
         // Cover art that remained after removing it is not removed again, else every run edits the file
@@ -1225,6 +1234,11 @@ public class ProcessFile
                 FileInfo.FullName
             );
             return false;
+        }
+
+        if (MkvMergeProps.HasCovertArt())
+        {
+            return await RemoveAttachmentsAsync(killToken, stopToken);
         }
 
         // MkvMerge reports one video track here, and it is not cover art
