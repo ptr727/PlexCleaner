@@ -1203,7 +1203,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 - Language-based grouping with flag preservation
 - Preferred audio codec selection via `FindPreferredAudio()`
 - Keeps every track with a flag other than `Default`, plus one other track of each type, per language
-- `Default` does not count, since `RepairDefaultFlagsAsync()` can clear it, and the next run would then remove the track
+- `Default` does not count, since it marks a choice between tracks and not a different kind of track
 - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type
 
 **Language Mismatches:**

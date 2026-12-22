@@ -101,6 +101,26 @@ public sealed class DuplicateTrackTests : IDisposable
     }
 
     [Fact]
+    public void Remux_SetsTheDefaultFlagByTrackId()
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [("AC-3", TrackProps.FlagsType.Default), ("DTS", TrackProps.FlagsType.None)],
+            []
+        );
+        mediaProps.Audio[0].Id = 5;
+        mediaProps.Audio[1].Id = 6;
+
+        _ = MkvMerge
+            .Builder.Create("mkvmerge")
+            .GlobalOptions(_ => { })
+            .InputOptions(options => options.SetDefaultFlags(mediaProps))
+            .OutputOptions(_ => { })
+            .Build()
+            .Arguments.Should()
+            .Be("--default-track-flag 5:1");
+    }
+
+    [Fact]
     public void OtherFlags_KeepTheTrackBesideTheNormalOne() =>
         FindKept(
                 NewMediaProps(

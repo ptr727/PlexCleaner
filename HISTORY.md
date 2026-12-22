@@ -49,7 +49,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
   - `RemoveDuplicateTracks` keeps one track per type and language, plus every track with a flag other than `Default`.
-    - A duplicate with the `Default` flag was kept until a later run, after another step had cleared the flag.
+    - A duplicate with the `Default` flag was kept before, unless another step cleared the flag.
     - The first audio track was kept beside the preferred one before.
     - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
   - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
