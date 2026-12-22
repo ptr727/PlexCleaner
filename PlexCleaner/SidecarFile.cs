@@ -58,6 +58,8 @@ public class SidecarFile
 
     private SidecarFileJsonSchema? _sidecarJson;
 
+    private (long Length, string Hash)? _mediaRead;
+
     public SidecarFile(FileInfo mediaFileInfo)
     {
         _mediaFileInfo = mediaFileInfo;
@@ -92,15 +94,16 @@ public class SidecarFile
     // A failed in-place edit can still have changed the file, and only this run knows it was not replaced
     public bool EditFailed { get; set; }
 
-    // Media the tools rejected was read, so it is judged rather than replaced
-    public bool IsMediaReplaced()
+    public bool IsMediaReplaced() =>
+        _mediaRead != null && !EditFailed && GetMediaIdentity() != _mediaRead;
+
+    // Call before a tool reads the media, so a file that replaces it during the read is detected
+    public void RecordMediaRead() => _mediaRead = GetMediaIdentity();
+
+    private (long Length, string Hash) GetMediaIdentity()
     {
-        if (_sidecarJson == null || ToolInfoFailed || EditFailed)
-        {
-            return false;
-        }
         _mediaFileInfo.Refresh();
-        return !_mediaFileInfo.Exists || !IsMediaCurrent(false);
+        return _mediaFileInfo.Exists ? (_mediaFileInfo.Length, ComputeHash()) : (0, string.Empty);
     }
 
     public async Task<bool> CreateAsync(CancellationToken killToken, CancellationToken stopToken)
@@ -515,6 +518,7 @@ public class SidecarFile
             return false;
         }
         Debug.Assert(_sidecarJson != null);
+        _mediaRead = (_sidecarJson.MediaLength, _sidecarJson.MediaHash);
         return true;
     }
 
@@ -539,13 +543,13 @@ public class SidecarFile
     private bool SetJsonInfo(bool stampToolVersions)
     {
         // Create or update the sidecar JSON object
+        Debug.Assert(_mediaRead != null);
         _sidecarJson ??= new SidecarFileJsonSchema();
 
         // Media file info
         _mediaFileInfo.Refresh();
         _sidecarJson.MediaLastWriteTimeUtc = _mediaFileInfo.LastWriteTimeUtc;
-        _sidecarJson.MediaLength = _mediaFileInfo.Length;
-        _sidecarJson.MediaHash = ComputeHash();
+        (_sidecarJson.MediaLength, _sidecarJson.MediaHash) = _mediaRead.Value;
 
         // Tool version info
         if (stampToolVersions)
@@ -573,6 +577,7 @@ public class SidecarFile
     {
         Log.Debug("Reading media info from tools : {FileName}", _mediaFileInfo.FullName);
         ToolInfoFailed = false;
+        RecordMediaRead();
 
         // Read the tool data text
         if (

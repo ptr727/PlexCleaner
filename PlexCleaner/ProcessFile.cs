@@ -240,9 +240,11 @@ public class ProcessFile
         }
 
         // ReMux the file, use the new filename, the media props are not read yet
+        _sidecarFile.RecordMediaRead();
         (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
             FileInfo.FullName,
             languageProps: null,
+            LogMediaReplaced,
             killToken,
             stopToken
         );
@@ -304,6 +306,7 @@ public class ProcessFile
         (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
             FileInfo.FullName,
             MkvMergeProps,
+            LogMediaReplaced,
             killToken,
             stopToken
         );
@@ -625,10 +628,11 @@ public class ProcessFile
             (bool remuxed, string remuxName) = await Convert.ReMuxToMkvAsync(
                 FileInfo.FullName,
                 MkvMergeProps,
+                LogMediaReplaced,
                 killToken,
                 stopToken
             );
-            if (stopToken.IsCancellationRequested)
+            if (stopToken.IsCancellationRequested || (!remuxed && _sidecarFile.IsMediaReplaced()))
             {
                 return false;
             }
@@ -684,12 +688,14 @@ public class ProcessFile
                 ? await Convert.ReMuxToMkvAsync(
                     FileInfo.FullName,
                     selectMediaProps,
+                    LogMediaReplaced,
                     killToken,
                     stopToken
                 )
                 : await Convert.ReMuxToMkvAsync(
                     FileInfo.FullName,
                     MkvMergeProps,
+                    LogMediaReplaced,
                     killToken,
                     stopToken
                 );
@@ -781,6 +787,7 @@ public class ProcessFile
         (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
+            LogMediaReplaced,
             killToken,
             stopToken
         );
@@ -1071,6 +1078,7 @@ public class ProcessFile
         (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             MkvMergeProps,
+            LogMediaReplaced,
             killToken,
             stopToken
         );
@@ -1362,7 +1370,7 @@ public class ProcessFile
 
         // MkvMerge drops attachments by default, the FfMpeg remux fallback would keep them
         Log.Information("Removing Cover Art from media file : {FileName}", FileInfo.FullName);
-        if (!await Convert.ReMuxAsync(FileInfo.FullName, killToken, stopToken))
+        if (!await Convert.ReMuxAsync(FileInfo.FullName, LogMediaReplaced, killToken, stopToken))
         {
             // Error
             return false;
@@ -1513,6 +1521,7 @@ public class ProcessFile
         (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
+            LogMediaReplaced,
             killToken,
             stopToken
         );
@@ -1566,6 +1575,7 @@ public class ProcessFile
         (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
             FileInfo.FullName,
             selectMediaProps,
+            LogMediaReplaced,
             killToken,
             stopToken
         );
@@ -2153,6 +2163,7 @@ public class ProcessFile
             FileInfo.FullName,
             selectMediaProps,
             MkvMergeProps,
+            LogMediaReplaced,
             killToken,
             stopToken
         );
@@ -3304,6 +3315,12 @@ public class ProcessFile
             return true;
         }
 
+        // The timestamp and the saved state belong to the media last read
+        if (LogMediaReplaced())
+        {
+            return false;
+        }
+
         // Set modified timestamp
         File.SetLastWriteTimeUtc(FileInfo.FullName, lastWriteTimeUtc);
 
@@ -3409,6 +3426,7 @@ public class ProcessFile
         }
 
         // Get info directly from tools
+        _sidecarFile.RecordMediaRead();
         if (
             await MediaProps.GetMediaPropsAsync(FileInfo, killToken, stopToken) is not { } toolProps
         )

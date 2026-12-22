@@ -9,6 +9,7 @@ public static class Convert
         string inputName,
         SelectMediaProps selectMediaProps,
         MediaProps languageProps,
+        Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -52,13 +53,13 @@ public static class Convert
             return (false, outputName);
         }
 
-        ReplaceInput(inputName, tempName, outputName);
-        return (true, outputName);
+        return (ReplaceInput(inputName, tempName, outputName, isInputReplaced), outputName);
     }
 
     public static async Task<(bool Success, string OutputName)> ReMuxToMkvAsync(
         string inputName,
         MediaProps? languageProps,
+        Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -66,6 +67,7 @@ public static class Convert
         (bool success, string outputName, _) = await ReMuxToMkvRejectedAsync(
             inputName,
             languageProps,
+            isInputReplaced,
             killToken,
             stopToken
         );
@@ -79,6 +81,7 @@ public static class Convert
     )> ReMuxToMkvRejectedAsync(
         string inputName,
         MediaProps? languageProps,
+        Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -169,13 +172,17 @@ public static class Convert
             }
         }
 
-        ReplaceInput(inputName, tempName, outputName);
-        return (true, outputName, rejected);
+        return (
+            ReplaceInput(inputName, tempName, outputName, isInputReplaced),
+            outputName,
+            rejected
+        );
     }
 
     public static async Task<(bool Success, string OutputName)> ReMuxToMkvAsync(
         string inputName,
         SelectMediaProps selectMediaProps,
+        Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -212,12 +219,19 @@ public static class Convert
             return (false, outputName);
         }
 
-        ReplaceInput(inputName, tempName, outputName);
-        return (true, outputName);
+        return (ReplaceInput(inputName, tempName, outputName, isInputReplaced), outputName);
     }
+
+    // A temp file is not checked, since no other program replaces it
+    public static Task<bool> ReMuxAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) => ReMuxAsync(fileName, () => false, killToken, stopToken);
 
     public static async Task<bool> ReMuxAsync(
         string fileName,
+        Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
     )
@@ -234,6 +248,12 @@ public static class Convert
         if (!await Tools.MkvMerge.ReMuxToMkvAsync(fileName, tempName, killToken, stopToken))
         {
             Log.Error("Failed to remux using MkvMerge : {FileName}", fileName);
+            File.Delete(tempName);
+            return false;
+        }
+
+        if (isInputReplaced())
+        {
             File.Delete(tempName);
             return false;
         }
@@ -386,8 +406,20 @@ public static class Convert
         return false;
     }
 
-    private static void ReplaceInput(string inputName, string tempName, string outputName)
+    // The output was made from the input last read, so a file that replaced the input is kept
+    private static bool ReplaceInput(
+        string inputName,
+        string tempName,
+        string outputName,
+        Func<bool> isInputReplaced
+    )
     {
+        if (isInputReplaced())
+        {
+            File.Delete(tempName);
+            return false;
+        }
+
         // Overwrite only the input itself, so another file at the output name fails the move
         bool inPlace = IsSameFile(inputName, outputName);
         try
@@ -401,7 +433,7 @@ public static class Convert
         }
         if (inPlace)
         {
-            return;
+            return true;
         }
 
         // The media is at the output name, so a failed delete still reports the output and the modification
@@ -411,6 +443,7 @@ public static class Convert
             $"Converted to \"{outputName}\"",
             inputName
         );
+        return true;
     }
 
     // A failed cleanup is logged so the move failure is the exception that propagates
