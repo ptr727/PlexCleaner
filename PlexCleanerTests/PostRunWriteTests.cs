@@ -341,7 +341,10 @@ public sealed class PostRunWriteTests : IDisposable
         }
         finally
         {
-            settingsLock?.Dispose();
+            if (settingsLock != null)
+            {
+                await settingsLock.DisposeAsync();
+            }
             _ = await register;
         }
 
