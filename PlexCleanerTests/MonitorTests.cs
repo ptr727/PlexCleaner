@@ -483,12 +483,24 @@ public sealed class MonitorTests : IDisposable
         )
             .Should()
             .BeTrue();
-        await cancelSource.CancelAsync();
-        _ = (await monitorTask).Should().BeTrue();
-
         _ = Directory.Exists(disc).Should().BeFalse();
         _ = Directory.Exists(Path.Combine(media, "season")).Should().Be(nested);
         _ = Directory.Exists(created).Should().BeTrue();
+
+        // A monitored folder inside the settled one stays too
+        _ = (
+            await monitor.ProcessChangesAsync(
+                [media],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        await cancelSource.CancelAsync();
+        _ = (await monitorTask).Should().BeTrue();
+        _ = Directory.Exists(created).Should().BeFalse();
+        _ = Directory.Exists(Path.Combine(media, "season")).Should().Be(nested);
         _ = Directory.Exists(media).Should().BeTrue();
     }
 

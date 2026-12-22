@@ -291,7 +291,7 @@ public class Monitor
         _ = Process.DeleteEmptyFolders(
             directoryList,
             stopToken,
-            IsQueued,
+            folder => IsQueued(folder) || _rootFolders.Contains(folder),
             GetEmptiedFolders(directoryList, fileList)
         );
 
