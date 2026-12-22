@@ -1,3 +1,5 @@
+using Serilog.Events;
+
 namespace PlexCleaner;
 
 public class Monitor
@@ -286,9 +288,62 @@ public class Monitor
 
         // Delete empty folders
         _ = Process.DeleteEmptyFolders(directoryList, stopToken, IsQueued);
+        directoryList.ForEach(item => DeleteEmptySettledFolder(item, stopToken));
 
         // Done
         return !stopToken.IsCancellationRequested;
+    }
+
+    // A parent folder's pass leaves a queued subfolder, so the subfolder's own pass deletes it once empty
+    private void DeleteEmptySettledFolder(string settledFolder, CancellationToken stopToken)
+    {
+        if (!Program.Config.ProcessOptions.DeleteEmptyFolders)
+        {
+            return;
+        }
+
+        string? folder = settledFolder;
+        while (
+            !stopToken.IsCancellationRequested
+            && !string.IsNullOrEmpty(folder)
+            && IsInMonitoredFolder(folder)
+            && !IsQueued(folder)
+            && IsEmptyFolder(folder)
+            && FileDelete.TryDelete(
+                LogEventLevel.Information,
+                "folder",
+                "Empty",
+                folder,
+                Directory.Delete
+            )
+        )
+        {
+            folder = Path.GetDirectoryName(folder);
+        }
+    }
+
+    private bool IsInMonitoredFolder(string folder)
+    {
+        HashSet<string> monitored =
+        [
+            .. _watcher.Select(item =>
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(item.Path))
+            ),
+        ];
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        return !monitored.Contains(folder) && HasParentFolder(folder, monitored.Contains);
+    }
+
+    private static bool IsEmptyFolder(string folder)
+    {
+        try
+        {
+            return !Directory.EnumerateFileSystemEntries(folder).Any();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private bool IsQueued(string folder)
