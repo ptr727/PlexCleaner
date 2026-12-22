@@ -117,6 +117,122 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.SignalCount.Should().Be(0);
     }
 
+    // HandBrake names a full disk well before its last lines, which is all a summary keeps
+    [Theory]
+    [InlineData("av_interleaved_write_frame failed with error 'No space left on device'", 4, 1)]
+    [InlineData("Error: The drive may be full. Exception details: No space left to write to", 2, 1)]
+    [InlineData("No space left on device", 0, 0)]
+    [InlineData("Encode failed", 4, 0)]
+    public async Task Execute_FullDisk_RecordsToolErrorOnFailure(
+        string line,
+        int exitCode,
+        int count
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake HandBrake is a shell script");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        FakeTools.WriteScript(
+            Tools.HandBrake.GetToolPath(),
+            $"for i in 1 2 3; do echo start; done\ncat <<'END'\n{line}\nEND\nfor i in 1 2 3 4 5 6 7 8 9; do echo end; done\nexit {exitCode}\n"
+        );
+
+        _ = (
+            await Tools.HandBrake.ConvertToMkvAsync(
+                CreateFile("name.mkv"),
+                Path.Combine(_directory, "name.tmp"),
+                false,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .Be(exitCode == 0);
+        _ = ToolErrorScope.Count.Should().Be(count);
+    }
+
+    // The verify reads the old file while another program replaces it
+    [Fact]
+    public async Task VerifyAndRepair_MediaReplacedDuringVerify_IsNotSavedAsVerified()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        string sidecarFile = SidecarFile.GetSidecarName(mediaFile);
+        byte[] sidecar = await File.ReadAllBytesAsync(
+            sidecarFile,
+            TestContext.Current.CancellationToken
+        );
+        FakeTools.WriteScript(
+            Tools.FfMpeg.GetToolPath(),
+            $"echo replaced > \"{mediaFile}.new\"; mv \"{mediaFile}.new\" \"{mediaFile}\"\n"
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        // The next run finds the old sidecar out of sync, and starts over on the new file
+        _ = File.Exists(mediaFile).Should().BeTrue();
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.FileModified);
+        _ = (await File.ReadAllBytesAsync(sidecarFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Equal(sidecar);
+    }
+
+    [Fact]
+    public async Task VerifyAndRepair_SidecarWriteFails_RecordsToolError()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake FfMpeg is a shell script");
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n");
+        string sidecarFile = SidecarFile.GetSidecarName(mediaFile);
+        File.Delete(sidecarFile);
+        _ = Directory.CreateDirectory(sidecarFile);
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = ToolErrorScope.Count.Should().Be(1);
+    }
+
     [Theory]
     [InlineData(1, false)]
     [InlineData(128, false)]
