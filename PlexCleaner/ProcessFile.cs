@@ -750,12 +750,7 @@ public class ProcessFile
 
         // Remove all but the first video track that is not cover art
         // Motion JPEG reads as cover art but can be the video, PNG is a still image
-        VideoProps keepVideo = MkvMergeProps.Video.Find(item => !item.CoverArt)
-            ?? MkvMergeProps.Video.Find(item =>
-                !item.Codec.Contains("png", StringComparison.OrdinalIgnoreCase)
-                && !item.Format.Contains("png", StringComparison.OrdinalIgnoreCase)
-            )
-            ?? MkvMergeProps.Video[0];
+        (VideoProps keepVideo, string reason) = FindMainVideo(MkvMergeProps.Video);
         List<VideoProps> mkvMergeRemoveList = MkvMergeProps.Video.FindAll(item =>
             item != keepVideo
         );
@@ -768,6 +763,13 @@ public class ProcessFile
         Log.Warning(
             "Extra video tracks detected : Video: {Video} : {FileName}",
             MkvMergeProps.Video.Count,
+            FileInfo.FullName
+        );
+        Log.Information(
+            "Main video selected : Track: {Selected}, Reason: {Reason}, Over: {Others} : {FileName}",
+            DescribeTrack(keepVideo),
+            reason,
+            mkvMergeRemoveList.Select(DescribeTrack),
             FileInfo.FullName
         );
 
@@ -790,6 +792,27 @@ public class ProcessFile
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
         return await RefreshAsync(outputName, killToken, stopToken);
+    }
+
+    internal static (VideoProps Video, string Reason) FindMainVideo(List<VideoProps> videoList)
+    {
+        List<VideoProps> mainList = videoList.FindAll(item => !item.CoverArt);
+        if (mainList.Count > 0)
+        {
+            return (
+                mainList[0],
+                mainList.Count < videoList.Count
+                    ? "First that is not cover art"
+                    : "First in the file"
+            );
+        }
+        List<VideoProps> motionList = videoList.FindAll(item =>
+            !item.Codec.Contains("png", StringComparison.OrdinalIgnoreCase)
+            && !item.Format.Contains("png", StringComparison.OrdinalIgnoreCase)
+        );
+        return motionList.Count > 0 && motionList.Count < videoList.Count
+            ? (motionList[0], "First cover art that is not PNG")
+            : (videoList[0], "First in the file");
     }
 
     public async Task<bool> RepairMetadataFlagsAsync(
@@ -3614,21 +3637,25 @@ public class ProcessFile
             // Keep one other track of each type
             // E.g. for subtitles it could be forced, hearing impaired, and one normal
             List<TrackProps> normalTrackList = [.. trackLanguageList.Except(flagTrackList)];
-            if (
-                flagTrackList.Count > 0
-                && normalTrackList.GroupBy(item => item.GetType()).Any(group => group.Count() > 1)
-            )
+            List<TrackProps> flagChoiceList = flagTrackList.FindAll(flagged =>
+                normalTrackList.Count(item => item.GetType() == flagged.GetType()) > 1
+            );
+            if (flagChoiceList.Count > 0)
             {
                 Log.Information(
                     "Flagged tracks kept : Tracks: {Tracks}, Reason: {Reason} : {FileName}",
-                    flagTrackList.Select(DescribeTrack),
+                    flagChoiceList.Select(DescribeTrack),
                     "Flags other than Default",
                     mkvMergeProps.FileName
                 );
             }
-            KeepOne([.. normalTrackList.OfType<VideoProps>()], KeepFirstTrack);
-            KeepOne([.. normalTrackList.OfType<AudioProps>()], FindPreferredAudio);
-            KeepOne([.. normalTrackList.OfType<SubtitleProps>()], KeepFirstTrack);
+            KeepBest([.. normalTrackList.OfType<VideoProps>()], KeepFirstTrack);
+            KeepBest(
+                [.. normalTrackList.OfType<AudioProps>()],
+                FindPreferredAudio,
+                FindBackupAudio
+            );
+            KeepBest([.. normalTrackList.OfType<SubtitleProps>()], KeepFirstTrack);
         }
 
         // A kept track takes over the Default flag, else a player can start in another language
@@ -3662,7 +3689,11 @@ public class ProcessFile
         selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Remove);
         return selectMediaProps;
 
-        void KeepOne(List<TrackProps> tracks, Func<List<TrackProps>, TrackProps> selectKeeper)
+        void KeepBest(
+            List<TrackProps> tracks,
+            Func<List<TrackProps>, TrackProps> selectKeeper,
+            Func<TrackProps, List<TrackProps>, TrackProps?>? selectBackup = null
+        )
         {
             if (tracks.Count == 0)
             {
@@ -3671,8 +3702,16 @@ public class ProcessFile
 
             TrackProps keeper = selectKeeper(tracks);
             selectMediaProps.Move(keeper, true);
+            TrackProps? backup = selectBackup?.Invoke(keeper, tracks);
+            if (backup != null)
+            {
+                selectMediaProps.Move(backup, true);
+            }
+
+            // A backup that is Default keeps the flag, only a removed track passes it on
             if (
                 !keeper.Flags.HasFlag(TrackProps.FlagsType.Default)
+                && backup?.Flags.HasFlag(TrackProps.FlagsType.Default) != true
                 && tracks.Exists(track => track.Flags.HasFlag(TrackProps.FlagsType.Default))
             )
             {
@@ -3728,6 +3767,19 @@ public class ProcessFile
             // Use the preferred audio codec track from the unselected tracks
             AudioProps audioProps = FindPreferredAudio(selectMediaProps.NotSelected.Audio);
             selectMediaProps.Move(audioProps, true);
+            TrackProps? backupProps = FindBackupAudio(
+                audioProps,
+                selectMediaProps.NotSelected.Audio.FindAll(item =>
+                    item.LanguageIetf.Equals(
+                        audioProps.LanguageIetf,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            );
+            if (backupProps != null)
+            {
+                selectMediaProps.Move(backupProps, true);
+            }
             Log.Warning(
                 "No audio track matching requested language : {Available} not in {Languages}, selecting {Selected} : {FileName}",
                 Language.GetLanguageList(MkvMergeProps.Audio),
@@ -3793,6 +3845,47 @@ public class ProcessFile
         return audioProps;
     }
 
+    // Some formats, such as TrueHD, play on few devices and hold no simpler version inside the track
+    internal static AudioProps? FindBackupAudio(
+        TrackProps selected,
+        IEnumerable<TrackProps> trackInfoList
+    )
+    {
+        List<string> backupFormats = Program.Config.ProcessOptions.BackupAudioFormats ?? [];
+        if (GetAudioRank(selected.Format, backupFormats) != int.MaxValue)
+        {
+            return null;
+        }
+
+        List<AudioProps> rankedList =
+        [
+            .. trackInfoList
+                .OfType<AudioProps>()
+                .Where(item =>
+                    item != selected
+                    && !IsAlternateAudio(item)
+                    && GetAudioRank(item.Format, backupFormats) != int.MaxValue
+                )
+                .OrderBy(item => GetAudioRank(item.Format, backupFormats))
+                .ThenByDescending(item => item.Channels),
+        ];
+        if (rankedList.Count == 0)
+        {
+            return null;
+        }
+
+        Log.Information(
+            "Backup audio kept : Track: {Backup}, Beside: {Selected}, Reason: {Reason}, Over: {Others}, Backup: {Formats} : {FileName}",
+            DescribeTrack(rankedList[0]),
+            DescribeTrack(selected),
+            "Best track is not in BackupAudioFormats",
+            rankedList.Skip(1).Select(DescribeTrack),
+            backupFormats,
+            selected.Parent.FileName
+        );
+        return rankedList[0];
+    }
+
     private static bool IsAlternateAudio(AudioProps audioProps) =>
         (audioProps.Flags & AlternateAudioFlags) != TrackProps.FlagsType.None;
 
@@ -3833,13 +3926,16 @@ public class ProcessFile
     }
 
     // The longest entry the format starts with sets the rank, so DTS-ES matches dts, and DTS-HD its own entry
-    private static int GetPreferredAudioRank(string format) =>
-        Program
-            .Config.ProcessOptions.PreferredAudioFormats.Index()
+    private static int GetAudioRank(string format, List<string> formatList) =>
+        formatList
+            .Index()
             .Where(entry => format.StartsWith(entry.Item, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(entry => entry.Item.Length)
             .Select(entry => entry.Index)
             .FirstOrDefault(int.MaxValue);
+
+    private static int GetPreferredAudioRank(string format) =>
+        GetAudioRank(format, Program.Config.ProcessOptions.PreferredAudioFormats);
 
     private static TrackProps FindPreferredDefaultAudio(List<TrackProps> trackList)
     {
@@ -3860,6 +3956,11 @@ public class ProcessFile
 
         // The format decides only between tracks in that language
         TrackProps trackProps = FindPreferredAudio(languageList);
+        if (languageList.Count == trackList.Count)
+        {
+            // The language excluded nothing, so it is not the reason
+            return trackProps;
+        }
         Log.Information(
             "Default audio selected : Track: {Selected}, Reason: {Reason}, From: {Tracks} : {FileName}",
             DescribeTrack(trackProps),

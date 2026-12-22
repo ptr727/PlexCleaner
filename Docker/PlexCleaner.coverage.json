@@ -104,6 +104,11 @@
       "e-ac-3",
       "ac-3"
     ],
+    "BackupAudioFormats": [
+      "ac-3",
+      "e-ac-3",
+      "aac"
+    ],
     "DeleteEmptyFolders": true,
     "DeleteUnwantedExtensions": true,
     "ReMux": true,

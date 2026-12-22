@@ -712,6 +712,17 @@ flowchart TD
   P3 --> P4["Of those, the first in the file"]
 ```
 
+`FindBackupAudio()` picks a second track for players that cannot play the first.
+
+```mermaid
+flowchart TD
+  B0["FindBackupAudio(): selected track, and the others in its language"] --> B1{"Selected format in BackupAudioFormats?"}
+  B1 -->|yes| B2["No backup"]
+  B1 -->|no| B3{"Another main track in a BackupAudioFormats format?"}
+  B3 -->|no| B2
+  B3 -->|yes| B4["Keep the first by BackupAudioFormats order, then most channels, then file order"]
+```
+
 `SetUnknownLanguageTracksAsync()` tags the tracks that carry no language.
 
 ```mermaid
@@ -730,7 +741,7 @@ flowchart TD
   L2 -->|yes| L3["Keep the first video track"]
   L2 -->|no| L4
   L3 --> L4{"No audio kept?"}
-  L4 -->|yes| L5["Keep FindPreferredAudio() of all audio tracks"]
+  L4 -->|yes| L5["Keep FindPreferredAudio() of all audio tracks, and FindBackupAudio() in its language"]
   L4 -->|no| L6
   L5 --> L6{"No subtitle kept?"}
   L6 -->|yes| L7["Warn, all subtitles go"]
@@ -746,8 +757,8 @@ flowchart TD
 flowchart TD
   D0["RemoveDuplicateTracksAsync(): RemoveDuplicateTracks option"] --> D1["FindDuplicateTracks(): for each IETF language"]
   D1 --> D2["Keep every track with a flag other than Default"]
-  D2 --> D3["Of the other tracks, keep the first video, FindPreferredAudio(), and the first subtitle"]
-  D3 --> D4["A kept track takes over the Default flag of a removed one, unless it is the only track of its type"]
+  D2 --> D3["Of the other tracks, keep the first video, FindPreferredAudio() with FindBackupAudio(), and the first subtitle"]
+  D3 --> D4["The best kept track takes over the Default flag of a removed one, unless the backup has it or it is the only track of its type"]
   D4 --> RM{"Anything to remove?"}
   RM -->|no| OK(["Continue"])
   RM -->|yes| RX["Convert.ReMuxToMkvAsync() with the kept tracks, sets ReMuxed, RefreshAsync()"]
@@ -1218,6 +1229,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 - Language-based grouping with flag preservation
 - Preferred audio codec selection via `FindPreferredAudio()`
 - Keeps every track with a flag other than `Default`, plus one other track of each type, per language
+- Keeps a backup audio track when the kept format is not in `BackupAudioFormats`
 - `Default` does not count, since it marks a choice between tracks and not a different kind of track
 - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type
 

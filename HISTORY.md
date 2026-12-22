@@ -48,11 +48,14 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
     - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
-  - `RemoveDuplicateTracks` keeps one track per type and language, plus every track with a flag other than `Default`.
+  - `RemoveDuplicateTracks` keeps one track per type and language, plus a backup audio track and every track with a flag other than `Default`.
     - A duplicate with the `Default` flag was kept before, unless another step cleared the flag.
     - The first audio track was kept beside the preferred one before.
     - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
   - The log states each choice between tracks, with the candidates, their channel counts, and the deciding rule.
+  - `BackupAudioFormats` is a new setting that keeps a second audio track per language, for players that cannot play the best one.
+    - It applies when the best track's format is not in the list, such as TrueHD or DTS. The default list is `ac-3`, `e-ac-3`, `aac`.
+    - A settings file without it uses the default list. An empty list keeps no backup.
   - Audio tracks are chosen by `PreferredAudioFormats` in quality order.
     - The default list is best quality first again. It was alphabetical since 2024, so AC-3 came before TrueHD and DTS-HD.
     - **Existing settings files keep their order.** Check it before you use `RemoveDuplicateTracks`. With `ac-3` first, TrueHD and DTS-HD tracks are now removed for good when the same language has AC-3.

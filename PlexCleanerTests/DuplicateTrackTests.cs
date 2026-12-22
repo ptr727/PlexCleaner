@@ -12,12 +12,22 @@ public sealed class DuplicateTrackTests : IDisposable
         .Config
         .ProcessOptions
         .PreferredAudioFormats;
+    private readonly List<string>? _backupAudioFormats = Program
+        .Config
+        .ProcessOptions
+        .BackupAudioFormats;
 
-    public DuplicateTrackTests() =>
+    public DuplicateTrackTests()
+    {
         Program.Config.ProcessOptions.PreferredAudioFormats = ["ac-3", "dts"];
+        Program.Config.ProcessOptions.BackupAudioFormats = [];
+    }
 
-    public void Dispose() =>
+    public void Dispose()
+    {
         Program.Config.ProcessOptions.PreferredAudioFormats = _preferredAudioFormats;
+        Program.Config.ProcessOptions.BackupAudioFormats = _backupAudioFormats;
+    }
 
     private static MediaProps NewMediaProps(
         IEnumerable<(string Format, TrackProps.FlagsType Flags)> audio,
@@ -292,5 +302,140 @@ public sealed class DuplicateTrackTests : IDisposable
             .ContainSingle()
             .Which.Should()
             .Contain(reason);
+    }
+
+    // Tracks are format:channels, a trailing c marks commentary
+    [Theory]
+    [InlineData("TrueHD:8,AC-3:6", "1,2")]
+    [InlineData("AC-3:6,TrueHD:8", "1,2")]
+    [InlineData("TrueHD:8,AC-3:2,AC-3:6,AAC:8", "1,3")]
+    [InlineData("TrueHD:8,AAC:2,E-AC-3:6", "1,3")]
+    [InlineData("DTS-HD Master Audio:8,DTS:6,AC-3:6", "1,3")]
+    [InlineData("DTS-HD Master Audio:8,DTS:6", "1")]
+    [InlineData("E-AC-3:6,AC-3:6,AAC:2", "1")]
+    [InlineData("TrueHD:8,TrueHD:6,AC-3:2c", "1,3")]
+    [InlineData("TrueHD:8", "1")]
+    public void BackupAudio_KeepsOneTrackBesideAFormatNotListed(string tracks, string expected)
+    {
+        ProcessOptions4 defaults = new();
+        defaults.SetDefaults();
+        Program.Config.ProcessOptions.PreferredAudioFormats = defaults.PreferredAudioFormats;
+        Program.Config.ProcessOptions.BackupAudioFormats = defaults.BackupAudioFormats;
+
+        _ = FindKept(ParseAudio(tracks))
+            .Should()
+            .BeEquivalentTo(expected.Split(',').Select(long.Parse));
+    }
+
+    [Fact]
+    public void BackupAudio_EmptyListKeepsOnlyTheBestTrack()
+    {
+        Program.Config.ProcessOptions.PreferredAudioFormats = ["truehd", "ac-3"];
+
+        _ = FindKept(ParseAudio("TrueHD:8,AC-3:6")).Should().BeEquivalentTo([1L]);
+    }
+
+    [Fact]
+    public void BackupAudio_LogsBothTracksAndTheReason()
+    {
+        Program.Config.ProcessOptions.PreferredAudioFormats = ["truehd", "ac-3"];
+        Program.Config.ProcessOptions.BackupAudioFormats = ["ac-3"];
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = FindKept(ParseAudio("TrueHD:8,AC-3:6")).ToList()
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle(message => message.StartsWith("Backup audio kept"))
+            .Which.Should()
+            .Contain("Best track is not in BackupAudioFormats")
+            .And.Contain("AC-3, en, Flags: None, Channels: 6")
+            .And.Contain("TrueHD, en, Flags: None, Channels: 8");
+    }
+
+    [Theory]
+    [InlineData(1, false, true)]
+    [InlineData(2, true, false)]
+    public void BackupAudio_KeepsItsDefaultFlag(
+        int defaultIndex,
+        bool bestExpected,
+        bool backupExpected
+    )
+    {
+        Program.Config.ProcessOptions.PreferredAudioFormats = ["truehd", "ac-3"];
+        Program.Config.ProcessOptions.BackupAudioFormats = ["ac-3"];
+        MediaProps mediaProps = ParseAudio("TrueHD:8,AC-3:6,DTS:6");
+        mediaProps.Audio[defaultIndex].Flags = TrackProps.FlagsType.Default;
+
+        _ = FindKept(mediaProps).Should().BeEquivalentTo([1L, 2L]);
+
+        _ = mediaProps
+            .Audio[0]
+            .Flags.HasFlag(TrackProps.FlagsType.Default)
+            .Should()
+            .Be(bestExpected);
+        _ = mediaProps
+            .Audio[1]
+            .Flags.HasFlag(TrackProps.FlagsType.Default)
+            .Should()
+            .Be(backupExpected);
+    }
+
+    [Fact]
+    public void BackupAudioFormats_MissingGetsTheDefaultAndEmptyStaysEmpty()
+    {
+        ProcessOptions4 missing = new() { DefaultLanguage = "en" };
+        ProcessOptions4 empty = new() { DefaultLanguage = "en", BackupAudioFormats = [] };
+
+        _ = missing.VerifyValues().Should().BeTrue();
+        _ = empty.VerifyValues().Should().BeTrue();
+
+        _ = missing.BackupAudioFormats.Should().Equal("ac-3", "e-ac-3", "aac");
+        _ = empty.BackupAudioFormats.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("png,h264", 1, "First that is not cover art")]
+    [InlineData("png,mjpeg", 1, "First cover art that is not PNG")]
+    [InlineData("h264,h264", 0, "First in the file")]
+    public void MainVideo_GivesTheReason(string formats, int expected, string reason)
+    {
+        MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
+        mediaProps.Video.AddRange(
+            formats
+                .Split(',')
+                .Select(format => new VideoProps(mediaProps) { Format = format, Codec = format })
+        );
+
+        (VideoProps video, string actual) = ProcessFile.FindMainVideo(mediaProps.Video);
+
+        _ = video.Should().BeSameAs(mediaProps.Video[expected]);
+        _ = actual.Should().Be(reason);
+    }
+
+    private static MediaProps ParseAudio(string tracks)
+    {
+        string[] trackList = tracks.Split(',');
+        MediaProps mediaProps = NewMediaProps(
+            trackList.Select(track =>
+                (
+                    track.Split(':')[0],
+                    track.EndsWith('c')
+                        ? TrackProps.FlagsType.Commentary
+                        : TrackProps.FlagsType.None
+                )
+            ),
+            []
+        );
+        for (int i = 0; i < trackList.Length; i++)
+        {
+            mediaProps.Audio[i].Channels = int.Parse(
+                trackList[i].Split(':')[1].TrimEnd('c'),
+                System.Globalization.CultureInfo.InvariantCulture
+            );
+        }
+        return mediaProps;
     }
 }

@@ -212,6 +212,9 @@ public record ProcessOptions4 : ProcessOptions3
     [JsonRequired]
     public HashSet<string> FileIgnoreMasks { get; set; } = [with(StringComparer.OrdinalIgnoreCase)];
 
+    // Not required, a settings file without it gets the default list
+    public List<string>? BackupAudioFormats { get; set; }
+
     private void FileIgnoreMaskToRegex()
     {
         foreach (string item in FileIgnoreMasks)
@@ -453,7 +456,10 @@ public record ProcessOptions4 : ProcessOptions3
             "e-ac-3",
             "ac-3",
         ];
+        BackupAudioFormats = GetDefaultBackupAudioFormats();
     }
+
+    private static List<string> GetDefaultBackupAudioFormats() => ["ac-3", "e-ac-3", "aac"];
 
     public bool VerifyValues()
     {
@@ -474,6 +480,9 @@ public record ProcessOptions4 : ProcessOptions3
         _ = KeepLanguages.Add(Language.None);
         _ = KeepLanguages.Add(Language.Undefined);
         _ = KeepLanguages.Add(DefaultLanguage);
+
+        // A removed track cannot be recovered, so only an explicit empty list turns the backup off
+        BackupAudioFormats ??= GetDefaultBackupAudioFormats();
 
         // Convert wildcards to regex
         FileIgnoreMaskToRegex();

@@ -124,6 +124,14 @@
       "e-ac-3",
       "ac-3"
     ],
+    // Keep one more audio track per language when the best track's format is not in this list
+    // Many players cannot play TrueHD or DTS, and use the backup instead of a server conversion
+    // An empty list keeps no backup, and a settings file without this list uses these defaults
+    "BackupAudioFormats": [
+      "ac-3",
+      "e-ac-3",
+      "aac"
+    ],
     // Delete empty folders
     "DeleteEmptyFolders": true,
     // Delete non-MKV files not in FileIgnoreMasks or ReMuxExtensions lists
@@ -140,11 +148,12 @@
     // RemoveUnwantedLanguageTracks always keeps this language, and it is preferred when several audio tracks are Default
     "DefaultLanguage": "en",
     // Remove tracks if track language is not in KeepLanguages, whatever their format
-    // If no audio track matches, the preferred one is kept
+    // If no audio track matches, the preferred one is kept, and its backup
     "RemoveUnwantedLanguageTracks": false,
     // Remove duplicate tracks of the same type and language
     // Tracks with a flag other than Default, such as forced or commentary, are always kept
     // One other audio track is kept per language, by PreferredAudioFormats, then most channels, then file order
+    // BackupAudioFormats can keep a second one
     "RemoveDuplicateTracks": false,
     // Remove tags, titles, and attachments
     "RemoveTags": true,

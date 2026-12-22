@@ -35,6 +35,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
 - With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. The next run retries an unmarked file. A cancel, a tool run that ends without a result, or a file the media tools cannot read leaves it unmarked. Run `createsidecar` on a marked file to process it again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
 - `PreferredAudioFormats` is best quality first by default, and `RemoveDuplicateTracks` keeps one audio track per language by that order.
+  - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.
   - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
 - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
 - With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level.
@@ -436,6 +437,7 @@ PlexCleaner defaultsettings --settingsfile PlexCleaner.json
 >   - `ProcessOptions.ReEncodeVideo`
 >   - `ProcessOptions.ReEncodeAudioFormats`
 >   - `ProcessOptions.PreferredAudioFormats`
+>   - `ProcessOptions.BackupAudioFormats`
 > - Verify encoding settings:
 >   - `ConvertOptions.FfMpegOptions`
 >   - `ConvertOptions.HandBrakeOptions`
@@ -517,18 +519,22 @@ Quick configuration examples for common use cases. Edit your `PlexCleaner.json` 
     "dts",
     "e-ac-3",
     "ac-3"
-  ]
+  ],
+  "BackupAudioFormats": ["ac-3", "e-ac-3", "aac"]
 }
 ```
 
 > **⚠️ Important**: List only formats that your playback equipment supports, best first. For example, remove both `truehd` entries when your equipment does not support TrueHD.
 
-One audio track is kept per language, and tracks flagged as commentary, forced, or similar are always kept.
+One audio track is kept per language, with a backup when needed. Tracks flagged as commentary, forced, or similar are always kept.
 
 - An entry matches every format name that starts with it, and the longest matching entry applies. `dts` also matches `DTS-ES`, and `DTS-HD Master Audio` uses its own entry when listed.
 - `dts` therefore also accepts `DTS-HD` and `DTS:X` tracks when you remove their entries. If your equipment cannot play those tracks, remove `dts` too.
 - A track in a format that is not listed is kept only when its language has no listed format.
 - Between tracks of equal preference, the one with the most channels is kept, then the first in the file.
+- A backup is kept when the best track's format is not in `BackupAudioFormats`. Many players cannot play TrueHD or DTS, so they use the AC-3 track, and the server does not have to convert the audio.
+- The backup is the first match by the order of `BackupAudioFormats`, then most channels. PlexCleaner does not create one. An empty list keeps no backup.
+- Add `dts` to `BackupAudioFormats` when all your players can play DTS. DTS-HD holds a DTS version inside the same track, so it then needs no backup.
 - A removed track cannot be recovered, so check the order before you turn on `RemoveDuplicateTracks`.
 
 **Verify Media Integrity and Auto-Repair:**
@@ -715,7 +721,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 - Remove tracks with unwanted languages first, whatever their format.
   - `KeepLanguages`, `DefaultLanguage`, `KeepOriginalLanguage`, `RemoveUnwantedLanguageTracks`
 - Then remove duplicate tracks within each language, keeping the preferred audio format.
-  - `RemoveDuplicateTracks`, `PreferredAudioFormats`
+  - `RemoveDuplicateTracks`, `PreferredAudioFormats`, `BackupAudioFormats`
 
 **5. Video Processing:**
 
