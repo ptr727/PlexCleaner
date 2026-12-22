@@ -265,4 +265,195 @@ public sealed class MonitorTests : IDisposable
             .Should()
             .ContainSingle(message => message.Contains(QueuedMessage) && message.Contains(media));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Denied_Path_Does_Not_End_Monitoring(bool denyFile)
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
+            "The test needs file modes that deny access"
+        );
+        string denied = Path.Combine(_directory, "denied");
+        _ = Directory.CreateDirectory(denied);
+        string file = Path.Combine(denied, "movie.mkv");
+        File.WriteAllBytes(file, []);
+        string empty = NewEmptyFolder("other");
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        monitor.OnChanged(Changed(WatcherChangeTypes.Created, denied));
+        string target = denyFile ? file : denied;
+        UnixFileMode mode = File.GetUnixFileMode(target);
+        File.SetUnixFileMode(target, UnixFileMode.None);
+        try
+        {
+            using CancellationTokenSource cancelSource = new();
+            Task<bool> monitorTask = monitor.MonitorFoldersAsync(
+                [Path.Combine(_directory, "other")],
+                CancellationToken.None,
+                cancelSource.Token
+            );
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            monitor.OnChanged(
+                Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "other"))
+            );
+            _ = SpinWait.SpinUntil(
+                () => !Directory.Exists(empty) || monitorTask.IsCompleted,
+                s_bound
+            );
+            await cancelSource.CancelAsync();
+
+            _ = (await monitorTask).Should().BeTrue();
+            _ = Directory.Exists(empty).Should().BeFalse();
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, mode);
+        }
+    }
+
+    [Fact]
+    public async Task Denied_File_Does_Not_Hold_Back_Its_Folder()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
+            "The test needs file modes that deny access"
+        );
+        string empty = NewEmptyFolder("media");
+        string media = Path.Combine(_directory, "media");
+        string file = Path.Combine(media, "movie.txt");
+        File.WriteAllBytes(file, []);
+        File.SetUnixFileMode(file, UnixFileMode.None);
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
+
+        _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
+            .Should()
+            .BeTrue();
+
+        _ = Directory.Exists(empty).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Folder_That_Cannot_Be_Listed_Is_Processed_Once_It_Can()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
+            "The test needs file modes that deny access"
+        );
+        string empty = NewEmptyFolder("media");
+        string media = Path.Combine(_directory, "media");
+        string denied = Path.Combine(media, "denied");
+        _ = Directory.CreateDirectory(denied);
+        File.WriteAllBytes(Path.Combine(denied, "movie.txt"), []);
+        UnixFileMode mode = File.GetUnixFileMode(denied);
+        File.SetUnixFileMode(denied, UnixFileMode.None);
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        try
+        {
+            _ = (
+                await monitor.ProcessChangesAsync(
+                    [media],
+                    TestContext.Current.CancellationToken,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeTrue();
+            _ = Directory.Exists(empty).Should().BeTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(denied, mode);
+        }
+
+        string watched = Path.Combine(_directory, "watched");
+        _ = Directory.CreateDirectory(watched);
+        _ = (await RunMonitorUntilAsync(monitor, watched, () => !Directory.Exists(empty)))
+            .Should()
+            .BeTrue();
+        _ = Directory.Exists(empty).Should().BeFalse();
+    }
+
+    [Fact]
+    public void DeleteEmptyFolders_Missing_Folder_Does_Not_Stop_The_Rest()
+    {
+        string empty = NewEmptyFolder("media");
+
+        _ = PlexCleaner
+            .Process.DeleteEmptyFolders(
+                [Path.Combine(_directory, "missing"), Path.Combine(_directory, "media")],
+                TestContext.Current.CancellationToken
+            )
+            .Should()
+            .BeFalse();
+
+        _ = Directory.Exists(empty).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Missing_Folder_Is_Skipped_And_The_Rest_Processed()
+    {
+        string empty = NewEmptyFolder("media");
+
+        _ = (
+            await new Monitor().ProcessChangesAsync(
+                [Path.Combine(_directory, "missing"), Path.Combine(_directory, "media")],
+                TestContext.Current.CancellationToken,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = Directory.Exists(empty).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Empty_Folder_Delete_Failure_Does_Not_End_Monitoring()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
+            "The test needs file modes that deny access"
+        );
+        string empty = NewEmptyFolder("media");
+        string media = Path.Combine(_directory, "media");
+        UnixFileMode mode = File.GetUnixFileMode(media);
+        File.SetUnixFileMode(media, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            _ = (
+                await new Monitor().ProcessChangesAsync(
+                    [media],
+                    TestContext.Current.CancellationToken,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeTrue();
+            _ = Directory.Exists(empty).Should().BeTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(media, mode);
+        }
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Stopped_Returns_False()
+    {
+        string empty = NewEmptyFolder("media");
+
+        _ = (
+            await new Monitor().ProcessChangesAsync(
+                [Path.Combine(_directory, "media")],
+                CancellationToken.None,
+                new CancellationToken(true)
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = Directory.Exists(empty).Should().BeTrue();
+    }
 }

@@ -60,7 +60,7 @@ public sealed class MonitorWriteFailureTests : IDisposable
     public async Task ProcessChanges_SettingsWriteFails_MonitoringContinues()
     {
         _ = (
-            await PlexCleaner.Monitor.ProcessChangesAsync(
+            await new PlexCleaner.Monitor().ProcessChangesAsync(
                 [_directory],
                 CancellationToken.None,
                 TestContext.Current.CancellationToken

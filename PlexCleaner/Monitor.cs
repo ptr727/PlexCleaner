@@ -135,16 +135,10 @@ public class Monitor
                             continue;
                         }
 
-                        // All files in folder must be readable, e.g. not being written to
-                        DirectoryInfo dirInfo = new(folder);
-                        if (
-                            !dirInfo
-                                .EnumerateFiles("*.*", SearchOption.TopDirectoryOnly)
-                                .All(IsFileReadable)
-                        )
+                        if (HasBusyFile(folder))
                         {
                             Log.Information(
-                                "Files in folder are not readable, delaying processing : {Folder}",
+                                "Files in folder are in use, delaying processing : {Folder}",
                                 folder
                             );
                             _watchFolders[folder] = DateTime.UtcNow;
@@ -196,7 +190,25 @@ public class Monitor
         }
     }
 
-    private static bool IsFileReadable(FileInfo fileInfo)
+    private static bool HasBusyFile(string folder)
+    {
+        try
+        {
+            return new DirectoryInfo(folder)
+                .EnumerateFiles("*.*", SearchOption.TopDirectoryOnly)
+                .Any(IsFileBusy);
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsFileBusy(FileInfo fileInfo)
     {
         try
         {
@@ -211,25 +223,49 @@ public class Monitor
         // Only handle expected IO exceptions
         catch (IOException)
         {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
             return false;
         }
-        return true;
+        return false;
     }
 
-    internal static async Task<bool> ProcessChangesAsync(
+    internal async Task<bool> ProcessChangesAsync(
         List<string> folderList,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Get file and directory list
-        (bool success, List<string> directoryList, List<string> fileList) = ProcessDriver.GetFiles(
-            folderList,
-            stopToken
-        );
-        if (!success)
+        List<string> directoryList = [];
+        List<string> fileList = [];
+        foreach (string folder in folderList)
         {
-            return false;
+            (bool success, List<string> directories, List<string> files) = ProcessDriver.GetFiles(
+                [folder],
+                stopToken
+            );
+            if (stopToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            if (!success)
+            {
+                Log.Warning("Folder cannot be listed, delaying processing : {Folder}", folder);
+                lock (_watchLock)
+                {
+                    _watchFolders[folder] = DateTime.UtcNow;
+                }
+                continue;
+            }
+            directoryList.AddRange(directories);
+            fileList.AddRange(files);
+        }
+        if (directoryList.Count == 0)
+        {
+            return true;
         }
         directoryList.ForEach(item => Log.Information("Processing changes in : {Folder}", item));
 
@@ -240,13 +276,10 @@ public class Monitor
         }
 
         // Delete empty folders
-        if (!Process.DeleteEmptyFolders(directoryList, stopToken))
-        {
-            return false;
-        }
+        _ = Process.DeleteEmptyFolders(directoryList, stopToken);
 
         // Done
-        return true;
+        return !stopToken.IsCancellationRequested;
     }
 
     internal void OnChanged(FileSystemEventArgs e)

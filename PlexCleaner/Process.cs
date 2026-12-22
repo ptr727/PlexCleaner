@@ -590,9 +590,16 @@ public static class Process
 
                     // Delete empty folders
                     Log.Debug("Looking for empty folders in {Folder}", folder);
-                    (int deleted, int failed) = DeleteEmptyDirectories(folder);
-                    _ = Interlocked.Add(ref totalDeleted, deleted);
-                    _ = Interlocked.Add(ref totalFailed, failed);
+                    try
+                    {
+                        (int deleted, int failed) = DeleteEmptyDirectories(folder);
+                        _ = Interlocked.Add(ref totalDeleted, deleted);
+                        _ = Interlocked.Add(ref totalFailed, failed);
+                    }
+                    catch (Exception e) when (Log.Logger.LogAndHandle(e))
+                    {
+                        _ = Interlocked.Increment(ref totalFailed);
+                    }
                 });
         }
         catch (OperationCanceledException)
@@ -745,7 +752,6 @@ public static class Process
         [
             .. resultsJson.Results.Results.Where(item => !item.Result),
         ];
-        Log.Logger.LogOverrideContext().Information("Error files : {Count}", errorResults.Count);
         errorResults.ForEach(item =>
             Log.Logger.LogOverrideContext()
                 .Information(
