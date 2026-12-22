@@ -947,9 +947,9 @@ public class ProcessFile
     {
         List<TrackProps> clearList = [];
 
-        // Video keeps the first default, audio keeps the preferred format, subtitles keep none
+        // Video keeps the first default, audio the preferred language then format, subtitles none
         clearList.AddRange(SelectClearableDefaults(mediaProps.Video, defaults => defaults[0]));
-        clearList.AddRange(SelectClearableDefaults(mediaProps.Audio, FindPreferredAudio));
+        clearList.AddRange(SelectClearableDefaults(mediaProps.Audio, FindPreferredDefaultAudio));
         clearList.AddRange(SelectClearableDefaults(mediaProps.Subtitle, _ => null));
 
         return clearList;
@@ -3639,6 +3639,13 @@ public class ProcessFile
         }
     }
 
+    // Audio that is an alternative to the main track, and not a version of it
+    private const TrackProps.FlagsType AlternateAudioFlags =
+        TrackProps.FlagsType.Commentary
+        | TrackProps.FlagsType.Descriptions
+        | TrackProps.FlagsType.HearingImpaired
+        | TrackProps.FlagsType.VisualImpaired;
+
     private static bool HasKindFlag(TrackProps trackProps) =>
         (trackProps.Flags & ~TrackProps.FlagsType.Default) != TrackProps.FlagsType.None;
 
@@ -3705,45 +3712,51 @@ public class ProcessFile
         return selectMediaProps;
     }
 
-    private static AudioProps FindPreferredAudio(IEnumerable<TrackProps> trackInfoList)
+    internal static AudioProps FindPreferredAudio(IEnumerable<TrackProps> trackInfoList)
     {
-        // No preferred tracks, or only 1 track, use first track
         List<AudioProps> audioPropsList = [.. trackInfoList.OfType<AudioProps>()];
         Debug.Assert(audioPropsList.Count > 0);
-        if (
-            Program.Config.ProcessOptions.PreferredAudioFormats.Count == 0
-            || audioPropsList.Count == 1
-        )
-        {
-            return audioPropsList.First();
-        }
 
-        // Iterate through the preferred codecs in order and return on first match
-        AudioProps? audioProps = Program
-            .Config.ProcessOptions.PreferredAudioFormats.Select(format =>
-                audioPropsList.Find(item =>
-                    item.Format.Equals(format, StringComparison.OrdinalIgnoreCase)
-                )
-            )
-            .FirstOrDefault(props => props != null);
-        if (audioProps != null)
-        {
-            Log.Debug(
-                "Preferred audio format selected : {Preferred} in {Formats}",
-                audioProps.Format,
-                audioPropsList.Select(item => item.Format)
-            );
-            return audioProps;
-        }
-
-        // Return first item
+        // The sort is stable, so equal tracks keep the file order
+        AudioProps audioProps = audioPropsList
+            .OrderBy(item => (item.Flags & AlternateAudioFlags) != TrackProps.FlagsType.None)
+            .ThenBy(item => GetPreferredAudioRank(item.Format))
+            .ThenByDescending(item => item.Channels)
+            .First();
         Log.Debug(
-            "No audio format matching preferred formats : {Preferred} not in {Formats}, Selecting {Selected}",
-            Program.Config.ProcessOptions.PreferredAudioFormats,
+            "Preferred audio selected : {Selected} in {Formats}, Preferred: {Preferred}",
+            audioProps.Format,
             audioPropsList.Select(item => item.Format),
-            audioPropsList.First().Format
+            Program.Config.ProcessOptions.PreferredAudioFormats
         );
-        return audioPropsList.First();
+        return audioProps;
+    }
+
+    // The longest entry the format starts with sets the rank, so DTS:X matches dts, and DTS-HD its own entry
+    private static int GetPreferredAudioRank(string format) =>
+        Program
+            .Config.ProcessOptions.PreferredAudioFormats.Index()
+            .Where(entry => format.StartsWith(entry.Item, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(entry => entry.Item.Length)
+            .Select(entry => entry.Index)
+            .FirstOrDefault(int.MaxValue);
+
+    private static TrackProps FindPreferredDefaultAudio(List<TrackProps> trackList)
+    {
+        // A player starts one audio track, so the language decides before the format
+        List<TrackProps> languageList = trackList.FindAll(item =>
+            Language.IsMatch(item.LanguageIetf, [Program.Config.ProcessOptions.DefaultLanguage])
+        );
+        if (languageList.Count == 0)
+        {
+            languageList = trackList.FindAll(item =>
+                item.LanguageIetf.Equals(
+                    trackList[0].LanguageIetf,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
+        }
+        return FindPreferredAudio(languageList);
     }
 
     public static bool IsTempFile(FileInfo fileInfo) =>

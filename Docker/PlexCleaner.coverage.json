@@ -95,13 +95,14 @@
       "zh"
     ],
     "PreferredAudioFormats": [
-      "ac-3",
-      "dts-hd high resolution audio",
+      "truehd atmos",
+      "truehd",
+      "dts:x",
       "dts-hd master audio",
+      "dts-hd high resolution audio",
       "dts",
       "e-ac-3",
-      "truehd atmos",
-      "truehd"
+      "ac-3"
     ],
     "DeleteEmptyFolders": true,
     "DeleteUnwantedExtensions": true,

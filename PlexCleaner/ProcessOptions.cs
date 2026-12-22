@@ -155,10 +155,9 @@ public record ProcessOptions2 : ProcessOptions1
     [with(StringComparer.OrdinalIgnoreCase)];
 
     // v2 : Added
-    // v1 -> v2 : CSV -> HashSet<string>
+    // v1 -> v2 : CSV -> List<string>, in order of preference
     [JsonRequired]
-    public new HashSet<string> PreferredAudioFormats { get; set; } =
-    [with(StringComparer.OrdinalIgnoreCase)];
+    public new List<string> PreferredAudioFormats { get; set; } = [];
 }
 
 // v3
@@ -265,7 +264,7 @@ public record ProcessOptions4 : ProcessOptions3
             }
             if (!string.IsNullOrEmpty(processOptions1.PreferredAudioFormats))
             {
-                PreferredAudioFormats.UnionWith(processOptions1.PreferredAudioFormats.Split(','));
+                PreferredAudioFormats.AddRange(processOptions1.PreferredAudioFormats.Split(','));
                 processOptions1.PreferredAudioFormats = string.Empty;
             }
 
@@ -445,14 +444,14 @@ public record ProcessOptions4 : ProcessOptions3
         ];
         PreferredAudioFormats =
         [
-            with(StringComparer.OrdinalIgnoreCase),
-            "ac-3",
-            "dts-hd high resolution audio",
-            "dts-hd master audio",
-            "dts",
-            "e-ac-3",
             "truehd atmos",
             "truehd",
+            "dts:x",
+            "dts-hd master audio",
+            "dts-hd high resolution audio",
+            "dts",
+            "e-ac-3",
+            "ac-3",
         ];
     }
 

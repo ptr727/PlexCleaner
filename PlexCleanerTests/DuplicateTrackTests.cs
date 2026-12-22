@@ -7,7 +7,7 @@ namespace PlexCleanerTests;
 [Collection("Sequential")]
 public sealed class DuplicateTrackTests : IDisposable
 {
-    private readonly HashSet<string> _preferredAudioFormats = Program
+    private readonly List<string> _preferredAudioFormats = Program
         .Config
         .ProcessOptions
         .PreferredAudioFormats;
@@ -98,6 +98,62 @@ public sealed class DuplicateTrackTests : IDisposable
             .And.OnlyContain(track =>
                 track.Flags.HasFlag(TrackProps.FlagsType.Default) == expected
             );
+    }
+
+    [Theory]
+    [InlineData("TrueHD Atmos,truehd", "TrueHD", 2)]
+    [InlineData("truehd,ac-3", "TrueHD Atmos", 2)]
+    [InlineData("dts,ac-3", "DTS:X", 2)]
+    [InlineData("dts,ac-3,dts-hd master audio", "DTS-HD Master Audio", 1)]
+    [InlineData("dts,ac-3", "E-AC-3", 1)]
+    [InlineData("dts", "FLAC", 1)]
+    public void PreferredAudio_RanksByTheLongestMatchingEntry(
+        string preferred,
+        string format,
+        long expected
+    )
+    {
+        Program.Config.ProcessOptions.PreferredAudioFormats = [.. preferred.Split(',')];
+
+        _ = FindKept(
+                NewMediaProps(
+                    [("AC-3", TrackProps.FlagsType.None), (format, TrackProps.FlagsType.None)],
+                    []
+                )
+            )
+            .Should()
+            .BeEquivalentTo([expected]);
+    }
+
+    [Theory]
+    [InlineData(2, 6, 2)]
+    [InlineData(6, 2, 1)]
+    [InlineData(6, 6, 1)]
+    public void PreferredAudio_EqualFormats_KeepsTheMostChannels(
+        int first,
+        int second,
+        long expected
+    )
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [("AC-3", TrackProps.FlagsType.None), ("AC-3", TrackProps.FlagsType.None)],
+            []
+        );
+        mediaProps.Audio[0].Channels = first;
+        mediaProps.Audio[1].Channels = second;
+
+        _ = FindKept(mediaProps).Should().BeEquivalentTo([expected]);
+    }
+
+    [Fact]
+    public void PreferredAudio_PrefersTheMainTrackToCommentary()
+    {
+        MediaProps mediaProps = NewMediaProps(
+            [("AC-3", TrackProps.FlagsType.Commentary), ("DTS", TrackProps.FlagsType.Original)],
+            []
+        );
+
+        _ = ProcessFile.FindPreferredAudio(mediaProps.Audio).Number.Should().Be(2);
     }
 
     [Fact]

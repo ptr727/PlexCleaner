@@ -52,6 +52,13 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A duplicate with the `Default` flag was kept before, unless another step cleared the flag.
     - The first audio track was kept beside the preferred one before.
     - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
+  - Audio tracks are chosen by `PreferredAudioFormats` in quality order.
+    - The default list is best quality first again. It was alphabetical since 2024, so AC-3 came before TrueHD and DTS-HD.
+    - **Existing settings files keep their order.** Check it before you use `RemoveDuplicateTracks`. With `ac-3` first, TrueHD and DTS-HD tracks are now removed for good when the same language has AC-3.
+    - List only formats that your playback equipment supports.
+    - An entry matches every format name that starts with it, and the longest match applies. `DTS:X` has an entry of its own in the default list.
+    - Between equal formats the track with the most channels is chosen. The first one was chosen before.
+  - When several audio tracks have the `Default` flag, `SetTrackFlags` keeps it on a track in `DefaultLanguage`. The preferred format decided before, whatever its language.
   - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
   - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.

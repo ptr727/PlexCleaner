@@ -700,7 +700,17 @@ Every HandBrake run goes through `ConvertUsingHandBrakeAsync()`, which runs node
 
 ### Track Selection
 
-All of these steps read the MkvMerge track list, since only MkvMerge reports IETF language tags. `FindPreferredAudio()` picks the first track whose format comes earliest in `PreferredAudioFormats`, else the first track.
+All of these steps read the MkvMerge track list, since only MkvMerge reports IETF language tags. The language steps run before the duplicate step, so a preferred format never keeps a track in an unwanted language.
+
+`FindPreferredAudio()` picks one of several audio tracks. The `Default` flag plays no part.
+
+```mermaid
+flowchart TD
+  P0["FindPreferredAudio(): candidate audio tracks"] --> P1["Main tracks before commentary, descriptions, and impaired tracks"]
+  P1 --> P2["Rank each format by the longest PreferredAudioFormats entry it starts with, unlisted formats last"]
+  P2 --> P3["Of the best ranked, the most channels"]
+  P3 --> P4["Of those, the first in the file"]
+```
 
 `SetUnknownLanguageTracksAsync()` tags the tracks that carry no language.
 
@@ -720,7 +730,7 @@ flowchart TD
   L2 -->|yes| L3["Keep the first video track"]
   L2 -->|no| L4
   L3 --> L4{"No audio kept?"}
-  L4 -->|yes| L5["Keep the preferred audio track"]
+  L4 -->|yes| L5["Keep FindPreferredAudio() of all audio tracks"]
   L4 -->|no| L6
   L5 --> L6{"No subtitle kept?"}
   L6 -->|yes| L7["Warn, all subtitles go"]
@@ -736,7 +746,7 @@ flowchart TD
 flowchart TD
   D0["RemoveDuplicateTracksAsync(): RemoveDuplicateTracks option"] --> D1["FindDuplicateTracks(): for each IETF language"]
   D1 --> D2["Keep every track with a flag other than Default"]
-  D2 --> D3["Of the other tracks, keep the first video, the preferred audio, and the first subtitle"]
+  D2 --> D3["Of the other tracks, keep the first video, FindPreferredAudio(), and the first subtitle"]
   D3 --> D4["A kept track takes over the Default flag of a removed one, unless it is the only track of its type"]
   D4 --> RM{"Anything to remove?"}
   RM -->|no| OK(["Continue"])
@@ -751,9 +761,14 @@ flowchart TD
   F1 --> F2{"Lone track with Default, or more than one Default?"}
   F2 -->|neither| OK(["Continue"])
   F2 -->|lone| F3["Clear its Default flag"]
-  F2 -->|several| F4["Keep the first video, the preferred audio, and no subtitle default"]
+  F2 -->|several video or subtitle| F4["Video keeps the first, subtitles keep none"]
+  F2 -->|several audio| F6{"Any in DefaultLanguage?"}
+  F6 -->|yes| F7["Keep FindPreferredAudio() of those"]
+  F6 -->|no| F8["Keep FindPreferredAudio() of those in the first one's language"]
   F3 --> F5["MkvPropEdit clears the flags, sets ClearedDefaultFlags, RefreshAsync()"]
   F4 --> F5
+  F7 --> F5
+  F8 --> F5
 ```
 
 `KeepLanguages` always includes `zxx`, `und` and `DefaultLanguage`.
