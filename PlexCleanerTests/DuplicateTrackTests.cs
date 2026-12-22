@@ -335,14 +335,18 @@ public sealed class DuplicateTrackTests : IDisposable
         _ = FindKept(ParseAudio("TrueHD:8,AC-3:6")).Should().BeEquivalentTo([1L]);
     }
 
-    [Fact]
-    public void BackupAudio_LogsBothTracksAndTheReason()
+    [Theory]
+    [InlineData("AC-3:6", "Only candidate")]
+    [InlineData("AAC:8,AC-3:6", "Order of BackupAudioFormats")]
+    [InlineData("AC-3:2,AC-3:6", "Most channels")]
+    [InlineData("AC-3:6,AC-3:6", "First in the file")]
+    public void BackupAudio_LogsBothTracksAndTheReasons(string others, string rule)
     {
         Program.Config.ProcessOptions.PreferredAudioFormats = ["truehd", "ac-3"];
-        Program.Config.ProcessOptions.BackupAudioFormats = ["ac-3"];
+        Program.Config.ProcessOptions.BackupAudioFormats = ["ac-3", "aac"];
 
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            _ = FindKept(ParseAudio("TrueHD:8,AC-3:6")).ToList()
+            _ = FindKept(ParseAudio($"TrueHD:8,{others}")).ToList()
         );
 
         _ = LogCapture
@@ -351,6 +355,7 @@ public sealed class DuplicateTrackTests : IDisposable
             .ContainSingle(message => message.StartsWith("Backup audio kept"))
             .Which.Should()
             .Contain("Best track is not in BackupAudioFormats")
+            .And.Contain(rule)
             .And.Contain("AC-3, en, Flags: None, Channels: 6")
             .And.Contain("TrueHD, en, Flags: None, Channels: 8");
     }

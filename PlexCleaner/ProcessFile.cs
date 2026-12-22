@@ -3836,7 +3836,12 @@ public class ProcessFile
             Log.Information(
                 "Preferred audio selected : Track: {Selected}, Reason: {Reason}, Over: {Others}, Preferred: {Preferred} : {FileName}",
                 DescribeTrack(audioProps),
-                GetPreferredAudioReason(audioProps, rankedList[1]),
+                GetAudioReason(
+                    audioProps,
+                    rankedList[1],
+                    Program.Config.ProcessOptions.PreferredAudioFormats,
+                    "Order of PreferredAudioFormats"
+                ),
                 rankedList.Skip(1).Select(DescribeTrack),
                 Program.Config.ProcessOptions.PreferredAudioFormats,
                 audioProps.Parent.FileName
@@ -3875,10 +3880,18 @@ public class ProcessFile
         }
 
         Log.Information(
-            "Backup audio kept : Track: {Backup}, Beside: {Selected}, Reason: {Reason}, Over: {Others}, Backup: {Formats} : {FileName}",
+            "Backup audio kept : Track: {Backup}, Beside: {Selected}, Reason: {Reason}, Chosen by: {Rule}, Over: {Others}, Backup: {Formats} : {FileName}",
             DescribeTrack(rankedList[0]),
             DescribeTrack(selected),
             "Best track is not in BackupAudioFormats",
+            rankedList.Count == 1
+                ? "Only candidate"
+                : GetAudioReason(
+                    rankedList[0],
+                    rankedList[1],
+                    backupFormats,
+                    "Order of BackupAudioFormats"
+                ),
             rankedList.Skip(1).Select(DescribeTrack),
             backupFormats,
             selected.Parent.FileName
@@ -3890,10 +3903,15 @@ public class ProcessFile
         (audioProps.Flags & AlternateAudioFlags) != TrackProps.FlagsType.None;
 
     // The first rule that separates the selected track from the next best one
-    private static string GetPreferredAudioReason(AudioProps selected, AudioProps next) =>
+    private static string GetAudioReason(
+        AudioProps selected,
+        AudioProps next,
+        List<string> formatList,
+        string formatReason
+    ) =>
         IsAlternateAudio(selected) != IsAlternateAudio(next) ? "Main track before an alternate one"
-        : GetPreferredAudioRank(selected.Format) != GetPreferredAudioRank(next.Format)
-            ? "Order of PreferredAudioFormats"
+        : GetAudioRank(selected.Format, formatList) != GetAudioRank(next.Format, formatList)
+            ? formatReason
         : selected.Channels != next.Channels ? "Most channels"
         : "First in the file";
 

@@ -530,7 +530,7 @@ One audio track is kept per language, with a backup when needed. Tracks flagged 
 
 - An entry matches every format name that starts with it, and the longest matching entry applies. `dts` also matches `DTS-ES`, and `DTS-HD Master Audio` uses its own entry when listed.
 - `dts` therefore also accepts `DTS-HD` and `DTS:X` tracks when you remove their entries. If your equipment cannot play those tracks, remove `dts` too.
-- A track in a format that is not listed is kept only when its language has no listed format.
+- A track in a format that is not listed is kept only when its language has no listed format, or when it is the backup.
 - Between tracks of equal preference, the one with the most channels is kept, then the first in the file.
 - A backup is kept when the best track's format is not in `BackupAudioFormats`. Many players cannot play TrueHD or DTS, so they use the AC-3 track, and the server does not have to convert the audio.
 - The backup is the first match by the order of `BackupAudioFormats`, then most channels. PlexCleaner does not create one. An empty list keeps no backup.
