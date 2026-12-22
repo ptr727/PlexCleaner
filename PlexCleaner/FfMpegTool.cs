@@ -630,23 +630,39 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
+            // Every segment's counts are kept, and of the rest, such as a warning per packet, only the last lines
+            const int otherLines = 8;
+            List<string> counts = [];
+            Queue<string> others = [];
+            void AddLine(string line)
+            {
+                if (line.Contains("[Parsed_idet_", StringComparison.Ordinal))
+                {
+                    counts.Add(line);
+                    return;
+                }
+                others.Enqueue(line);
+                if (others.Count > otherLines)
+                {
+                    _ = others.Dequeue();
+                }
+            }
             Metrics.OpStarted();
-            BufferedCommandResult? result = await ExecuteAsync(
-                command,
-                true,
-                // A summary can drop the counts of a middle segment
-                false,
-                killToken,
-                stopToken
-            );
-            if (result == null)
+            if (
+                await ExecuteStreamStdErrAsync(command, AddLine, killToken, stopToken)
+                is not { } exitCode
+            )
             {
                 Metrics.OpAborted();
                 return (false, string.Empty, false);
             }
             Metrics.OpCompleted();
-            string text = result.StandardError.Trim();
-            if (result.ExitCode == DecodeErrorRateExceededExitCode)
+            if (EndedBySignal(exitCode))
+            {
+                ToolErrorScope.Record();
+            }
+            string text = string.Join('\n', [.. counts, .. others]);
+            if (exitCode == DecodeErrorRateExceededExitCode)
             {
                 Log.Warning(
                     "Decode error rate exceeded, skipping interlace detection : {FileName}",
@@ -655,7 +671,14 @@ public partial class FfMpeg
                 return (true, text, true);
             }
             return (
-                result.ExitCode == 0 || LogFailedResult(result, fileName, stopToken),
+                exitCode == 0
+                    || LogFailedExecution(
+                        exitCode,
+                        CleanForLog(string.Join('\n', others)),
+                        fileName,
+                        nameof(GetIdetTextAsync),
+                        stopToken
+                    ),
                 text,
                 false
             );

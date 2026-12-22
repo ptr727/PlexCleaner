@@ -72,9 +72,9 @@ public sealed class ToolFileNameTests
         _ = MkvMerge
             .Builder.Create("tool")
             .GlobalOptions(_ => { })
-            .InputOptions(options => options.InputFile("/m/VTS_01_1.VOB"))
+            .InputOptions(options => options.InputFile(Name))
             .OutputOptions(_ => { })
             .Build()
             .Arguments.Should()
-            .Be("=/m/VTS_01_1.VOB");
+            .Be("\"=/m/A \\\"B C\\\" D.mkv\"");
 }

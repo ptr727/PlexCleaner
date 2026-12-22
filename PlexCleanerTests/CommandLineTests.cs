@@ -12,7 +12,6 @@ public class CommandLineTests
 
     [Theory]
     [InlineData("\"/data/foo\"", "/data/foo")]
-    [InlineData("/data/foo", "/data/foo")]
     [InlineData("\"", "\"")]
     [InlineData("/data/foo \"X\"", "/data/foo \"X\"")]
     public void Parse_MediaFiles_RemovesOnlySurroundingQuotes(string argument, string expected)

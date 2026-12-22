@@ -124,10 +124,7 @@ public partial class FfMpegIdetInfo
         if (repeated.Count == 0 || single.Count == 0 || multi.Count == 0)
         {
             // Log the output that failed to parse so the failure is diagnosable, joined to one line
-            Log.Error(
-                "Failed to parse idet output : {Output}",
-                MediaTool.Summarize(text).ReplaceLineEndings(" | ")
-            );
+            Log.Error("Failed to parse idet output : {Output}", text.ReplaceLineEndings(" | "));
             return false;
         }
 
