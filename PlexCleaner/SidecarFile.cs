@@ -298,10 +298,8 @@ public class SidecarFile
         return true;
     }
 
-    internal bool IsMediaAndToolsCurrent(bool log) => IsMediaCurrent(log) && AreToolsCurrent(log);
-
     // A tool change counts only when the option is on
-    private bool AreToolsCurrent(bool log) =>
+    internal bool AreToolsCurrent(bool log) =>
         IsToolsCurrent(log) || !Program.Config.ProcessOptions.SidecarUpdateOnToolChange;
 
     private bool IsStateCurrent() => State == _sidecarJson?.State;

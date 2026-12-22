@@ -117,7 +117,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.SignalCount.Should().Be(0);
     }
 
-    // HandBrake names a full disk well before its last lines, which is all a summary keeps
+    // HandBrake names a full disk in the middle of its output, which a summary drops
     [Theory]
     [InlineData("av_interleaved_write_frame failed with error 'No space left on device'", 4, 1)]
     [InlineData("Error: The drive may be full. Exception details: No space left to write to", 2, 1)]
@@ -200,6 +200,40 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = (await File.ReadAllBytesAsync(sidecarFile, TestContext.Current.CancellationToken))
             .Should()
             .Equal(sidecar);
+    }
+
+    // A failed in-place edit changes the file, and an unsaved failure would repeat the edit on every run
+    [Fact]
+    public async Task HandleFailedFile_MediaChanged_SavesProcessFailed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        FakeTools.WriteSampleToolData(_directory);
+        await File.AppendAllTextAsync(mediaFile, "edit", TestContext.Current.CancellationToken);
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                "Edit",
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = ToolErrorScope.Count.Should().Be(0);
+        SidecarFile saved = new(mediaFile);
+        _ = saved.Read().Should().BeTrue();
+        _ = saved.State.HasFlag(SidecarFile.StatesType.ProcessFailed).Should().BeTrue();
     }
 
     [Fact]

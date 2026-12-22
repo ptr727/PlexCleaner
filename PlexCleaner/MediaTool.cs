@@ -364,8 +364,15 @@ public abstract partial class MediaTool
         try
         {
             // A summary can drop the line that names a full disk, so check each line as it arrives
+            // Both streams run this at once, so it only ever sets the flag
             bool diskFull = false;
-            void CheckLine(string line) => diskFull |= IsDiskFullError(line);
+            void CheckLine(string line)
+            {
+                if (IsDiskFullError(line))
+                {
+                    diskFull = true;
+                }
+            }
             StringBuilder stdOutBuilder = new();
             PipeTarget stdOutTarget = stdOutSummary
                 ? ToStringSummary(stdOutBuilder, CheckLine)

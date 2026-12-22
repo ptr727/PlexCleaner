@@ -377,7 +377,7 @@ flowchart TD
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])
-  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, ran out of disk space, or was killed by a signal outside Windows?"}
+  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows?"}
   HF -->|"yes, keep the file as it is"| RET
   HF -->|no| HI{"Judged invalid in this run?"}
   HI -->|"yes, RegisterInvalidFiles on"| RET
@@ -426,11 +426,13 @@ flowchart TD
   T3 -->|no| U0
   T4 --> U0{"Modified, or state differs from the JSON?"}
   U0 -->|no| UX(["Sidecar up to date"])
-  U0 -->|yes| UP["UpdateAsync(): rerun the tools and record their versions when modified or IsMediaAndToolsCurrent() is false"]
+  U0 -->|yes| U1{"UpdateAsync(): not modified, media changed, and state not ProcessFailed?"}
+  U1 -->|yes| UX3(["Tool error, nothing written"])
+  U1 -->|no| UP["Rerun the tools and record their versions when modified, the media changed, or AreToolsCurrent() is false"]
   UP --> UX2(["Sidecar written"])
 ```
 
-`IsMediaAndToolsCurrent()` is false when the media changed, or when a tool changed with `SidecarUpdateOnToolChange` on. With the option off, a tool upgrade alone never reruns the tools, and the sidecar keeps the tool versions it recorded until they rerun. A rename onto a name that has a sidecar keeps `FileReNamed` and the flags the renaming step set. `SidecarFile.OpenAsync()` adds them to the stored state. When the media differs from that sidecar, `OpenAsync()` drops the verify results, `SidecarFile.VerifyStates`, from the flags it adds.
+`AreToolsCurrent()` is false when a tool changed with `SidecarUpdateOnToolChange` on. With the option off, a tool upgrade alone never reruns the tools, and the sidecar keeps the tool versions it recorded until they rerun. A rename onto a name that has a sidecar keeps `FileReNamed` and the flags the renaming step set. `SidecarFile.OpenAsync()` adds them to the stored state. When the media differs from that sidecar, `OpenAsync()` drops the verify results, `SidecarFile.VerifyStates`, from the flags it adds.
 
 `IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A save of `ProcessFailed` still goes through, since a failed in-place edit also changes the file. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
 
