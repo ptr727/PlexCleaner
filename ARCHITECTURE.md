@@ -645,7 +645,9 @@ flowchart TD
   C3 -->|fail| FAIL
   C3 --> C4["Convert.ReMuxAsync(), then RestoreLanguageTagsAsync()"]
   C4 -->|fail| FAIL
-  C4 --> C5["Move over the original, sets ClearedCaptions and ReMuxed, RefreshAsync()"]
+  C4 --> C5["ReplaceMedia(): move over the original"]
+  C5 -->|"media replaced"| FAIL
+  C5 --> C6["Sets ClearedCaptions and ReMuxed, RefreshAsync()"]
 ```
 
 The HDR refusal is deliberate, so captions fail the file rather than pass unremoved. It matches HDR10 and HDR10+, and also Dolby Vision with an HDR10 base layer.
@@ -687,7 +689,8 @@ flowchart TD
   D3 --> D5["RestoreLanguageTagsAsync(): tracks match, MkvPropEdit restores the track languages in .tmp9"]
   D4 --> D5
   D5 -->|fail| FAIL
-  D5 --> D6["Move .tmp9 over the original"]
+  D5 --> D6["ReplaceMedia(): move .tmp9 over the original"]
+  D6 -->|"media replaced"| FAIL
   D6 --> D7["Sets DeInterlaced and ReMuxed, RefreshAsync()"]
   D7 --> AOK
 ```
@@ -851,7 +854,7 @@ flowchart TD
   C1 -->|yes| C2{"Result was TimestampOnly?"}
   C2 -->|yes| T0["RepairTimestampsAndSetStateAsync(): GetPacketAnalysisAsync()"]
   T0 -->|"fails on a cancel, a tool error, or a signal"| FAIL
-  T0 -->|"fails otherwise, warns, full ladder"| R0
+  T0 -->|"fails otherwise, warns, full ladder"| TR
   T0 --> T1["TryLosslessTimestampRepairAsync(): only when every non-monotonic stream is audio"]
   T1 --> T2["FfMpeg rewrites timestamps to .tmp14, then Convert.ReMuxAsync()"]
   T2 --> T3["TimestampRepairRegressionGateAsync(): stream hashes equal, start and duration within 40 ms"]
@@ -861,7 +864,9 @@ flowchart TD
   T5 -->|"media replaced"| FAIL
   T1 -->|"not audio only, or any step fails"| T6["Remux only when the original or the rewritten file shows a DTS issue only after decode"]
   T4 -->|no| T6
-  T6 --> R0
+  T6 --> TR{"Media replaced?"}
+  TR -->|yes| FAIL
+  TR -->|no| R0
   C2 -->|"no, DecodeError"| R0["RepairAndReVerifyAsync()"]
   R0 --> R1["TryRemuxRepairAsync(): MkvMerge to .tmp11, re-verify Clean"]
   R1 -->|pass| R6["ReplaceMedia(): move over the original"]
