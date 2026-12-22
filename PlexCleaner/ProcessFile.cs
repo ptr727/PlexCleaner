@@ -536,12 +536,14 @@ public class ProcessFile
 
         // Include undefined to overwrite the invalid tag
         if (
-            !await Tools.MkvPropEdit.SetTrackLanguageAsync(
-                FileInfo.FullName,
-                selectMediaProps.Selected,
-                killToken,
-                stopToken,
-                includeUndefined: true
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.SetTrackLanguageAsync(
+                    FileInfo.FullName,
+                    selectMediaProps.Selected,
+                    killToken,
+                    stopToken,
+                    includeUndefined: true
+                )
             )
         )
         {
@@ -872,11 +874,13 @@ public class ProcessFile
                 .Any(item => item.Actions.HasFlag(TrackProps.ActionsType.SetFlags))
         );
         if (
-            !await Tools.MkvPropEdit.SetTrackFlagsAsync(
-                FileInfo.FullName,
-                MkvMergeProps,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.SetTrackFlagsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -947,11 +951,13 @@ public class ProcessFile
         Log.Information("Clearing redundant Default flags : {FileName}", FileInfo.FullName);
         clearList.ForEach(item => item.WriteLine("Default"));
         if (
-            !await Tools.MkvPropEdit.ClearDefaultFlagsAsync(
-                FileInfo.FullName,
-                clearList,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.ClearDefaultFlagsAsync(
+                    FileInfo.FullName,
+                    clearList,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -1146,11 +1152,13 @@ public class ProcessFile
 
         // Delete the tags
         if (
-            !await Tools.MkvPropEdit.ClearTagsAsync(
-                FileInfo.FullName,
-                MkvMergeProps,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.ClearTagsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -1194,11 +1202,13 @@ public class ProcessFile
 
         // Delete the attachments
         if (
-            !await Tools.MkvPropEdit.ClearAttachmentsAsync(
-                FileInfo.FullName,
-                MkvMergeProps,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.ClearAttachmentsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -1445,11 +1455,13 @@ public class ProcessFile
 
         // Set languages
         if (
-            !await Tools.MkvPropEdit.SetTrackLanguageAsync(
-                FileInfo.FullName,
-                selectMediaProps.Selected,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.SetTrackLanguageAsync(
+                    FileInfo.FullName,
+                    selectMediaProps.Selected,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -2285,6 +2297,7 @@ public class ProcessFile
         : stopToken.IsCancellationRequested ? "Cancelled"
         : ToolErrorScope.Count > 0 ? "Tool error"
         : ToolErrorScope.SignalCount > 0 ? "Tool signal"
+        : _sidecarFile.IsMediaReplaced() ? "Media changed"
         : null;
 
     public async Task<bool> HandleFailedFileAsync(
@@ -3299,6 +3312,25 @@ public class ProcessFile
 
         // Refresh sidecar info
         return await RefreshAsync(true, killToken, stopToken);
+    }
+
+    // The edit names tracks of the media last read, so a file that replaced it is not edited
+    private async Task<bool> EditInPlaceAsync(Func<Task<bool>> edit)
+    {
+        if (_sidecarFile.IsMediaReplaced())
+        {
+            Log.Warning(
+                "Media file changed during processing, not editing : {FileName}",
+                FileInfo.FullName
+            );
+            return false;
+        }
+        if (await edit())
+        {
+            return true;
+        }
+        _sidecarFile.EditFailed = true;
+        return false;
     }
 
     // Without a sidecar the state is not persisted, and a RefreshAsync() would probe the unchanged media again
