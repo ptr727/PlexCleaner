@@ -390,7 +390,7 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and, with a sidecar, for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
 Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
@@ -436,7 +436,11 @@ flowchart TD
 
 `AreToolsCurrent()` is false when a tool changed with `SidecarUpdateOnToolChange` on. With the option off, a tool upgrade alone never reruns the tools, and the sidecar keeps the tool versions it recorded until they rerun. A rename onto a name that has a sidecar keeps `FileReNamed` and the flags the renaming step set. `SidecarFile.OpenAsync()` adds them to the stored state. When the media differs from that sidecar, `OpenAsync()` drops the verify results, `SidecarFile.VerifyStates`, from the flags it adds.
 
-`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A failed in-place edit also changes the file, so `EditInPlaceAsync()` records it in `SidecarFile.EditFailed`, and the save of its `ProcessFailed` still goes through. Both checks below compare the media with its sidecar, so they need one. `EditInPlaceAsync()` does not edit a file that was already replaced, since the edit names tracks of the old one. `ReplaceMedia()` drops a rewrite of the old file rather than overwrite the new one. The remux and re-encode steps in `Convert` replace the file without that check. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
+`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A failed in-place edit also changes the file, so `EditInPlaceAsync()` records it in `SidecarFile.EditFailed`, and the save of its `ProcessFailed` still goes through. `SidecarFile.RecordMediaRead()` holds the size and hash of the media in memory before the tools read it. A sidecar loaded from disk supplies its own. So `SidecarFile.IsMediaReplaced()` works with `UseSidecarFiles` off too. The sidecar stores that same size and hash. So a file replaced while the tools read the old one is out of sync on the next run.
+
+`IsMediaReplaced()` guards every step that changes the file after a read. `EditInPlaceAsync()` does not edit a file that was already replaced, since the edit names tracks of the old one. `ReplaceMedia()` drops a rewrite of the old file rather than overwrite the new one. The remux and re-encode steps in `Convert` take the same check as a parameter. They call it before they move their output or delete the input. `RemuxByExtensionAsync()` runs before the first media read, so it records the file itself. `SetLastWriteTimeUtcAsync()` does not write the old timestamp to a new file. A replacement between the check and the move is not detected.
+
+The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
 
 ### Remux and Container Steps
 
@@ -444,7 +448,7 @@ The remux steps rewrite the container and set `ReMuxed`. `RemoveTagsAsync()` and
 
 Every step that rewrites the file writes its output through MkvMerge. That MkvMerge pass uses `MkvMergeBuilder.InputOptions.Default()`, which drops global tags, track tags, attachments, and buttons. That covers remux, track removal, re-encode, deinterlace, and closed caption removal. It also covers the lossless timestamp repair, repair by re-encode, and the cover art remux, the FfMpeg remux fallback included. The pass drops them whatever `RemoveTags` says, so an FfMpeg or HandBrake rewrite does not add tags to the output. `RemoveTags` is the explicit removal, and it clears tags and attachments in place with MkvPropEdit. With it off, a file keeps its tags only while no MkvMerge pass rewrites it. The FfProbe and MediaInfo cover art paths clear attachments in place whatever `RemoveTags` says. The FfProbe path also forces `RemoveTagsAsync()`, as the cover art flow below shows.
 
-`Convert.ReMuxToMkvAsync()` remuxes the whole file to the `.mkv` name, and a node that names it without a track selection runs this flow. With a track selection, it remuxes once with MkvMerge to `.tmp3`, with no FfMpeg fallback, then moves the output the same way. `Convert.ReMuxToMkvRejectedAsync()` runs the same flow and also reports when FfMpeg rejected the file after MkvMerge failed.
+`Convert.ReMuxToMkvAsync()` remuxes the whole file to the `.mkv` name, and a node that names it without a track selection runs this flow. With a track selection, it remuxes once with MkvMerge to `.tmp3`, with no FfMpeg fallback. It then checks the input and moves the output the same way. `Convert.ReMuxToMkvRejectedAsync()` runs the same flow and also reports when FfMpeg rejected the file after MkvMerge failed.
 
 ```mermaid
 flowchart TD
@@ -459,8 +463,10 @@ flowchart TD
   X10 -->|"read cancelled"| XF
   X10 --> X9["RestoreLanguageTagsAsync() when the input is Matroska"]
   X9 -->|fail| XF
-  X1 --> X5{"The .mkv name is the input file itself?"}
-  X9 --> X5
+  X1 --> X11{"Input replaced since it was read?"}
+  X9 --> X11
+  X11 -->|"yes, delete the temp file"| XF
+  X11 -->|no| X5{"The .mkv name is the input file itself?"}
   X5 -->|yes| X6["Move over the input"]
   X5 -->|no| X7["Move to the .mkv name"]
   X6 -->|"move fails"| XT(["Throw after deleting the temp file, the input stays"])
@@ -530,6 +536,7 @@ flowchart TD
   D9 --> D10{"MediaInfo still reports cover art?"}
   D10 -->|yes| D11["Convert.ReMuxAsync(), sets ReMuxed and RemovedCoverArt"]
   D10 -->|no| D12
+  D11 -->|"remux or refresh failed, or media replaced"| DF
   D11 --> D12{"Any tool still reports cover art?"}
   D12 -->|no| DOK
   D12 -->|yes| D13["Warn once, set RemovedCoverArt and save state"]
@@ -584,7 +591,7 @@ flowchart TD
   M7 -->|no| M3
   M7 -->|yes| M8["Convert.ReMuxToMkvAsync() keeping every track, sets ReMuxed, RefreshAsync()"]
   M8 -->|remux failed| M3
-  M8 -->|cancelled or refresh failed| RXF
+  M8 -->|"cancelled, media replaced, or refresh failed"| RXF
   M8 --> M9{"A track still in the Remove state?"}
   M9 -->|yes| M3
   M9 -->|no| M5
@@ -813,6 +820,7 @@ flowchart TD
   C2 --> C3["ConvertToMkvAsync(): RestoreLanguageTagsAsync(), tracks match, MkvPropEdit restores the track languages in .tmp1"]
   C3 -->|fail| FAIL
   C3 --> C6["ConvertToMkvAsync(): move .tmp1 over the original"]
+  C6 -->|"media replaced"| FAIL
   C6 --> C4["Sets ReEncoded and ReMuxed, RefreshAsync()"]
   C4 --> AOK
 ```

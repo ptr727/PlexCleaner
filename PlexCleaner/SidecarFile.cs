@@ -58,6 +58,8 @@ public class SidecarFile
 
     private SidecarFileJsonSchema? _sidecarJson;
 
+    private (long Length, string Hash)? _mediaRead;
+
     public SidecarFile(FileInfo mediaFileInfo)
     {
         _mediaFileInfo = mediaFileInfo;
@@ -92,15 +94,16 @@ public class SidecarFile
     // A failed in-place edit can still have changed the file, and only this run knows it was not replaced
     public bool EditFailed { get; set; }
 
-    // Media the tools rejected was read, so it is judged rather than replaced
-    public bool IsMediaReplaced()
+    public bool IsMediaReplaced() =>
+        _mediaRead != null && !EditFailed && GetMediaIdentity() != _mediaRead;
+
+    // Call before a tool reads the media, so a file that replaces it during the read is detected
+    public void RecordMediaRead() => _mediaRead = GetMediaIdentity();
+
+    private (long Length, string Hash) GetMediaIdentity()
     {
-        if (_sidecarJson == null || ToolInfoFailed || EditFailed)
-        {
-            return false;
-        }
         _mediaFileInfo.Refresh();
-        return !_mediaFileInfo.Exists || !IsMediaCurrent(false);
+        return _mediaFileInfo.Exists ? (_mediaFileInfo.Length, ComputeHash()) : (0, string.Empty);
     }
 
     public async Task<bool> CreateAsync(CancellationToken killToken, CancellationToken stopToken)
@@ -162,7 +165,7 @@ public class SidecarFile
         // Do not get new tool data, do not check state, will be set in UpdateAsync()
 
         // Verify the media file matches the json info
-        if (!IsMediaCurrent(true))
+        if (!IsMediaCurrent())
         {
             // The media file has been changed
             current = false;
@@ -212,7 +215,8 @@ public class SidecarFile
 
         // Another program replaced the media file, so the state describes a file that is gone
         // A failed in-place edit also changes the file, and its ProcessFailed must stop the retries
-        bool mediaChanged = !modified && !IsMediaCurrent(false);
+        bool mediaChanged =
+            !modified && GetMediaIdentity() != (_sidecarJson.MediaLength, _sidecarJson.MediaHash);
         if (mediaChanged && !(EditFailed && State.HasFlag(StatesType.ProcessFailed)))
         {
             Log.Warning(
@@ -369,7 +373,7 @@ public class SidecarFile
         return true;
     }
 
-    private bool IsMediaCurrent(bool log)
+    private bool IsMediaCurrent()
     {
         // Refresh file info
         _mediaFileInfo.Refresh();
@@ -385,30 +389,24 @@ public class SidecarFile
         {
             // Ignore LastWriteTimeUtc, it is unreliable over SMB
             // current = false;
-            if (log)
-            {
-                Log.Warning(
-                    "Sidecar LastWriteTimeUtc out of sync with media file : {SidecarJsonMediaLastWriteTimeUtc} != {MediaFileLastWriteTimeUtc} : {FileName}",
-                    _sidecarJson.MediaLastWriteTimeUtc,
-                    _mediaFileInfo.LastWriteTimeUtc,
-                    _sidecarFileInfo.FullName
-                );
-            }
+            Log.Warning(
+                "Sidecar LastWriteTimeUtc out of sync with media file : {SidecarJsonMediaLastWriteTimeUtc} != {MediaFileLastWriteTimeUtc} : {FileName}",
+                _sidecarJson.MediaLastWriteTimeUtc,
+                _mediaFileInfo.LastWriteTimeUtc,
+                _sidecarFileInfo.FullName
+            );
         }
 
         // Compare size
         if (_mediaFileInfo.Length != _sidecarJson.MediaLength)
         {
             current = false;
-            if (log)
-            {
-                Log.Warning(
-                    "Sidecar FileLength out of sync with media file : {SidecarJsonMediaLength} != {MediaFileLength} : {FileName}",
-                    _sidecarJson.MediaLength,
-                    _mediaFileInfo.Length,
-                    _sidecarFileInfo.FullName
-                );
-            }
+            Log.Warning(
+                "Sidecar FileLength out of sync with media file : {SidecarJsonMediaLength} != {MediaFileLength} : {FileName}",
+                _sidecarJson.MediaLength,
+                _mediaFileInfo.Length,
+                _sidecarFileInfo.FullName
+            );
         }
 
         // Compare hash
@@ -416,15 +414,12 @@ public class SidecarFile
         if (!string.Equals(hash, _sidecarJson.MediaHash, StringComparison.OrdinalIgnoreCase))
         {
             current = false;
-            if (log)
-            {
-                Log.Warning(
-                    "Sidecar SHA256 out of sync with media file : {SidecarJsonHash} != {MediaFileHash} : {FileName}",
-                    _sidecarJson.MediaHash,
-                    hash,
-                    _sidecarFileInfo.FullName
-                );
-            }
+            Log.Warning(
+                "Sidecar SHA256 out of sync with media file : {SidecarJsonHash} != {MediaFileHash} : {FileName}",
+                _sidecarJson.MediaHash,
+                hash,
+                _sidecarFileInfo.FullName
+            );
         }
 
         return current;
@@ -515,6 +510,7 @@ public class SidecarFile
             return false;
         }
         Debug.Assert(_sidecarJson != null);
+        _mediaRead = (_sidecarJson.MediaLength, _sidecarJson.MediaHash);
         return true;
     }
 
@@ -539,13 +535,13 @@ public class SidecarFile
     private bool SetJsonInfo(bool stampToolVersions)
     {
         // Create or update the sidecar JSON object
+        Debug.Assert(_mediaRead != null);
         _sidecarJson ??= new SidecarFileJsonSchema();
 
         // Media file info
         _mediaFileInfo.Refresh();
         _sidecarJson.MediaLastWriteTimeUtc = _mediaFileInfo.LastWriteTimeUtc;
-        _sidecarJson.MediaLength = _mediaFileInfo.Length;
-        _sidecarJson.MediaHash = ComputeHash();
+        (_sidecarJson.MediaLength, _sidecarJson.MediaHash) = _mediaRead.Value;
 
         // Tool version info
         if (stampToolVersions)
@@ -573,6 +569,7 @@ public class SidecarFile
     {
         Log.Debug("Reading media info from tools : {FileName}", _mediaFileInfo.FullName);
         ToolInfoFailed = false;
+        RecordMediaRead();
 
         // Read the tool data text
         if (

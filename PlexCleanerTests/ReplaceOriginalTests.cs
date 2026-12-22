@@ -246,6 +246,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             mediaFile,
             new SelectMediaProps(processFile.FfProbeProps, true),
             processFile.MkvMergeProps,
+            () => false,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
@@ -897,6 +898,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         (bool remuxed, string outputName) = await PlexCleaner.Convert.ReMuxToMkvAsync(
             mediaFile,
             processFile.MkvMergeProps,
+            () => false,
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
