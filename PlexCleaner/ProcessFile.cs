@@ -3113,6 +3113,10 @@ public class ProcessFile
             killToken,
             stopToken
         );
+        if (!repaired && _sidecarFile.IsMediaReplaced())
+        {
+            return false;
+        }
         bool postDecodeOnly = residualPostDecode || DtsInfo.IsPostDecodeOnly(dtsInfo);
         (bool ladderRepaired, bool reEncoded) = repaired
             ? (true, false)

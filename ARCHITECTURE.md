@@ -436,7 +436,7 @@ flowchart TD
 
 `AreToolsCurrent()` is false when a tool changed with `SidecarUpdateOnToolChange` on. With the option off, a tool upgrade alone never reruns the tools, and the sidecar keeps the tool versions it recorded until they rerun. A rename onto a name that has a sidecar keeps `FileReNamed` and the flags the renaming step set. `SidecarFile.OpenAsync()` adds them to the stored state. When the media differs from that sidecar, `OpenAsync()` drops the verify results, `SidecarFile.VerifyStates`, from the flags it adds.
 
-`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A failed in-place edit also changes the file, so `EditInPlaceAsync()` records it in `SidecarFile.EditFailed`, and the save of its `ProcessFailed` still goes through. With a sidecar, `EditInPlaceAsync()` does not edit a file that was already replaced, since the edit names tracks of the old one. `ReplaceMedia()` drops a rewrite of the old file rather than overwrite the new one. The remux and re-encode steps in `Convert` replace the file without that check. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
+`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A failed in-place edit also changes the file, so `EditInPlaceAsync()` records it in `SidecarFile.EditFailed`, and the save of its `ProcessFailed` still goes through. Both checks below compare the media with its sidecar, so they need one. `EditInPlaceAsync()` does not edit a file that was already replaced, since the edit names tracks of the old one. `ReplaceMedia()` drops a rewrite of the old file rather than overwrite the new one. The remux and re-encode steps in `Convert` replace the file without that check. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
 
 ### Remux and Container Steps
 
@@ -856,15 +856,17 @@ flowchart TD
   T1 --> T2["FfMpeg rewrites timestamps to .tmp14, then Convert.ReMuxAsync()"]
   T2 --> T3["TimestampRepairRegressionGateAsync(): stream hashes equal, start and duration within 40 ms"]
   T3 --> T4{"Re-verify Clean?"}
-  T4 -->|yes| T5["RestoreLanguageTagsAsync(), then move over the original"]
+  T4 -->|yes| T5["RestoreLanguageTagsAsync(), then ReplaceMedia(): move over the original"]
   T5 --> RS
+  T5 -->|"media replaced"| FAIL
   T1 -->|"not audio only, or any step fails"| T6["Remux only when the original or the rewritten file shows a DTS issue only after decode"]
   T4 -->|no| T6
   T6 --> R0
   C2 -->|"no, DecodeError"| R0["RepairAndReVerifyAsync()"]
   R0 --> R1["TryRemuxRepairAsync(): MkvMerge to .tmp11, re-verify Clean"]
-  R1 -->|pass| R6["Move over the original"]
-  R1 -->|fail| R2{"Cancelled, or remux only?"}
+  R1 -->|pass| R6["ReplaceMedia(): move over the original"]
+  R6 -->|"media replaced"| RF
+  R1 -->|fail| R2{"Cancelled, media replaced, or remux only?"}
   R2 -->|yes| RF
   R2 -->|no| R3["FfMpeg re-encode to .tmp12"]
   R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreLanguageTagsAsync()"]
