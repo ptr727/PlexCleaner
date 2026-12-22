@@ -402,6 +402,90 @@ public sealed class DuplicateTrackTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(null)]
+    public void AudioFormats_BlankEntriesAreDroppedWithAWarning(string? blank)
+    {
+        ProcessOptions4 options = new()
+        {
+            DefaultLanguage = "en",
+            PreferredAudioFormats = ["truehd", blank!, "ac-3"],
+            BackupAudioFormats = [blank!, "aac"],
+        };
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = options.VerifyValues().Should().BeTrue()
+        );
+
+        _ = options.PreferredAudioFormats.Should().Equal("truehd", "ac-3");
+        _ = options.BackupAudioFormats.Should().Equal("aac");
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Warning)
+            .Should()
+            .HaveCount(2)
+            .And.ContainSingle(message => message.Contains("PreferredAudioFormats"))
+            .And.ContainSingle(message => message.Contains("BackupAudioFormats"));
+    }
+
+    [Fact]
+    public void AudioFormats_ListsWithoutBlankEntriesLogNoWarning()
+    {
+        ProcessOptions4 options = new()
+        {
+            DefaultLanguage = "en",
+            PreferredAudioFormats = ["truehd"],
+            BackupAudioFormats = [],
+        };
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = options.VerifyValues().Should().BeTrue()
+        );
+
+        _ = LogCapture.Messages(events, LogEventLevel.Warning).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AudioFormats_SpacesAroundEntriesAreTrimmed()
+    {
+        ProcessOptions4 options = new()
+        {
+            DefaultLanguage = "en",
+            PreferredAudioFormats = [" truehd atmos ", null!, "ac-3 "],
+            BackupAudioFormats = [" aac"],
+        };
+
+        _ = options.VerifyValues().Should().BeTrue();
+
+        _ = options.PreferredAudioFormats.Should().Equal("truehd atmos", "ac-3");
+        _ = options.BackupAudioFormats.Should().Equal("aac");
+    }
+
+    [Fact]
+    public void AudioFormats_OnlyBlankEntriesUseTheDefaultBackupList()
+    {
+        ProcessOptions4 options = new()
+        {
+            DefaultLanguage = "en",
+            PreferredAudioFormats = [""],
+            BackupAudioFormats = ["", null!],
+        };
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = options.VerifyValues().Should().BeTrue()
+        );
+
+        _ = options.PreferredAudioFormats.Should().BeEmpty();
+        _ = options.BackupAudioFormats.Should().Equal("ac-3", "e-ac-3", "aac");
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Warning)
+            .Should()
+            .ContainSingle(message => message.Contains("using the default list"))
+            .Which.Should()
+            .Contain("BackupAudioFormats");
+    }
+
+    [Theory]
     [InlineData("png,h264", 1, "First that is not cover art")]
     [InlineData("png,mjpeg", 1, "First cover art that is not PNG")]
     [InlineData("h264,h264", 0, "First in the file")]

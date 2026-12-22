@@ -534,6 +534,7 @@ One audio track is kept per language, with a backup when needed. Tracks flagged 
 - Between tracks of equal preference, the one with the most channels is kept, then the first in the file.
 - A backup is kept when the best track's format is not in `BackupAudioFormats`. Many players cannot play TrueHD or DTS, so they use the AC-3 track, and the server does not have to convert the audio.
 - The backup is the first match by the order of `BackupAudioFormats`, then most channels. PlexCleaner does not create one. An empty list keeps no backup.
+- Blank entries in either list are ignored with a warning. A `BackupAudioFormats` list of only blank entries uses the default list.
 - Add `dts` to `BackupAudioFormats` when all your players can play DTS. DTS-HD holds a DTS version inside the same track, so it then needs no backup.
 - A removed track cannot be recovered, so check the order before you turn on `RemoveDuplicateTracks`.
 

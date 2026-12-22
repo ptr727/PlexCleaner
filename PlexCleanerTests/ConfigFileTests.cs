@@ -80,4 +80,33 @@ public class ConfigFileTests(PlexCleanerFixture assemblyFixture) : SamplesFixtur
         // Verify DeserializedVersion reflects the current version
         Assert.Equal(ConfigFileJsonSchema.Version, configSchema.DeserializedVersion);
     }
+
+    [Fact]
+    public void Open_Old_Schema_DropsBlankAudioFormats()
+    {
+        string settingsFile = GetSampleFilePath("PlexCleaner.v1.json");
+        string settings = File.ReadAllText(settingsFile);
+        string blankSettings = settings.Replace(
+            ",e-ac-3,ac-3\"",
+            ",, e-ac-3, ,ac-3,\"",
+            StringComparison.Ordinal
+        );
+        Assert.NotEqual(settings, blankSettings);
+        File.WriteAllText(settingsFile, blankSettings);
+
+        _ = ConfigFileJsonSchema.OpenAndUpgrade(settingsFile);
+
+        Assert.Equal(
+            [
+                "truehd atmos",
+                "truehd",
+                "dts-hd master audio",
+                "dts-hd high resolution audio",
+                "dts",
+                "e-ac-3",
+                "ac-3",
+            ],
+            ConfigFileJsonSchema.FromFile(settingsFile).ProcessOptions.PreferredAudioFormats
+        );
+    }
 }
