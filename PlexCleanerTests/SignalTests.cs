@@ -116,23 +116,82 @@ public sealed partial class SignalTests : IDisposable
         AssertMediaDirectoryHoldsOnlyTheMedia();
     }
 
-    private void AssertMediaDirectoryHoldsOnlyTheMedia() =>
+    [Theory]
+    [InlineData(SigInt, false)]
+    [InlineData(SigTerm, false)]
+    [InlineData(SigTerm, true)]
+    public void App_Signaled_While_Remuxing_A_File_Keeps_The_Source_And_Leaves_No_Partial_Output(
+        int signal,
+        bool toolIgnoresStop
+    )
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
+        PrepareRemuxFixture(toolIgnoresStop);
+
+        StringBuilder output = Start(loop: false);
+        WaitForToolRunning();
+        int toolPid = ReadPid("tool.pid")!.Value;
+        _ = File.Exists(Path.Combine(_mediaDirectory, "a.tmp2")).Should().BeTrue();
+
+        _ = Kill(ReadPid("app.pid")!.Value, signal).Should().Be(0);
+        WaitForRunnerExit();
+
+        string log = output.ToString();
+        string signalName = signal == SigInt ? "SIGINT" : "SIGTERM";
+        _ = log.Should().Contain("Remux using MkvMerge");
+        _ = log.Should().Contain($"Operation interrupted : {signalName}");
+        _ = log.Should().NotContain("Remux using FfMpeg");
+        _ = log.Should().Contain("Total files : 1");
+        _ = log.Should().Contain($"Exit Code : {128 + signal}");
+        _ = log.Should().Contain($"status={128 + signal}");
+        WaitFor(() => !IsAlive(toolPid), "the tool to end");
+        AssertMediaDirectoryHoldsOnlyTheMedia("a.mp4");
+        _ = File.ReadAllText(Path.Combine(_mediaDirectory, "a.mp4")).Should().Be("source");
+    }
+
+    private void AssertMediaDirectoryHoldsOnlyTheMedia(string name = "a.mkv") =>
         _ = Directory
             .GetFileSystemEntries(_mediaDirectory)
             .Should()
-            .Equal(Path.Combine(_mediaDirectory, "a.mkv"));
+            .Equal(Path.Combine(_mediaDirectory, name));
 
     private void PrepareFixture(bool toolIgnoresStop)
     {
         PlexCleaner.ConfigFileJsonSchema4.WriteDefaultsToFile(_settingsFile);
         File.WriteAllBytes(Path.Combine(_mediaDirectory, "a.mkv"), []);
-        string trap = toolIgnoresStop
+        WriteTool("ffmpeg", WaitScript(toolIgnoresStop));
+    }
+
+    private void PrepareRemuxFixture(bool toolIgnoresStop)
+    {
+        PlexCleaner.ConfigFileJsonSchema4.WriteDefaultsToFile(_settingsFile);
+        File.WriteAllText(Path.Combine(_mediaDirectory, "a.mp4"), "source");
+        WriteTool("ffmpeg", "echo 'ffmpeg version 99.0'\n");
+        WriteTool("ffprobe", "echo 'ffprobe version 99.0'\n");
+        WriteTool("HandBrakeCLI", "echo 'HandBrake 99.0.0'\n");
+        WriteTool("mediainfo", "echo 'MediaInfo Command line,'\necho 'MediaInfoLib - v99.0'\n");
+        WriteTool("mkvpropedit", "echo \"mkvpropedit v99.0 ('Test') 64-bit\"\n");
+        WriteTool("7z", "echo '7-Zip 99.00 (x64) : Copyright'\n");
+        WriteTool(
+            "mkvmerge",
+            "if [ \"$1\" = --version ]; then echo \"mkvmerge v99.0 ('Test') 64-bit\"; exit 0; fi\n"
+                + "echo partial > \"$FIXTURE/media/a.tmp2\"\n"
+                + WaitScript(toolIgnoresStop)
+        );
+    }
+
+    private static string WaitScript(bool ignoresStop)
+    {
+        string trap = ignoresStop
             ? "trap '' INT TERM"
             : "trap 'echo INT >> \"$FIXTURE/signals\"; exit 0' INT\ntrap 'echo TERM >> \"$FIXTURE/signals\"; exit 0' TERM";
-        string script =
-            $"#!/bin/sh\n{trap}\necho $$ > \"$FIXTURE/tool.pid\"\nwhile :; do sleep 0.2; done\n";
-        string path = Path.Combine(_binDirectory, "ffmpeg");
-        File.WriteAllText(path, script);
+        return $"{trap}\necho $$ > \"$FIXTURE/tool.pid\"\nwhile :; do sleep 0.2; done\n";
+    }
+
+    private void WriteTool(string name, string body)
+    {
+        string path = Path.Combine(_binDirectory, name);
+        File.WriteAllText(path, $"#!/bin/sh\n{body}");
         File.SetUnixFileMode(
             path,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
@@ -249,13 +308,14 @@ public sealed partial class SignalTests : IDisposable
             return false;
         }
 
-        string stat = $"/proc/{pid}/stat";
-        if (!File.Exists(stat))
+        try
+        {
+            return !File.ReadAllText($"/proc/{pid}/stat").Contains(") Z", StringComparison.Ordinal);
+        }
+        catch (IOException)
         {
             return !File.Exists("/proc/self/stat");
         }
-        string text = File.ReadAllText(stat);
-        return !text.Contains(") Z", StringComparison.Ordinal);
     }
 
     [LibraryImport("libc", EntryPoint = "kill")]

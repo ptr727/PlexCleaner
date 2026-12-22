@@ -9,7 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import FrameType
 from typing import Any
@@ -17,14 +17,17 @@ from typing import Any
 CHILD_STOP_SECONDS = 10
 
 _received: list[int] = []
+_held: list[bool] = []
 
 
-def _on_signal(signum: int, _frame: FrameType | None) -> None:
+def _on_signal(signum: int, frame: FrameType | None) -> None:
+    """Record the first signal, and raise KeyboardInterrupt unless a child is starting."""
     # A later signal must not cut the cleanup short, such as the SIGTERM uv forwards after Ctrl-C.
-    if _received:
+    if _received or (frame is not None and frame.f_code is _on_signal.__code__):
         return
     _received.append(signum)
-    raise KeyboardInterrupt
+    if not _held:
+        raise KeyboardInterrupt
 
 
 def install_handler() -> None:
@@ -38,15 +41,11 @@ def install_handler() -> None:
 def _reraise(signum: int) -> None:
     if sys.platform == "win32":
         # On Windows, os.kill ends the process with the signal number as its status.
-        sys.exit(130)
-    for stream in (sys.stdout, sys.stderr):
-        # The reader of a pipe may have gone with the same Ctrl-C.
-        with contextlib.suppress(OSError):
-            stream.flush()
+        os._exit(130)
     signal.signal(signum, signal.SIG_DFL)
     os.kill(os.getpid(), signum)
     # Only a process the signal does not end, such as PID 1 in a container, reaches here.
-    sys.exit(128 + signum)
+    os._exit(128 + signum)
 
 
 def run_main(main: Callable[[], int | None]) -> None:
@@ -59,11 +58,16 @@ def run_main(main: Callable[[], int | None]) -> None:
     else:
         sys.exit(status)
     signum = _received[0] if _received else signal.SIGINT
+    # The reader of a pipe may have gone with the same Ctrl-C.
+    with contextlib.suppress(OSError):
+        sys.stdout.flush()
     with contextlib.suppress(OSError):
         print(
             f"{Path(sys.argv[0]).name}: interrupted by {signal.Signals(signum).name}",
             file=sys.stderr,
         )
+    with contextlib.suppress(OSError):
+        sys.stderr.flush()
     _reraise(signum)
 
 
@@ -79,6 +83,31 @@ def stop_child(proc: subprocess.Popen[Any]) -> None:
         proc.wait()
 
 
+@contextlib.contextmanager
+def started_child(cmd: list[str], **kwargs: Any) -> Iterator[subprocess.Popen[Any]]:
+    """Start cmd, and stop it on leaving the block where it still runs.
+
+    A signal that lands while the child starts is raised once the child is bound, so it is stopped.
+    """
+    proc: subprocess.Popen[Any] | None = None
+    seen = len(_received)
+    try:
+        _held.append(True)
+        try:
+            proc = subprocess.Popen(cmd, **kwargs)
+        finally:
+            _held.clear()
+            if len(_received) > seen:
+                raise KeyboardInterrupt
+        yield proc
+    finally:
+        if proc is not None:
+            stop_child(proc)
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
+
+
 def run_child(
     cmd: list[str], capture_output: bool = False, **kwargs: Any
 ) -> subprocess.CompletedProcess[Any]:
@@ -88,14 +117,8 @@ def run_child(
     """
     if capture_output:
         kwargs["stdout"] = kwargs["stderr"] = subprocess.PIPE
-    proc = subprocess.Popen(cmd, **kwargs)
-    try:
+    with started_child(cmd, **kwargs) as proc:
         stdout, stderr = proc.communicate()
-    finally:
-        stop_child(proc)
-        for stream in (proc.stdout, proc.stderr):
-            if stream is not None:
-                stream.close()
     return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
 
 

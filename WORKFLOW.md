@@ -126,8 +126,8 @@ release, and a CI run from racing a publish on the same ref.*
 
 ### Release Model
 
-This repo runs the `scheduled` publishing model, which the hub's `WORKFLOW.md` section 3 "Release Model" tables with
-the other models. A bot merge to `main` publishes nothing and ships in the next scheduled run. A dependency bump cannot
+This repo runs the `scheduled` publishing model. The hub's `WORKFLOW.md` section 3 "Release Model" has a table that
+compares it with the other models. A bot merge to `main` publishes nothing and ships in the next scheduled run. A dependency bump cannot
 cheaply be told apart as affecting the image or not. So bot merges batch into one weekly build, which also refreshes
 the base image.
 

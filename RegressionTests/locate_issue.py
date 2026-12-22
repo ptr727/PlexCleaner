@@ -24,7 +24,7 @@ from corpus_common import DECODE_SIGNATURES, make_head_clip, scratch_dir, src_di
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "synthetic"))
 
-from interrupts import atomic_write_text, run_child, run_main, stop_child
+from interrupts import atomic_write_text, run_child, run_main, started_child
 
 IMAGE = "docker.io/ptr727/plexcleaner:develop"
 
@@ -110,30 +110,30 @@ def full_decode_locate(src: Path, needles: list[str]) -> float | None:
     line matching any needle, using the nearest preceding 'time=' progress stamp. None if unseen."""
     uid, gid = os.getuid(), os.getgid()
     args = [a for a in verify_args(f"/media/{src.name}", stats="-stats") if a != "-xerror"]
-    proc = subprocess.Popen(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "--user",
-            f"{uid}:{gid}",
-            "--volume",
-            f"{src.parent}:/media:ro",
-            "--entrypoint",
-            "ffmpeg",
-            IMAGE,
-        ]
-        + args,
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--user",
+        f"{uid}:{gid}",
+        "--volume",
+        f"{src.parent}:/media:ro",
+        "--entrypoint",
+        "ffmpeg",
+        IMAGE,
+        *args,
+    ]
+    last_t = 0.0
+    hit: float | None = None
+    with started_child(
+        cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
         errors="replace",
         bufsize=1,
-    )
-    last_t = 0.0
-    hit: float | None = None
-    assert proc.stderr is not None
-    try:
+    ) as proc:
+        assert proc.stderr is not None
         for raw in proc.stderr:
             for chunk in raw.replace("\r", "\n").split("\n"):
                 tm = TIME_RE.search(chunk)
@@ -142,8 +142,6 @@ def full_decode_locate(src: Path, needles: list[str]) -> float | None:
                 if hit is None and any(n.lower() in chunk.lower() for n in needles):
                     hit = last_t
         proc.wait()
-    finally:
-        stop_child(proc)
     return hit
 
 

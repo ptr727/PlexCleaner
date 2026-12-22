@@ -18,6 +18,7 @@ OnExit() {
 }
 
 OnSignal() {
+    trap '' INT TERM
     echo "version.sh: interrupted by SIG$1" >&2
     trap - "$1"
     kill -s "$1" "$$" || :
