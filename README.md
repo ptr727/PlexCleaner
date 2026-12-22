@@ -34,6 +34,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. It keeps `Verified`, so a verified file is not verified again.
 - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
 - With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. The next run retries an unmarked file. A cancel, a tool run that ends without a result, or a file the media tools cannot read leaves it unmarked. Run `createsidecar` on a marked file to process it again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
+- `PreferredAudioFormats` is best quality first by default, and `RemoveDuplicateTracks` keeps one audio track per language by that order.
+  - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.
+  - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
 - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
 - With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level.
 
@@ -112,31 +115,31 @@ Common examples of issues resolved by the `process` command:
 
 **Container & Codec Issues:**
 
-- Non-MKV containers → Re-multiplex to MKV (player compatibility).
-- MPEG-2 video → Re-encode to H.264 (licensing prevents hardware decoding).
-- MPEG-4 or VC-1 video → Re-encode to H.264 (playback issues).
-- H.264 `Constrained Baseline@30` → Re-encode to H.264 `High@40` (playback issues).
-- Vorbis or WMAPro audio → Re-encode to AC3 (platform compatibility).
+- Non-MKV containers -> Re-multiplex to MKV (player compatibility).
+- MPEG-2 video -> Re-encode to H.264 (licensing prevents hardware decoding).
+- MPEG-4 or VC-1 video -> Re-encode to H.264 (playback issues).
+- H.264 `Constrained Baseline@30` -> Re-encode to H.264 `High@40` (playback issues).
+- Vorbis or WMAPro audio -> Re-encode to AC3 (platform compatibility).
 
 **Track Management:**
 
-- Missing language tags → Set language for unknown tracks (enables automatic selection).
-- Invalid or unmappable IETF/BCP-47 language tags → Set to a valid tag in place.
-- Duplicate audio/subtitle tracks → Remove duplicates, keep best quality.
-- VOBsub subtitles without `MuxingMode` → Re-multiplex to set correct attribute (prevents hangs).
+- Missing language tags -> Set language for unknown tracks (enables automatic selection).
+- Invalid or unmappable IETF/BCP-47 language tags -> Set to a valid tag in place.
+- Duplicate audio/subtitle tracks -> Remove duplicates, keep the preferred audio format.
+- VOBsub subtitles without `MuxingMode` -> Re-multiplex to set correct attribute (prevents hangs).
 
 **Video Quality:**
 
-- Interlaced video → Deinterlace using HandBrake `--comb-detect --decomb`.
-- Embedded closed captions (EIA-608/CTA-708) → Remove from video streams (can't be managed by player).
-- Dolby Vision profile 5 → Warn when not profile 7 (DV/HDR10 compatibility).
+- Interlaced video -> Deinterlace using HandBrake `--comb-detect --decomb`.
+- Embedded closed captions (EIA-608/CTA-708) -> Remove from video streams (can't be managed by player).
+- Dolby Vision profile 5 -> Warn when not profile 7 (DV/HDR10 compatibility).
 
 **Performance & Integrity:**
 
-- Corrupt media streams → Verify integrity and attempt automatic repair.
-- Non-monotonic DTS timestamps → Losslessly rewrite the packet timestamps using `setts`.
-- Matroska files that fail player Direct Play despite passing tool checks → Detect an unusable seek index (SeekHead/Cues) and re-multiplex.
-- High bitrate content → Warn when exceeding network capacity (WiFi/100Mbps Ethernet).
+- Corrupt media streams -> Verify integrity and attempt automatic repair.
+- Non-monotonic DTS timestamps -> Losslessly rewrite the packet timestamps using `setts`.
+- Matroska files that fail player Direct Play despite passing tool checks -> Detect an unusable seek index (SeekHead/Cues) and re-multiplex.
+- High bitrate content -> Warn when exceeding network capacity (WiFi/100Mbps Ethernet).
 
 See the [`process` command](#process-command) for detailed workflow and the [Common Configuration Examples](#common-configuration-examples) for quick setup examples.
 
@@ -433,6 +436,8 @@ PlexCleaner defaultsettings --settingsfile PlexCleaner.json
 > - Verify codec settings:
 >   - `ProcessOptions.ReEncodeVideo`
 >   - `ProcessOptions.ReEncodeAudioFormats`
+>   - `ProcessOptions.PreferredAudioFormats`
+>   - `ProcessOptions.BackupAudioFormats`
 > - Verify encoding settings:
 >   - `ConvertOptions.FfMpegOptions`
 >   - `ConvertOptions.HandBrakeOptions`
@@ -490,10 +495,10 @@ Quick configuration examples for common use cases. Edit your `PlexCleaner.json` 
 
 ```json
 "ProcessOptions": {
-  "ReEncode": true
+  "ReEncode": true,
+  "ReEncodeAudioFormats": ["vorbis", "wmapro"]
 },
 "ConvertOptions": {
-  "ReEncodeAudioFormats": ["vorbis", "wmapro"],
   "FfMpegOptions": {
     "Audio": "ac3"
   }
@@ -506,22 +511,40 @@ Quick configuration examples for common use cases. Edit your `PlexCleaner.json` 
 "ProcessOptions": {
   "RemoveDuplicateTracks": true,
   "PreferredAudioFormats": [
-    "ac-3",
-    "dts-hd high resolution audio",
+    "truehd atmos",
+    "truehd",
+    "dts:x",
     "dts-hd master audio",
+    "dts-hd high resolution audio",
     "dts",
     "e-ac-3",
-    "truehd atmos",
-    "truehd"
-  ]
+    "ac-3"
+  ],
+  "BackupAudioFormats": ["ac-3", "e-ac-3", "aac"]
 }
 ```
+
+> **⚠️ Important**: List only formats that your playback equipment supports, best first. For example, remove both `truehd` entries when your equipment does not support TrueHD.
+
+One audio track is kept per language, with a backup when needed. Tracks flagged as commentary, forced, or similar are always kept. The default and original language flags do not protect a track.
+
+- An entry matches every format name that starts with it, and the longest matching entry applies. `dts` also matches `DTS-ES`, and `DTS-HD Master Audio` uses its own entry when listed.
+- `dts` therefore also accepts `DTS-HD` and `DTS:X` tracks when you remove their entries. If your equipment cannot play those tracks, remove `dts` too.
+- A track in a format that is not listed is kept only when its language has no listed format, or when it is the backup.
+- Between tracks of equal preference, the one with the most channels is kept, then the first in the file.
+- A backup is kept when the best track's format is not in `BackupAudioFormats`. Many players cannot play TrueHD or DTS, so they use the AC-3 track, and the server does not have to convert the audio.
+- The backup is the first match by the order of `BackupAudioFormats`, then most channels. PlexCleaner does not create one. An empty list keeps no backup.
+- Blank entries in either list are ignored with a warning. A `BackupAudioFormats` list of only blank entries uses the default list.
+- Add `dts` to `BackupAudioFormats` when all your players can play DTS. DTS-HD holds a DTS version inside the same track, so it then needs no backup.
+- A removed track cannot be recovered, so check the order before you turn on `RemoveDuplicateTracks`.
 
 **Verify Media Integrity and Auto-Repair:**
 
 ```json
 "ProcessOptions": {
-  "Verify": true,
+  "Verify": true
+},
+"VerifyOptions": {
   "AutoRepair": true,
   "DeleteInvalidFiles": false,
   "RegisterInvalidFiles": true
@@ -536,6 +559,7 @@ Quick configuration examples for common use cases. Edit your `PlexCleaner.json` 
 
 - **Keep only English**: Set `ProcessOptions:KeepLanguages` to `["en"]`.
 - **Keep English and Spanish**: Set `ProcessOptions:KeepLanguages` to `["en", "es"]`.
+- **Keep only Afrikaans**: Set `ProcessOptions:KeepLanguages` to `["af"]`, and `ProcessOptions:DefaultLanguage` to `"af"`. `DefaultLanguage` is always kept, and it is English unless you change it.
 - **Keep all Portuguese variants**: Use `"pt"` to match `pt`, `pt-BR` (Brazilian), `pt-PT` (European), etc.
 - **Keep only Brazilian Portuguese**: Use `"pt-BR"` to match specifically Brazilian Portuguese.
 - **Set IETF Language Tags if not present**: Set `ProcessOptions.SetIetfLanguageTags` to `true`.
@@ -688,17 +712,17 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 
 - Set IETF language tags and Matroska special track flags if missing.
   - `SetIetfLanguageTags`
-- Set Matroska special track flags based on track titles.
+- Set Matroska special track flags based on track titles, and clear redundant `Default` flags. When several audio tracks have the flag, one keeps it, in `DefaultLanguage` where one of them is.
   - `SetTrackFlags`
 - Set the default language for any track with an undefined language.
   - `SetUnknownLanguage`, `DefaultLanguage`
 
 **4. Track Selection:**
 
-- Remove tracks with unwanted languages.
-  - `KeepLanguages`, `KeepOriginalLanguage`, `RemoveUnwantedLanguageTracks`
-- Remove duplicate tracks (same type and language, keep best quality).
-  - `RemoveDuplicateTracks`, `PreferredAudioFormats`
+- Remove tracks with unwanted languages first, whatever their format.
+  - `KeepLanguages`, `DefaultLanguage`, `KeepOriginalLanguage`, `RemoveUnwantedLanguageTracks`
+- Then remove duplicate tracks within each language, keeping the preferred audio format.
+  - `RemoveDuplicateTracks`, `PreferredAudioFormats`, `BackupAudioFormats`
 
 **5. Video Processing:**
 

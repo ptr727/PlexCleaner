@@ -275,7 +275,11 @@ public partial class MkvMerge
             Command command = GetBuilder()
                 .GlobalOptions(options => options.Default())
                 .InputOptions(options =>
-                    options.Default().SelectTracks(selectMediaProps.Selected).InputFile(inputName)
+                    options
+                        .Default()
+                        .SelectTracks(selectMediaProps.Selected)
+                        .SetDefaultAndOriginalFlags(selectMediaProps.Selected)
+                        .InputFile(inputName)
                 )
                 .OutputOptions(options => options.OutputFile(outputName))
                 .Build();

@@ -85,6 +85,22 @@ public partial class MkvMerge
             return this;
         }
 
+        public InputOptions SetDefaultAndOriginalFlags(MediaProps mediaProps)
+        {
+            foreach (TrackProps item in mediaProps.GetTrackList())
+            {
+                if (item.Flags.HasFlag(TrackProps.FlagsType.Default))
+                {
+                    _ = Add("--default-track-flag").Add($"{item.Id}:1");
+                }
+                if (item.Flags.HasFlag(TrackProps.FlagsType.Original))
+                {
+                    _ = Add("--original-flag").Add($"{item.Id}:1");
+                }
+            }
+            return this;
+        }
+
         // Without the = MkvMerge appends the numbered VOB files that follow this one
         public InputOptions InputFile(string option) => Add($"={option}", true);
 

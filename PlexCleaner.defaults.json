@@ -26,13 +26,13 @@
       "*.ssa",
       "*.vtt"
     ],
-    // Keep all tracks flagged as original language
+    // RemoveUnwantedLanguageTracks keeps tracks flagged as original language, whatever their language
     "KeepOriginalLanguage": true,
     // Remove EIA-608 and and CTA-708 Closed Captions embedded in video streams
     "RemoveClosedCaptions": true,
     // Set IETF language tags when not set
     "SetIetfLanguageTags": true,
-    // Set track flags based on track title keywords
+    // Set track flags based on track title keywords, and clear redundant Default flags
     "SetTrackFlags": true,
     "ReMuxExtensions": [
       ".asf",
@@ -100,24 +100,37 @@
       "wmav2"
     ],
     // Keep tracks if the language tags match, use RFC-5646 format
+    // DefaultLanguage is always kept, even when it is not listed here
     "KeepLanguages": [
       "af",
       "en",
-      "in",
+      "id",
       "ja",
       "ko",
       "zh"
     ],
-    // Preferred audio tracks in order and by Format
+    // Preferred audio formats, best first, used when one of several audio tracks is chosen
+    // List only formats that your playback equipment supports
+    // An entry matches every format name that starts with it, and the longest matching entry applies
+    // The dts entry also matches DTS-ES, and any DTS-HD name with no entry of its own
     // Use MkvMerge attribute naming, and the `printmediainfo` command to get media info
     "PreferredAudioFormats": [
-      "ac-3",
-      "dts-hd high resolution audio",
+      "truehd atmos",
+      "truehd",
+      "dts:x",
       "dts-hd master audio",
+      "dts-hd high resolution audio",
       "dts",
       "e-ac-3",
-      "truehd atmos",
-      "truehd"
+      "ac-3"
+    ],
+    // Keep one more audio track per language when the best track's format is not in this list
+    // Many players cannot play TrueHD or DTS, and use the backup instead of a server conversion
+    // An empty list keeps no backup, and a settings file without this list uses these defaults
+    "BackupAudioFormats": [
+      "ac-3",
+      "e-ac-3",
+      "aac"
     ],
     // Delete empty folders
     "DeleteEmptyFolders": true,
@@ -131,12 +144,16 @@
     "ReEncode": true,
     // Set tracks with undefined language to DefaultLanguage
     "SetUnknownLanguage": true,
-    // Default track language in RFC-5646 format
+    // Default track language in RFC-5646 format, set it to your own language
+    // RemoveUnwantedLanguageTracks always keeps this language, and it is preferred when several audio tracks are Default
     "DefaultLanguage": "en",
-    // Remove tracks if track language is not in KeepLanguages
+    // Remove tracks if track language is not in KeepLanguages, whatever their format
+    // If no audio track matches, the preferred one is kept, and its backup
     "RemoveUnwantedLanguageTracks": false,
-    // Remove duplicate tracks of the same type, language, and attributes
-    // Audio tracks will use PreferredAudioFormats to select the preferred audio track
+    // Remove duplicate tracks of the same type and language
+    // Tracks with a flag other than Default and Original, such as forced or commentary, are always kept
+    // One other audio track is kept per language, by PreferredAudioFormats, then most channels, then file order
+    // BackupAudioFormats can keep a second one
     "RemoveDuplicateTracks": false,
     // Remove tags, titles, and attachments
     "RemoveTags": true,

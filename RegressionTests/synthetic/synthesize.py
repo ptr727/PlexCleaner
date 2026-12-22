@@ -9,12 +9,13 @@ Requires ffmpeg (with libx265), ffprobe, and mkvmerge on PATH.
 
 Targeting notes - the PlexCleaner behaviors these builders exploit (see the README):
 
-- Duplicate tracks: ``FindDuplicateTracks`` keeps every FLAGGED track, then dedups the rest by
-  preferred codec, so a duplicate pair must be UNFLAGGED and in a keep language.
+- Duplicate tracks: two tracks of one type in a keep language, with no flag other than Default and Original.
+  ``FindDuplicateTracks`` keeps every track with another flag, and one of the rest by preferred codec.
+  Use two audio tracks of one format, since ``BackupAudioFormats`` keeps pairs such as TrueHD and AC-3.
 - Track flags to be set: a title-implied flag (SDH / CC / Commentary / Forced) that is not set as
   an actual track flag.
 - Unwanted language: a language not in KeepLanguages and not the original language.
-- Redundant Default flags: two or more tracks of a type flagged default.
+- Redundant Default flags: two or more tracks of a type flagged default, in different languages so the dedup keeps them.
 - Extra video tracks: a second video stream.
 - Tags: mkvmerge statistics tags plus a container title.
 - HDR survives remux: the HDR SEI is copied through an mkvmerge remux (a regression guard).
@@ -114,10 +115,13 @@ def build_hdr10_multitrack(out: Path) -> None:
     """HDR10 HEVC targeting the full track-structure set (extra-video, duplicate, redundant-default,
     flags-to-set, unwanted-language, tags) and forcing an HDR-preserving remux.
 
-    Layout: two video tracks (extra video); two en audio both default (redundant default); two ja
-    audio both UNFLAGGED (duplicate - dedup keeps flagged tracks, so these must be flagless and in a
-    keep language); one de audio + one de subtitle (unwanted language); one en subtitle titled
-    "Forced" without the forced flag (flags to be set); statistics tags + title (tags).
+    Layout:
+    - Two video tracks (extra video).
+    - Two en audio, both default, and two ja audio, the first default.
+      Each pair is a duplicate, and a default left in each language is redundant.
+    - One de audio and one de subtitle (unwanted language).
+    - One en subtitle titled "Forced" without the forced flag (flags to be set).
+    - Statistics tags and a title (tags).
     """
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
@@ -134,7 +138,7 @@ def build_hdr10_multitrack(out: Path) -> None:
              "--default-track-flag", "0:no", "--language", "0:en", "--track-name", "0:Thumbnail", str(sdr),
              "--default-track-flag", "0:yes", "--language", "0:en", "--track-name", "0:English", str(aud),
              "--default-track-flag", "0:yes", "--language", "0:en", "--track-name", "0:English 2", str(aud),
-             "--default-track-flag", "0:no", "--language", "0:ja", "--track-name", "0:Japanese", str(aud),
+             "--default-track-flag", "0:yes", "--language", "0:ja", "--track-name", "0:Japanese", str(aud),
              "--default-track-flag", "0:no", "--language", "0:ja", "--track-name", "0:Japanese 2", str(aud),
              "--default-track-flag", "0:no", "--language", "0:de", "--track-name", "0:German", str(aud),
              "--default-track-flag", "0:no", "--language", "0:en", "--track-name", "0:English Forced", str(sub_en),

@@ -52,6 +52,18 @@
             ]
           }
         },
+        "BackupAudioFormats": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "KeepOriginalLanguage": {
           "type": "boolean"
         },

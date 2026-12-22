@@ -59,7 +59,7 @@ public record ProcessOptions1
     public string KeepLanguages { get; set; } = string.Empty;
 
     // v2 : Removed
-    // v1 -> v2 : CSV -> HashSet<string>
+    // v1 -> v2 : CSV -> List<string>
     [Obsolete("Removed in v2")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public string PreferredAudioFormats { get; set; } = string.Empty;
@@ -155,10 +155,9 @@ public record ProcessOptions2 : ProcessOptions1
     [with(StringComparer.OrdinalIgnoreCase)];
 
     // v2 : Added
-    // v1 -> v2 : CSV -> HashSet<string>
+    // v1 -> v2 : CSV -> List<string>, in order of preference
     [JsonRequired]
-    public new HashSet<string> PreferredAudioFormats { get; set; } =
-    [with(StringComparer.OrdinalIgnoreCase)];
+    public new List<string> PreferredAudioFormats { get; set; } = [];
 }
 
 // v3
@@ -213,6 +212,9 @@ public record ProcessOptions4 : ProcessOptions3
     [JsonRequired]
     public HashSet<string> FileIgnoreMasks { get; set; } = [with(StringComparer.OrdinalIgnoreCase)];
 
+    // Not required, a settings file without it gets the default list
+    public List<string>? BackupAudioFormats { get; set; }
+
     private void FileIgnoreMaskToRegex()
     {
         foreach (string item in FileIgnoreMasks)
@@ -242,7 +244,7 @@ public record ProcessOptions4 : ProcessOptions3
             // Get v1 schema
             ProcessOptions1 processOptions1 = this;
 
-            // v1 -> v2 : Convert CSV to HashSet<string>
+            // Convert the v1 CSV strings to v2 collections
             if (!string.IsNullOrEmpty(processOptions1.KeepExtensions))
             {
                 KeepExtensions.UnionWith(processOptions1.KeepExtensions.Split(','));
@@ -265,7 +267,12 @@ public record ProcessOptions4 : ProcessOptions3
             }
             if (!string.IsNullOrEmpty(processOptions1.PreferredAudioFormats))
             {
-                PreferredAudioFormats.UnionWith(processOptions1.PreferredAudioFormats.Split(','));
+                PreferredAudioFormats.AddRange(
+                    processOptions1.PreferredAudioFormats.Split(
+                        ',',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    )
+                );
                 processOptions1.PreferredAudioFormats = string.Empty;
             }
 
@@ -397,7 +404,7 @@ public record ProcessOptions4 : ProcessOptions3
             with(StringComparer.OrdinalIgnoreCase),
             "af",
             "en",
-            "in",
+            "id",
             "ja",
             "ko",
             "zh",
@@ -445,15 +452,37 @@ public record ProcessOptions4 : ProcessOptions3
         ];
         PreferredAudioFormats =
         [
-            with(StringComparer.OrdinalIgnoreCase),
-            "ac-3",
-            "dts-hd high resolution audio",
-            "dts-hd master audio",
-            "dts",
-            "e-ac-3",
             "truehd atmos",
             "truehd",
+            "dts:x",
+            "dts-hd master audio",
+            "dts-hd high resolution audio",
+            "dts",
+            "e-ac-3",
+            "ac-3",
         ];
+        BackupAudioFormats = GetDefaultBackupAudioFormats();
+    }
+
+    private static List<string> GetDefaultBackupAudioFormats() => ["ac-3", "e-ac-3", "aac"];
+
+    private static bool CleanFormatList(List<string> formatList, string setting)
+    {
+        int removed = formatList.RemoveAll(string.IsNullOrWhiteSpace);
+        for (int i = 0; i < formatList.Count; i++)
+        {
+            formatList[i] = formatList[i].Trim();
+        }
+        if (removed == 0)
+        {
+            return false;
+        }
+        Log.Warning(
+            "ProcessOptions:{Setting} has blank entries, ignoring : {Count}",
+            setting,
+            removed
+        );
+        return true;
     }
 
     public bool VerifyValues()
@@ -475,6 +504,22 @@ public record ProcessOptions4 : ProcessOptions3
         _ = KeepLanguages.Add(Language.None);
         _ = KeepLanguages.Add(Language.Undefined);
         _ = KeepLanguages.Add(DefaultLanguage);
+
+        // A removed track cannot be recovered, so only an explicit empty list turns the backup off
+        BackupAudioFormats ??= GetDefaultBackupAudioFormats();
+        if (
+            CleanFormatList(BackupAudioFormats, nameof(BackupAudioFormats))
+            && BackupAudioFormats.Count == 0
+        )
+        {
+            BackupAudioFormats = GetDefaultBackupAudioFormats();
+            Log.Warning(
+                "ProcessOptions:{Setting} has only blank entries, using the default list : {Formats}",
+                nameof(BackupAudioFormats),
+                BackupAudioFormats
+            );
+        }
+        _ = CleanFormatList(PreferredAudioFormats, nameof(PreferredAudioFormats));
 
         // Convert wildcards to regex
         FileIgnoreMaskToRegex();
