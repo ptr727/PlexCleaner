@@ -267,7 +267,12 @@ public record ProcessOptions4 : ProcessOptions3
             }
             if (!string.IsNullOrEmpty(processOptions1.PreferredAudioFormats))
             {
-                PreferredAudioFormats.AddRange(processOptions1.PreferredAudioFormats.Split(','));
+                PreferredAudioFormats.AddRange(
+                    processOptions1.PreferredAudioFormats.Split(
+                        ',',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    )
+                );
                 processOptions1.PreferredAudioFormats = string.Empty;
             }
 
@@ -461,6 +466,21 @@ public record ProcessOptions4 : ProcessOptions3
 
     private static List<string> GetDefaultBackupAudioFormats() => ["ac-3", "e-ac-3", "aac"];
 
+    private static bool RemoveBlankEntries(List<string> formatList, string setting)
+    {
+        int removed = formatList.RemoveAll(string.IsNullOrWhiteSpace);
+        if (removed == 0)
+        {
+            return false;
+        }
+        Log.Warning(
+            "ProcessOptions:{Setting} has blank entries, ignoring : {Count}",
+            setting,
+            removed
+        );
+        return true;
+    }
+
     public bool VerifyValues()
     {
         // Some values must be set
@@ -483,6 +503,19 @@ public record ProcessOptions4 : ProcessOptions3
 
         // A removed track cannot be recovered, so only an explicit empty list turns the backup off
         BackupAudioFormats ??= GetDefaultBackupAudioFormats();
+        if (
+            RemoveBlankEntries(BackupAudioFormats, nameof(BackupAudioFormats))
+            && BackupAudioFormats.Count == 0
+        )
+        {
+            BackupAudioFormats = GetDefaultBackupAudioFormats();
+            Log.Warning(
+                "ProcessOptions:{Setting} has only blank entries, using the default list : {Formats}",
+                nameof(BackupAudioFormats),
+                BackupAudioFormats
+            );
+        }
+        _ = RemoveBlankEntries(PreferredAudioFormats, nameof(PreferredAudioFormats));
 
         // Convert wildcards to regex
         FileIgnoreMaskToRegex();

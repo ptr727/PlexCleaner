@@ -56,6 +56,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - `BackupAudioFormats` is a new setting that keeps a second audio track per language, for players that cannot play the best one.
     - It applies when the best track's format is not in the list, such as TrueHD or DTS. The default list is `ac-3`, `e-ac-3`, `aac`.
     - A settings file without it uses the default list. An empty list keeps no backup.
+    - Blank entries here and in `PreferredAudioFormats` are ignored with a warning. A list of only blank entries uses the default list.
   - Audio tracks are chosen by `PreferredAudioFormats` in quality order.
     - The default list is best quality first again. It was alphabetical since 2024, so AC-3 came before TrueHD and DTS-HD.
     - **Existing settings files keep their order.** Check it before you use `RemoveDuplicateTracks`. With `ac-3` first, TrueHD and DTS-HD tracks are now removed for good when the same language has AC-3.
