@@ -9,9 +9,6 @@ public static class ProcessDriver
         CancellationToken stopToken
     )
     {
-        // Trim quotes around input paths
-        mediaFiles = [.. mediaFiles.Select(file => file.Trim('"'))];
-
         Log.Debug("Creating file and folder list ...");
 
         bool error = false;

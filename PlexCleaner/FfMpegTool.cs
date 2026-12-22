@@ -634,7 +634,8 @@ public partial class FfMpeg
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
                 true,
-                true,
+                // A summary can drop the counts of a middle segment
+                false,
                 killToken,
                 stopToken
             );

@@ -51,9 +51,6 @@ public class Monitor
     {
         LogMonitorMessage();
 
-        // Trim quotes around input paths
-        folders = [.. folders.Select(file => file.Trim('"'))];
-
         // Create file system watcher for each folder
         foreach (string folder in folders)
         {

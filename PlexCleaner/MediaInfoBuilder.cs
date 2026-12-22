@@ -30,7 +30,7 @@ public partial class MediaInfo
 
         public MediaInfoOptions OutputFormatJson() => OutputFormat("JSON");
 
-        public MediaInfoOptions InputFile(string option) => Add($"\"{option}\"");
+        public MediaInfoOptions InputFile(string option) => Add(option, true);
 
         public MediaInfoOptions Add(string option) => Add(option, false);
 

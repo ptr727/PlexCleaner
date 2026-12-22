@@ -93,7 +93,7 @@ public partial class FfMpeg
 
         public InputOptions Input() => Add("-i");
 
-        public InputOptions InputFile(string option) => Input().Add($"\"{option}\"");
+        public InputOptions InputFile(string option) => Input().Add(option, true);
 
         public InputOptions Add(string option) => Add(option, false);
 
@@ -157,7 +157,7 @@ public partial class FfMpeg
 
         public OutputOptions FormatMatroska() => Format("matroska");
 
-        public OutputOptions OutputFile(string option) => Add($"\"{option}\"");
+        public OutputOptions OutputFile(string option) => Add(option, true);
 
         public OutputOptions VideoFilter() => Add("-vf");
 
