@@ -7,13 +7,17 @@ usage() {
 Usage: integration-test.sh IMAGE WORKDIR
 Runs the image's /Test/test.sh under dotnet-coverage over a synthetic corpus plus the Matroska test files.
 Then runs the app as PID 1, ends it with SIGTERM, and checks for status 143 and the logged signal line.
-Then checks every file's process result against RegressionTests/synthetic/expected-results.json.
+Then processes the track selection cases of RegressionTests/synthetic/track_selection.py.
+Then checks every file's process result against RegressionTests/synthetic/expected-results.json,
+and the tracks each track selection case kept against the case.
 
 IMAGE is a PlexCleaner image tag, such as a local build of this checkout.
 WORKDIR must not exist, and receives the media, the results, the log, and the coverage report:
   WORKDIR/out/image.xml     Cobertura report, source paths under /Builder
   WORKDIR/out/Results.json  process results
   WORKDIR/out/PlexCleaner.log
+  WORKDIR/tracks            processed track selection cases, with an mkvmerge JSON file each
+  WORKDIR/tracks.log        log of processing them
 
 Requires docker, python3, and the restored local .NET tools, from: dotnet tool restore
 Exits 0 on success, 64 for a refused argument, and another non-zero status when the run fails.
@@ -113,7 +117,7 @@ if [[ -z "$tool_dll" ]]; then
     exit 1
 fi
 
-mkdir -p "$work/media" "$work/out"
+mkdir -p "$work/media" "$work/out" "$work/tracks"
 work="$(cd "$work" && pwd)"
 
 name="plexcleaner-integration-$$"
@@ -127,12 +131,13 @@ Container="$name"
 # shellcheck disable=SC2016 # The container's shell expands the variables, not this one.
 RunChild docker run --init --rm --name "$Container" --env OWNER="$(id -u):$(id -g)" --env MATROSKA_COMMIT="$matroska_commit" \
     --volume "$repo/RegressionTests/synthetic:/synthetic:ro" --volume "$work/media:/media" \
-    --entrypoint /bin/bash "$image" -c '
+    --volume "$work/tracks:/tracks" --entrypoint /bin/bash "$image" -c '
 set -Eeuo pipefail
-trap "chown -R \"\$OWNER\" /media" EXIT
+trap "chown -R \"\$OWNER\" /media /tracks" EXIT
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends python3 >/dev/null
 python3 -B /synthetic/synthesize.py --corpus /media
+python3 -B /synthetic/track_selection.py --build /tracks
 wget -q -O /tmp/matroska.zip "https://github.com/ietf-wg-cellar/matroska-test-files/archive/$MATROSKA_COMMIT.zip"
 7z e -bd -aoa -o/media /tmp/matroska.zip "*.mkv" -r >/dev/null
 '
@@ -182,7 +187,28 @@ if [[ "$signal_status" != "143" || "$signal_logs" != *"Operation interrupted : S
     exit 1
 fi
 RunChild docker rm "$Container"
+
+cp "$repo/Docker/PlexCleaner.coverage.json" "$work/tracks.json"
+# shellcheck disable=SC2016 # The container's shell expands the variables, not this one.
+RunChild docker run --init --rm --name "$Container" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+    --volume "$work/tracks:/Test/Media" --volume "$work/tracks.json:/Test/PlexCleaner.json" \
+    --entrypoint /bin/bash "$image" -c '
+set -Eeuo pipefail
+/PlexCleaner/PlexCleaner process --settingsfile /Test/PlexCleaner.json --mediafiles /Test/Media
+for file in /Test/Media/*.mkv; do
+    mkvmerge -J "$file" >"${file%.mkv}.json"
+done
+' >"$work/tracks.log" || {
+    echo "integration-test.sh: processing the track selection cases failed" >&2
+    cat "$work/tracks.log" >&2
+    exit 1
+}
 Container=""
 
+failed=0
+python3 "$repo/RegressionTests/synthetic/track_selection.py" --check "$work/tracks" || failed=1
 python3 "$repo/RegressionTests/check_results.py" \
-    --expected "$repo/RegressionTests/synthetic/expected-results.json" --results "$work/out/Results.json"
+    --expected "$repo/RegressionTests/synthetic/expected-results.json" --results "$work/out/Results.json" || failed=1
+if ((failed)); then
+    exit 1
+fi

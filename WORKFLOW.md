@@ -429,7 +429,9 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   then runs [`RegressionTests/integration-test.sh`](./RegressionTests/integration-test.sh), which generates
   the synthetic corpus, adds the Matroska test files at a pinned commit, and runs `/Test/test.sh` under
   `dotnet-coverage`. The script fails the job when any file's process result differs from
-  [`RegressionTests/synthetic/expected-results.json`](./RegressionTests/synthetic/expected-results.json). The
+  [`RegressionTests/synthetic/expected-results.json`](./RegressionTests/synthetic/expected-results.json). It
+  also fails the job when a track selection case keeps other tracks than
+  [`RegressionTests/synthetic/track_selection.py`](./RegressionTests/synthetic/track_selection.py) expects. The
   Cobertura report uploads to Codecov under the `integration` flag, best-effort like the validator's uploads.
   The `integration` entry lists the `release` paths plus the coverage settings, the .NET tool manifest, and `.codecov.yml`.
   It also lists the action, the script, its result check and the module it imports, and the synthetic library. The aggregator passes a skipped run, and

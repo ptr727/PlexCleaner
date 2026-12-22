@@ -5,7 +5,7 @@ The expected results file records state flags, which do not say which track was 
 as ``<name>.json``, then ``--check DIR`` compares its tracks with the case and exits 1 on any difference.
 
 A track is ``format:channels:language`` for audio and ``sub:language`` for a subtitle.
-A ``+default`` or ``+commentary`` suffix sets that flag. The formats are the ones FFmpeg can encode.
+A ``+default``, ``+original``, or ``+commentary`` suffix sets that flag. The formats are the ones FFmpeg can encode.
 The settings are ``Docker/PlexCleaner.coverage.json``, whose format and language lists are the defaults.
 """
 
@@ -53,6 +53,14 @@ CASES: dict[str, Case] = {
     ),
     "default-in-default-language": Case(
         ["dts:6:ja+default", "ac-3:6:en+default"], ["dts:6:ja", "ac-3:6:en+default"]
+    ),
+    "original-protects-nothing": Case(
+        ["ac-3:2:en+original", "ac-3:6:en+original"], ["ac-3:6:en+original"]
+    ),
+    "original-moves-to-best": Case(["aac:2:en+original", "ac-3:6:en"], ["ac-3:6:en+original"]),
+    "original-stays-on-backup": Case(
+        ["ac-3:6:en+original", "truehd:6:en", "aac:2:en"],
+        ["ac-3:6:en+original", "truehd:6:en"],
     ),
     "duplicate-subtitles": Case(
         ["ac-3:6:en", "sub:de", "sub:en", "sub:en+default"], ["ac-3:6:en", "sub:en"]
@@ -103,6 +111,7 @@ def build(out_dir: Path) -> None:
                 args += [
                     "--language", f"0:{spec.split(':')[-1]}",
                     "--default-track-flag", f"0:{int(flag == 'default')}",
+                    "--original-flag", f"0:{int(flag == 'original')}",
                     "--commentary-flag", f"0:{int(flag == 'commentary')}",
                     str(_source(work, track)),
                 ]  # fmt: skip
@@ -124,7 +133,11 @@ def describe(track: dict[str, Any]) -> str:
         if track["type"] == "subtitles"
         else f"{track['codec'].lower()}:{properties['audio_channels']}:{language}"
     )
-    for flag, name in (("default_track", "default"), ("flag_commentary", "commentary")):
+    for flag, name in (
+        ("default_track", "default"),
+        ("flag_original", "original"),
+        ("flag_commentary", "commentary"),
+    ):
         if properties.get(flag):
             text += f"+{name}"
     return text
