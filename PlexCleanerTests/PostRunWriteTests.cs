@@ -317,21 +317,32 @@ public sealed class PostRunWriteTests : IDisposable
 
         // The other instance read the file before this one registers, and writes it after
         ConfigFileJsonSchema4 otherConfig = ConfigFileJsonSchema4.FromFile(settingsFile);
-        Task<bool> register;
-        await using (FileStream? settingsLock = PersistentFile.Lock(settingsFile))
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> register = Task.FromResult(false);
+        FileStream? settingsLock = PersistentFile.Lock(settingsFile);
+        try
         {
             _ = settingsLock.Should().NotBeNull();
             register = Task.Run(
                 () =>
-                    Process.RegisterInvalidFiles(
+                {
+                    started.SetResult();
+                    return Process.RegisterInvalidFiles(
                         [CreateResult(failed, SidecarFile.StatesType.VerifyFailed)],
                         settingsFile
-                    ),
+                    );
+                },
                 TestContext.Current.CancellationToken
             );
+            await started.Task.WaitAsync(TestContext.Current.CancellationToken);
             await Task.Delay(300, TestContext.Current.CancellationToken);
             _ = otherConfig.ProcessOptions.FileIgnoreList.Add(other);
             ConfigFileJsonSchema4.ToFile(settingsFile, otherConfig);
+        }
+        finally
+        {
+            settingsLock?.Dispose();
+            _ = await register;
         }
 
         _ = (await register).Should().BeTrue();
