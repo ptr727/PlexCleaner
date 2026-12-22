@@ -607,11 +607,7 @@ public partial class FfMpeg
                     counts.Add(line);
                     return;
                 }
-                if (others.Count == StartLines + StopLines)
-                {
-                    others.RemoveAt(StartLines);
-                }
-                others.Add(line);
+                AddSummaryLine(others, line);
             }
             Metrics.OpStarted();
             if (

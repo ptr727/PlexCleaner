@@ -74,7 +74,7 @@ public sealed class MonitorTests : IDisposable
 
         _ = (
             await monitor.MonitorFoldersAsync(
-                [$"\"{Path.Combine(_directory, "missing")}\""],
+                [Path.Combine(_directory, "missing")],
                 TestContext.Current.CancellationToken,
                 TestContext.Current.CancellationToken
             )
