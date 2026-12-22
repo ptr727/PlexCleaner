@@ -69,12 +69,13 @@ public class Monitor
             }
 
             // Create a file system watcher for the folder
-            _ = _rootFolders.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)));
             Log.Information("Monitoring : {Folder}", folder);
             FileSystemWatcher watch = new();
             _watcher.Add(watch);
             WatcherCreated?.Invoke(watch);
-            watch.Path = folder;
+            // Events carry this path, and it has to match the full paths of the media files
+            watch.Path = Path.GetFullPath(folder);
+            _ = _rootFolders.Add(Path.TrimEndingDirectorySeparator(watch.Path));
             watch.NotifyFilter =
                 NotifyFilters.Size
                 | NotifyFilters.CreationTime
@@ -101,10 +102,10 @@ public class Monitor
             lock (_watchLock)
             {
                 Log.Information("Pre-processing all monitored folders");
-                foreach (string folder in folders)
+                foreach (string folder in _watcher.Select(watch => watch.Path))
                 {
                     Log.Information("Adding folder to processing queue : {Folder}", folder);
-                    _watchFolders.Add(folder, DateTime.UtcNow - SettleTime);
+                    _watchFolders[folder] = DateTime.UtcNow - SettleTime;
                 }
             }
         }

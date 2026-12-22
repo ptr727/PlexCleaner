@@ -525,6 +525,38 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task MonitorFolders_RelativePath_Deletes_The_Folder_It_Emptied()
+    {
+        string empty = NewEmptyFolder("media");
+        string media = Path.GetDirectoryName(empty)!;
+        List<FileSystemWatcher> created = [];
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = created.Add };
+        bool written = false;
+
+        _ = (
+            await RunMonitorUntilAsync(
+                monitor,
+                Path.GetRelativePath(Directory.GetCurrentDirectory(), media),
+                () =>
+                {
+                    if (!written && created is [{ EnableRaisingEvents: true }])
+                    {
+                        _ = NewUnwantedFile("media", "empty", "a.junk");
+                        written = true;
+                    }
+                    return written && !Directory.Exists(empty);
+                }
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = written.Should().BeTrue();
+        _ = Directory.Exists(empty).Should().BeFalse();
+        _ = Directory.Exists(media).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ProcessChanges_Leaves_A_Queued_Subfolder()
     {
         string settled = NewUnwantedFile("media", "settled.junk");
