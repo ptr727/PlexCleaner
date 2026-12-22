@@ -196,10 +196,11 @@ The hub's `build-release-task` versions once, then builds the executable and Doc
 GitHub release. A target attaches release files only through the `release-asset-<branch>-*` artifact seam, so
 the tag-the-commit + create-the-release logic names no build job and is reusable as-is. The executable target
 publishes the multi-runtime `PlexCleaner.7z` through the seam, named for the project file this repo passes as
-`dotnet_publish_project`; the Docker target pushes multi-arch tags straight to Docker Hub (`latest` for main,
-`develop` for develop, plus `:SemVer2`) and attaches no asset. The Docker Hub repository overview (a trimmed
-[`Docker/README.md`](./Docker/README.md)) is its own `publish-docker-readme` job reaching the hub's
-`publish-docker-readme-task`, so the overview publishes once per release rather than once per image build; the
+`dotnet_publish_project`. The Docker target pushes tags straight to Docker Hub (`latest` for main, `develop` for
+develop, plus `:SemVer2`) and attaches no asset. A `main` image is `linux/amd64` and `linux/arm64`, and a
+`develop` image is `linux/amd64` only. The Docker Hub repository overview is a trimmed
+[`Docker/README.md`](./Docker/README.md). Its own `publish-docker-readme` job reaches the hub's
+`publish-docker-readme-task`, so the overview publishes once per release rather than once per image build. The
 task gates itself on `main`, since Docker Hub does not read the GitHub README and the overview has no
 per-branch content.
 
@@ -269,7 +270,7 @@ flowchart TD
 **Publish, `publish-release.yml` -> `build-release-task.yml`.** A weekly schedule (rebuilds `main`) or a
 dispatch on the started branch validates and runs the integration test. It then versions once with NBGV and
 gates on the branch matching that version's classification. It builds the per-RID executable 7z and the
-multi-arch Docker image, then cuts the GitHub release and pushes to Docker Hub (D2, D3, D4). Both output sinks are shown.
+Docker image, then cuts the GitHub release and pushes to Docker Hub (D2, D3, D4). Both output sinks are shown.
 
 ```mermaid
 flowchart TD
@@ -290,8 +291,8 @@ flowchart TD
         VR -- "ok" --> BE
         BE["Publish .NET project job<br/>hub dotnet-publish default<br/>RID matrix: win-x64, linux-x64,<br/>linux-musl-x64, linux-arm, linux-arm64,<br/>osx-x64, osx-arm64 -> PlexCleaner.7z<br/>release-asset-&lt;branch&gt;-dotnet-publish"]
         BE --> BD
-        BD["Build Docker image job<br/>hub build-docker-task<br/>linux/amd64 + linux/arm64<br/>tags: latest|develop + :SemVer2<br/>skipped if any earlier build failed"]
-        BD --> DH[("Docker Hub push<br/>ptr727/plexcleaner<br/>latest|develop + :SemVer2 (multi-arch)")]:::pub
+        BD["Build Docker image job<br/>hub build-docker-task<br/>main: linux/amd64 + linux/arm64<br/>develop: linux/amd64<br/>tags: latest|develop + :SemVer2<br/>skipped if any earlier build failed"]
+        BD --> DH[("Docker Hub push<br/>ptr727/plexcleaner<br/>latest|develop + :SemVer2")]:::pub
         BE --> GR
         BD --> GR
         GR["Publish GitHub release job"] --> EX{"tag exists<br/>and not dispatch?"}:::gate
@@ -478,7 +479,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D4.4 Release contents and flag.** Output: each release is a tag on the built commit plus the auto source
   zip, README, and LICENSE, with the multi-runtime `PlexCleaner.7z` attached via the `release-asset-*` seam.
   The GitHub-release `prerelease` boolean is `inputs.branch != 'main'`. The Docker target attaches no asset;
-  it pushes `latest`/`develop` + `:SemVer2` multi-arch tags to Docker Hub.
+  it pushes `latest`/`develop` + `:SemVer2` tags to Docker Hub, multi-arch from `main` and `linux/amd64` only
+  from `develop`.
 - **D4.5 No-op republish.** Input: a weekly re-run whose version is unchanged (no new commits). Output: the
   release-create step is skipped when the tag already exists (refreshed only on `workflow_dispatch`), while
   the Docker push still runs - re-pushing the same tags refreshes the base image. The paired transfer-artifact

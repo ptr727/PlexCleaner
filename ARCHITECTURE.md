@@ -1127,11 +1127,11 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 
 - Multi-stage builds in `Docker/Dockerfile`
 - Base image: `ubuntu:rolling` only (no longer publishing Alpine or Debian variants)
-- Supported architectures: `linux/amd64`, `linux/arm64` (no longer supporting `linux/arm/v7`)
+- Supported architectures: `linux/amd64` and `linux/arm64` from `main`, `linux/amd64` only from `develop` (no longer supporting `linux/arm/v7`)
 - Tool installation: Ubuntu package manager (apt)
 - Media tool versions match Windows versions for consistent behavior
 - Test script: `Docker/test.sh` validates all commands
-- Version extraction: `Docker/version.sh` captures tool versions for README
+- Version check: `Docker/version.sh` prints the OS, .NET, PlexCleaner, and media tool versions during the image build
 - User: The image has no `USER` directive and defaults to root, so `--user` passes the host's `nonroot` user and `users` group IDs
 - Volumes: `/media` for media files and configuration
 
