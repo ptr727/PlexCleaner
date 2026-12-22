@@ -136,7 +136,7 @@ public class Monitor
                         }
 
                         // All files in folder must be readable, e.g. not being written to
-                        if (!AreFilesReadable(folder))
+                        if (HasBusyFile(folder))
                         {
                             Log.Information(
                                 "Files in folder are not readable, delaying processing : {Folder}",
@@ -191,21 +191,25 @@ public class Monitor
         }
     }
 
-    private static bool AreFilesReadable(string folder)
+    private static bool HasBusyFile(string folder)
     {
         try
         {
             return new DirectoryInfo(folder)
                 .EnumerateFiles("*.*", SearchOption.TopDirectoryOnly)
-                .All(IsFileReadable);
+                .Any(IsFileBusy);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
         {
             return false;
         }
     }
 
-    private static bool IsFileReadable(FileInfo fileInfo)
+    private static bool IsFileBusy(FileInfo fileInfo)
     {
         try
         {
@@ -218,14 +222,18 @@ public class Monitor
             stream.Close();
         }
         // Only handle expected IO exceptions
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
         {
             return false;
         }
-        return true;
+        return false;
     }
 
-    internal static async Task<bool> ProcessChangesAsync(
+    internal async Task<bool> ProcessChangesAsync(
         List<string> folderList,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -246,7 +254,11 @@ public class Monitor
             }
             if (!success)
             {
-                Log.Warning("Folder cannot be listed, skipping : {Folder}", folder);
+                Log.Warning("Folder cannot be listed, delaying processing : {Folder}", folder);
+                lock (_watchLock)
+                {
+                    _watchFolders[folder] = DateTime.UtcNow;
+                }
                 continue;
             }
             directoryList.AddRange(directories);
