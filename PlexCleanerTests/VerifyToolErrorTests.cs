@@ -309,6 +309,50 @@ public sealed class VerifyToolErrorTests : IDisposable
             .Be((int)SidecarFile.StatesType.None);
     }
 
+    // A clean remux of the old file must not overwrite the new one, or start a re-encode of it
+    [Fact]
+    public async Task VerifyAndRepair_MediaReplacedDuringRepair_KeepsNewFile()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        (string mediaFile, ProcessFile processFile) = await OpenSampleAsync();
+        FakeTools.WriteScript(
+            Tools.MkvMerge.GetToolPath(),
+            $"for a; do case $a in *.tmp*) echo remux > \"$a\" ;; esac; done\necho replaced > \"{mediaFile}\"\n"
+        );
+        string ffMpeg = Tools.FfMpeg.GetToolPath();
+        FakeTools.WriteScript(
+            ffMpeg,
+            """
+            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+            echo $step > "$0.step"
+            [ $step -eq 1 ] && exit 183
+            exit 0
+
+            """
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        await HandleFailedFileAsync(processFile);
+
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("replaced\n");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("2");
+        _ = Directory.GetFiles(_directory, "*.tmp*").Should().BeEmpty();
+        _ = processFile.Modified.Should().BeFalse();
+    }
+
     private async Task<(string MediaFile, ProcessFile ProcessFile)> OpenSampleAsync()
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
