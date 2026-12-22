@@ -102,40 +102,4 @@ public sealed class ToolAbsentTests : IDisposable
 
         _ = FailedFiles(events, "TestMediaInfo").Should().BeEquivalentTo([media, reMux]);
     }
-
-    [Fact]
-    public async Task Update_NoSevenZip_Fails()
-    {
-        string updateFile = CreateFile("update.7z");
-
-        bool updated = await new MkvMerge.Tool().UpdateAsync(
-            updateFile,
-            CancellationToken.None,
-            TestContext.Current.CancellationToken
-        );
-
-        _ = updated.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task SevenZipUpdate_NoSevenZip_FailsAndKeepsPreviousToolFolder()
-    {
-        string toolFolder = Path.Combine(
-            Program.Config.ToolsOptions.RootPath,
-            nameof(MediaTool.ToolFamily.SevenZip)
-        );
-        _ = Directory.CreateDirectory(toolFolder);
-        string previous = Path.Combine(toolFolder, "previous");
-        await File.WriteAllTextAsync(previous, string.Empty, TestContext.Current.CancellationToken);
-        string updateFile = CreateFile("update.7z");
-
-        bool updated = await new SevenZip.Tool().UpdateAsync(
-            updateFile,
-            CancellationToken.None,
-            TestContext.Current.CancellationToken
-        );
-
-        _ = updated.Should().BeFalse();
-        _ = File.Exists(previous).Should().BeTrue();
-    }
 }

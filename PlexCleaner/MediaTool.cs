@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CliWrap;
 using CliWrap.Buffered;
+using Serilog.Events;
 
 namespace PlexCleaner;
 
@@ -157,24 +158,77 @@ public abstract partial class MediaTool
     // Tool subfolder, e.g. /x64, /bin
     protected virtual string GetSubFolder() => string.Empty;
 
-    // Tools can override the default behavior as needed
-    public virtual async Task<bool> UpdateAsync(
+    // The folder to extract into, it must match the archive's root folder when the archive has one
+    protected virtual string GetArchiveFolder(string updateFile) => GetToolFamily().ToString();
+
+    public async Task<bool> UpdateAsync(
         string updateFile,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
-        // Make sure the tool folder exists and is empty
+        // A failed extract keeps the installed tool
+        // 7-Zip drops the archive's root folder only when the output folder has the same name
+        string updatePath = Tools.CombineToolPath(Path.GetFileNameWithoutExtension(updateFile));
+        string extractPath = Path.Combine(updatePath, GetArchiveFolder(updateFile));
+        DeleteFolder(updatePath);
+
+        try
+        {
+            // Extract the update file
+            Log.Information("Extracting {UpdateFile} ...", updateFile);
+            if (!await Tools.SevenZip.UnZipAsync(updateFile, extractPath, killToken, stopToken))
+            {
+                return false;
+            }
+            ReplaceToolFolder(extractPath);
+            return true;
+        }
+        finally
+        {
+            DeleteFolder(updatePath);
+        }
+    }
+
+    protected void ReplaceToolFolder(string extractPath)
+    {
+        // A failed move keeps the installed tool, such as when a file in it is in use
         string toolPath = GetToolFolder();
+        string previousPath = toolPath + ".previous";
+        DeleteFolder(previousPath);
         if (Directory.Exists(toolPath))
         {
-            Directory.Delete(toolPath, true);
+            Directory.Move(toolPath, previousPath);
         }
-        _ = Directory.CreateDirectory(toolPath);
+        try
+        {
+            Directory.Move(extractPath, toolPath);
+        }
+        catch when (Directory.Exists(previousPath))
+        {
+            Directory.Move(previousPath, toolPath);
+            throw;
+        }
 
-        // Extract the update file
-        Log.Information("Extracting {UpdateFile} ...", updateFile);
-        return await Tools.SevenZip.UnZipAsync(updateFile, toolPath, killToken, stopToken);
+        // The next update deletes a folder left here
+        if (Directory.Exists(previousPath))
+        {
+            _ = FileDelete.TryDelete(
+                LogEventLevel.Debug,
+                "folder",
+                "Replaced",
+                previousPath,
+                path => Directory.Delete(path, true)
+            );
+        }
+    }
+
+    private static void DeleteFolder(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, true);
+        }
     }
 
     public string GetToolName() =>
