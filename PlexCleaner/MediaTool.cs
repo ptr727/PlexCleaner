@@ -36,8 +36,8 @@ public abstract partial class MediaTool
     }
 
     // Default to 2 start lines and 8 end lines
-    protected const int StartLines = 2;
-    protected const int StopLines = 8;
+    private const int StartLines = 2;
+    private const int StopLines = 8;
 
     // The tool info must be set during initialization
     // Version information is used in the sidecar tool logic
@@ -598,8 +598,6 @@ public abstract partial class MediaTool
                 );
 
                 List<string> stringList = [];
-                int startLinesRead = 0;
-                int stopLinesRead = 0;
                 while (await streamReader.ReadLineAsync(cancellationToken) is { } line)
                 {
                     if (cancellationToken.IsCancellationRequested)
@@ -608,53 +606,30 @@ public abstract partial class MediaTool
                     }
 
                     lineAction?.Invoke(line);
-                    if (startLinesRead < StartLines)
-                    {
-                        stringList.Add(line);
-                        startLinesRead++;
-                        continue;
-                    }
-
-                    if (stopLinesRead < StopLines)
-                    {
-                        stringList.Add(line);
-                        stopLinesRead++;
-                        continue;
-                    }
-
-                    stringList.RemoveAt(StartLines);
-                    stringList.Add(line);
+                    AddSummaryLine(stringList, line);
                 }
                 stringList.ForEach(item => stringBuilder.AppendLine(item));
             }
         );
 
+    // Keeps the start lines and the latest end lines
+    protected static void AddSummaryLine(List<string> lines, string line)
+    {
+        if (lines.Count == StartLines + StopLines)
+        {
+            lines.RemoveAt(StartLines);
+        }
+        lines.Add(line);
+    }
+
     public static string Summarize(string text)
     {
-        // Use same logic as in ToStringSummary()
         StringBuilder stringBuilder = new();
         using StringReader stringReader = new(text);
         List<string> stringList = [];
-        int startLinesRead = 0;
-        int stopLinesRead = 0;
         while (stringReader.ReadLine() is { } line)
         {
-            if (startLinesRead < StartLines)
-            {
-                stringList.Add(line);
-                startLinesRead++;
-                continue;
-            }
-
-            if (stopLinesRead < StopLines)
-            {
-                stringList.Add(line);
-                stopLinesRead++;
-                continue;
-            }
-
-            stringList.RemoveAt(StartLines);
-            stringList.Add(line);
+            AddSummaryLine(stringList, line);
         }
         stringList.ForEach(item => stringBuilder.AppendLine(item));
         return stringBuilder.ToString();
