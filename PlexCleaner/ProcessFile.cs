@@ -3588,6 +3588,7 @@ public class ProcessFile
             ),
         ];
 
+        List<TrackProps> defaultList = [];
         foreach (List<TrackProps> trackLanguageList in tracksByLanguage)
         {
             // Keep all tracks with flags other than Default
@@ -3598,19 +3599,17 @@ public class ProcessFile
             // Keep one other track of each type
             // E.g. for subtitles it could be forced, hearing impaired, and one normal
             List<TrackProps> normalTrackList = [.. trackLanguageList.Except(flagTrackList)];
-            if (normalTrackList.OfType<VideoProps>().FirstOrDefault() is { } videoProps)
-            {
-                selectMediaProps.Move(videoProps, true);
-            }
-            if (normalTrackList.OfType<AudioProps>().Any())
-            {
-                selectMediaProps.Move(FindPreferredAudio(normalTrackList), true);
-            }
-            if (normalTrackList.OfType<SubtitleProps>().FirstOrDefault() is { } subtitleProps)
-            {
-                selectMediaProps.Move(subtitleProps, true);
-            }
+            KeepOne([.. normalTrackList.OfType<VideoProps>()], tracks => tracks[0]);
+            KeepOne([.. normalTrackList.OfType<AudioProps>()], FindPreferredAudio);
+            KeepOne([.. normalTrackList.OfType<SubtitleProps>()], tracks => tracks[0]);
         }
+
+        // A kept track takes over the Default flag, else a player can start in another language
+        // A lone track of its type needs no Default flag
+        List<TrackProps> keptList = selectMediaProps.Selected.GetTrackList();
+        defaultList
+            .FindAll(item => keptList.Count(track => track.GetType() == item.GetType()) > 1)
+            .ForEach(item => item.Flags |= TrackProps.FlagsType.Default);
 
         // We should have at least one of each kind of track, if any exists
         Debug.Assert(selectMediaProps.Selected.Video.Count > 0 || mkvMergeProps.Video.Count == 0);
@@ -3623,6 +3622,21 @@ public class ProcessFile
         // NotSelected is Remove
         selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Remove);
         return selectMediaProps;
+
+        void KeepOne(List<TrackProps> tracks, Func<List<TrackProps>, TrackProps> selectKeeper)
+        {
+            if (tracks.Count == 0)
+            {
+                return;
+            }
+
+            TrackProps keeper = selectKeeper(tracks);
+            selectMediaProps.Move(keeper, true);
+            if (tracks.Exists(track => track.Flags.HasFlag(TrackProps.FlagsType.Default)))
+            {
+                defaultList.Add(keeper);
+            }
+        }
     }
 
     private static bool HasKindFlag(TrackProps trackProps) =>

@@ -135,7 +135,8 @@
     "DefaultLanguage": "en",
     // Remove tracks if track language is not in KeepLanguages
     "RemoveUnwantedLanguageTracks": false,
-    // Remove duplicate tracks of the same type, language, and flags other than Default
+    // Remove duplicate tracks of the same type and language
+    // Tracks with a flag other than Default, such as forced or commentary, are always kept
     // Audio tracks will use PreferredAudioFormats to select the preferred audio track
     "RemoveDuplicateTracks": false,
     // Remove tags, titles, and attachments

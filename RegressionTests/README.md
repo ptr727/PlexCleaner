@@ -199,10 +199,10 @@ python3 synthetic/synthesize.py --corpus corpus                       # every co
 
 Pick the detections a fixture must reproduce, build a candidate, then **validate by processing it through the PlexCleaner image** and confirming its detections and State -- the same prove-equivalence idea the reduced corpus uses. Iterate the construction against the log until it matches the target. The builders encode what actually triggers each detection (verified this way):
 
-- **Duplicate tracks** -- the dedup keeps every *flagged* track and only dedups the rest by preferred codec, so a duplicate pair must be **unflagged** and in a keep language.
+- **Duplicate tracks** -- two tracks of one type in a keep language, with **no flag other than `Default`**. The dedup keeps every track with another flag, and one of the rest by preferred codec.
 - **Track flags to be set** -- a title-implied flag (SDH / CC / Commentary / Forced) that is not set as an actual flag (e.g. a subtitle titled "Forced" without the forced flag).
 - **Unwanted language tracks** -- a language not in `KeepLanguages` and not the original.
-- **Redundant Default flags** -- two or more tracks of a type flagged default.
+- **Redundant Default flags** -- two or more tracks of a type flagged default, in different languages so the dedup keeps them.
 - **Extra video tracks** -- a second video stream.
 - **Tags** -- mkvmerge statistics tags plus a container title.
 - **HDR survives remux** -- the HDR SEI is copied through an mkvmerge remux; pairing it with a removable track (above) forces the remux, so the fixture guards HDR passthrough during cleanup.

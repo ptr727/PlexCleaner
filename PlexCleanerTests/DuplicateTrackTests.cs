@@ -65,6 +65,41 @@ public sealed class DuplicateTrackTests : IDisposable
             .Should()
             .BeEquivalentTo([2L, 3L]);
 
+    [Theory]
+    [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.None, true, false)]
+    [InlineData(TrackProps.FlagsType.Default, TrackProps.FlagsType.None, true, true)]
+    [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Default, true, true)]
+    [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Default, false, false)]
+    public void KeptTrack_TakesOverTheDefaultFlagBesideAnotherTrack(
+        TrackProps.FlagsType first,
+        TrackProps.FlagsType second,
+        bool addCommentary,
+        bool expected
+    )
+    {
+        List<(string Format, TrackProps.FlagsType Flags)> audio =
+        [
+            ("AC-3", first),
+            ("AAC", second),
+        ];
+        List<TrackProps.FlagsType> subtitles = [first, second];
+        if (addCommentary)
+        {
+            audio.Add(("AAC", TrackProps.FlagsType.Commentary));
+            subtitles.Add(TrackProps.FlagsType.Commentary);
+        }
+
+        MediaProps kept = ProcessFile.FindDuplicateTracks(NewMediaProps(audio, subtitles)).Selected;
+
+        _ = kept.GetTrackList()
+            .FindAll(track => !track.Flags.HasFlag(TrackProps.FlagsType.Commentary))
+            .Should()
+            .HaveCount(2)
+            .And.OnlyContain(track =>
+                track.Flags.HasFlag(TrackProps.FlagsType.Default) == expected
+            );
+    }
+
     [Fact]
     public void OtherFlags_KeepTheTrackBesideTheNormalOne() =>
         FindKept(

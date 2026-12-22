@@ -737,7 +737,8 @@ flowchart TD
   D0["RemoveDuplicateTracksAsync(): RemoveDuplicateTracks option"] --> D1["FindDuplicateTracks(): for each IETF language"]
   D1 --> D2["Keep every track with a flag other than Default"]
   D2 --> D3["Of the other tracks, keep the first video, the preferred audio, and the first subtitle"]
-  D3 --> RM{"Anything to remove?"}
+  D3 --> D4["A kept track takes over the Default flag of a removed one, unless it is the only track of its type"]
+  D4 --> RM{"Anything to remove?"}
   RM -->|no| OK(["Continue"])
   RM -->|yes| RX["Convert.ReMuxToMkvAsync() with the kept tracks, sets ReMuxed, RefreshAsync()"]
 ```
@@ -1203,6 +1204,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 - Preferred audio codec selection via `FindPreferredAudio()`
 - Keeps every track with a flag other than `Default`, plus one other track of each type, per language
 - `Default` does not count, since `RepairDefaultFlagsAsync()` can clear it, and the next run would then remove the track
+- The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type
 
 **Language Mismatches:**
 
