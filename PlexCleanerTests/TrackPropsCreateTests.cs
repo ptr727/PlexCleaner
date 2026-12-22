@@ -83,6 +83,7 @@ public class TrackPropsCreateTests
     [InlineData("Reinforced", TrackProps.FlagsType.None)]
     [InlineData("English [CC]", TrackProps.FlagsType.HearingImpaired)]
     [InlineData("English-cc", TrackProps.FlagsType.HearingImpaired)]
+    [InlineData("\u4E2D\u6587CC\u5B57\u5E55", TrackProps.FlagsType.HearingImpaired)]
     [InlineData("SDH1", TrackProps.FlagsType.HearingImpaired)]
     [InlineData("Director's Commentary", TrackProps.FlagsType.Commentary)]
     [InlineData("Forced_SDH", TrackProps.FlagsType.Forced | TrackProps.FlagsType.HearingImpaired)]
@@ -98,6 +99,7 @@ public class TrackPropsCreateTests
         _ = props.Create(track).Should().BeTrue();
 
         _ = props.Flags.Should().Be(flags);
+        _ = props.TitleFlags.Should().Be(flags);
         _ = props.TitleContainsFlag().Should().Be(flags != TrackProps.FlagsType.None);
     }
 

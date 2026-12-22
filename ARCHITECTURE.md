@@ -147,7 +147,7 @@ Critical performance feature - DO NOT break compatibility:
 
 - Only MkvMerge reports IETF tags, and a missing one is derived from the ISO 639-2B tag
 - MkvMerge normalizes to IETF tags when `SetIetfLanguageTags` enabled
-- HandBrake drops the track flags and marks the tracks default on its own. `MkvPropEditTool.RestoreTrackFlagsAsync()` sets the original flags on the video and audio tracks, and clears a default flag the original did not set. The subtitle tracks come from the original with their flags.
+- HandBrake drops the track flags and marks the tracks default on its own. `MkvPropEditTool.RestoreTrackFlagsAsync()` sets the original flags on the video and audio tracks, and clears a default flag the original did not set. It leaves out a flag that only the title implies. The subtitle tracks come from the original with their flags.
 - FfMpeg and HandBrake drop the IETF tags when they write a file. Each of their rewrites restores the tags with MkvPropEdit before the output replaces the original, from the original input's track list. `Convert.RestoreLanguageTagsAsync()` first checks that the output keeps each track's number, type, and ISO 639-2B tag. Otherwise the rewrite fails, and the original stays. A video track the rewrite writes as `und` passes, since HandBrake writes it that way and the restore sets it. A HandBrake output holds the video, then the audio, then the subtitle tracks, so `GetHandBrakeTrackOrder()` numbers copies of the tags that way. The FfMpeg remux fallback restores them only for a Matroska input, since another container carries no IETF tags.
 - FFprobe uses tag metadata which may differ from track metadata
 - Track validation: Checks ISO/IETF consistency, sets error states for mismatches
@@ -507,19 +507,19 @@ flowchart TD
 flowchart TD
   D0["RemoveCoverArtAsync()"] --> D1{"Any tool reports cover art?"}
   D1 -->|no| DOK(["Continue"])
-  D1 -->|yes| D14{"Every MkvMerge video track reads as cover art?"}
-  D14 -->|yes| DOK
-  D14 -->|no| D2{"Cover art remained after an earlier removal, and MkvMerge reports none?"}
+  D1 -->|yes| D14{"MkvMerge video track reads as cover art?"}
+  D14 -->|yes| D15{"FfProbe or MediaInfo reports more video tracks?"}
+  D15 -->|no| DOK
+  D15 -->|yes| D16["RemoveAttachmentsAsync()"]
+  D16 --> DOK
+  D14 -->|no| D2{"Cover art remained after an earlier removal?"}
   D2 -->|yes| DOK
   D2 -->|no| D3{"ReMux option on?"}
   D3 -->|no| DF(["Fail"])
-  D3 -->|yes| D4{"MkvMerge reports cover art?"}
-  D4 -->|yes| D5["RemoveCoverArtMkvMergeAsync(): remux without the first cover art track, sets ReMuxed and RemovedCoverArt"]
-  D4 -->|no| D6
-  D5 --> D6{"FfProbe reports cover art?"}
+  D3 -->|yes| D6{"FfProbe reports cover art?"}
   D6 -->|yes| D7["RemoveCoverArtFfProbeAsync(): RemoveAttachmentsAsync(), then RemoveTagsAsync() ignoring the option when FfProbe still reports it"]
   D6 -->|no| D8
-  D7 --> D8{"MediaInfo reports cover art and MkvMerge does not?"}
+  D7 --> D8{"MediaInfo reports cover art?"}
   D8 -->|yes| D9["RemoveCoverArtMediaInfoAsync(): RemoveAttachmentsAsync()"]
   D8 -->|no| D12
   D9 --> D10{"MediaInfo still reports cover art?"}
@@ -531,7 +531,7 @@ flowchart TD
   D13 --> DOK
 ```
 
-A Motion JPEG video, such as a camera recording, reads as cover art. A file whose video tracks all read that way keeps them, since removing them would leave no video.
+A Motion JPEG video, such as a camera recording, reads as cover art. A file whose one video track reads that way keeps it, since removing it would leave no video. FfProbe and MediaInfo can count an attached image as a second video track, so the attachments are then removed.
 
 A file that keeps cover art after a removal carries `RemovedCoverArt`. The cleanup re-run of the same run then skips the removal while only FfProbe or MediaInfo reports cover art. With `UseSidecarFiles` on, a later run skips it too.
 

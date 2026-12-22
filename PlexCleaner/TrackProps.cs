@@ -80,6 +80,9 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
     public bool HasErrors { get; set; }
     public FlagsType Flags { get; set; } = FlagsType.None;
 
+    // The part of Flags the title implies and the file does not set
+    public FlagsType TitleFlags { get; private set; } = FlagsType.None;
+
     // Required
     // Format = track.Codec;
     // Codec = track.Properties.CodecId;
@@ -770,6 +773,7 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
                 HasErrors = true;
                 Actions |= ActionsType.SetFlags;
                 Flags |= item.Flag;
+                TitleFlags |= item.Flag;
                 Log.Debug(
                     "{Parser} : {Type} : Setting track Flag from Title : Title: {Title}, Flag: {Flag}, Actions: {Actions} : {FileName}",
                     Parent.Parser,
@@ -783,10 +787,11 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
         });
 
     // A flag name inside a longer word is not a flag, e.g. CC in Occitan
+    // Only Latin letters extend a word, a title in another script joins the flag with no space
     private bool TitleContainsWord(string word) =>
         Regex.IsMatch(
             Title,
-            $@"(?<!\p{{L}}){word}(?!\p{{L}})",
+            $@"(?<![A-Za-z\u00C0-\u024F]){word}(?![A-Za-z\u00C0-\u024F])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
         );
 

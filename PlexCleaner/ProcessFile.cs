@@ -640,9 +640,11 @@ public class ProcessFile
                 return false;
             }
             (removeErrors, remuxErrors, setLanguageErrors) = GetRemuxErrors();
-            if (!removeErrors && !remuxErrors && !setLanguageErrors)
+            if (!removeErrors)
             {
-                return true;
+                // Another remux of every track would not fix what this one did not
+                return (!remuxErrors && !setLanguageErrors)
+                    || await SetVerifyFailedAsync("remuxing", killToken, stopToken);
             }
         }
 
@@ -1188,17 +1190,22 @@ public class ProcessFile
         }
 
         // A Motion JPEG video reads as cover art, removing it would leave no video
-        if (MkvMergeProps.Video.Count > 0 && MkvMergeProps.Video.TrueForAll(item => item.CoverArt))
+        if (MkvMergeProps.HasCovertArt())
         {
             Log.Information(
                 "Keeping video that reads as Cover Art, no other video track : {FileName}",
                 FileInfo.FullName
             );
-            return true;
+
+            // An attached image that another tool counts as a video track fails the track count check
+            return (
+                    FfProbeProps.Video.Count <= MkvMergeProps.Video.Count
+                    && MediaInfoProps.Video.Count <= MkvMergeProps.Video.Count
+                ) || await RemoveAttachmentsAsync(killToken, stopToken);
         }
 
         // Cover art that remained after removing it is not removed again, else every run edits the file
-        if (_coverArtRemains == true && !MkvMergeProps.HasCovertArt())
+        if (_coverArtRemains == true)
         {
             Log.Information(
                 "Cover Art remains after removing, not removing again : {FileName}",
@@ -1218,17 +1225,7 @@ public class ProcessFile
             return false;
         }
 
-        // Cover art can be detected by MediaInfo or FfMpeg or MkvMerge
-        // Process MkvMerge first, sometimes FfProbe detects attachments, and sometimes it detects video streams
-
-        // Any MkvMergeInfo cover art
-        if (
-            MkvMergeProps.HasCovertArt() && !await RemoveCoverArtMkvMergeAsync(killToken, stopToken)
-        )
-        {
-            // Error
-            return false;
-        }
+        // MkvMerge reports one video track here, and it is not cover art
 
         // Any FfProbe cover art
         if (FfProbeProps.HasCovertArt() && !await RemoveCoverArtFfProbeAsync(killToken, stopToken))
@@ -1256,8 +1253,7 @@ public class ProcessFile
 
         // Warn once, the state stops later runs from removing it again
         Log.Warning(
-            "Cover Art remains after removing : MkvMerge: {MkvMerge}, FfProbe: {FfProbe}, MediaInfo: {MediaInfo} : {FileName}",
-            MkvMergeProps.HasCovertArt(),
+            "Cover Art remains after removing : FfProbe: {FfProbe}, MediaInfo: {MediaInfo} : {FileName}",
             FfProbeProps.HasCovertArt(),
             MediaInfoProps.HasCovertArt(),
             FileInfo.FullName
@@ -1272,8 +1268,8 @@ public class ProcessFile
         CancellationToken stopToken
     )
     {
-        // MkvMerge has no track for this cover art, MkvMerge cover art is removed by track
-        if (!MediaInfoProps.HasCovertArt() || MkvMergeProps.HasCovertArt())
+        // Any MediaInfo cover art
+        if (!MediaInfoProps.HasCovertArt())
         {
             // Nothing to do
             return true;
@@ -1350,66 +1346,6 @@ public class ProcessFile
 
         // Done
         return true;
-    }
-
-    public async Task<bool> RemoveCoverArtMkvMergeAsync(
-        CancellationToken killToken,
-        CancellationToken stopToken
-    )
-    {
-        // Any MkvMergeInfo cover art
-        if (!MkvMergeProps.HasCovertArt())
-        {
-            // No cover art
-            return true;
-        }
-
-        // Detected: cover art present
-        Log.Warning(
-            "Cover Art detected : Format: {Format} : {FileName}",
-            MkvMergeProps.Video.First(item => item.CoverArt).Format,
-            FileInfo.FullName
-        );
-
-        // Already removed?
-        if (_sidecarFile.State.HasFlag(SidecarFile.StatesType.RemovedCoverArt))
-        {
-            Log.Warning("Cover Art re-detected after removing : {FileName}", FileInfo.FullName);
-        }
-
-        // Select all tracks with cover art
-        // Use MkvMerge for cover art logic
-        // Selected is Keep
-        // NotSelected is Remove
-        SelectMediaProps selectMediaProps = new(MkvMergeProps, true);
-        // First() will throw if not found
-        selectMediaProps.Move(MkvMergeProps.Video.First(item => item.CoverArt), false);
-
-        // There must be something left to keep
-        Debug.Assert(selectMediaProps.Selected.Count > 0);
-        selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Remove);
-
-        Log.Information("Removing Cover Art from media file : {FileName}", FileInfo.FullName);
-        selectMediaProps.WriteLine("Keep", "Remove");
-
-        // ReMux and only keep the selected tracks
-        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
-            FileInfo.FullName,
-            selectMediaProps,
-            killToken,
-            stopToken
-        );
-        if (!success)
-        {
-            // Error
-            return false;
-        }
-
-        // Refresh
-        ChangeCount++;
-        _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        _sidecarFile.State |= SidecarFile.StatesType.RemovedCoverArt;
-        return await RefreshAsync(outputName, killToken, stopToken);
     }
 
     public async Task<bool> SetUnknownLanguageTracksAsync(

@@ -301,14 +301,36 @@ public sealed class CleanupStepRepeatTests : IDisposable
         _ = processFile.MediaInfoProps.HasCovertArt().Should().BeFalse();
     }
 
-    [Fact]
-    public async Task RemoveCoverArt_OnlyVideoIsMotionJpeg_KeepsIt()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RemoveCoverArt_OnlyVideoIsMotionJpeg_KeepsItAndRemovesAttachedImage(
+        bool attachedImage
+    )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+
+        // MediaInfo counts an attached image as a video track, and clearing the attachment removes it
         ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
-            mkvMerge: data => SetCoverArt(TrackNode(data, "video")),
-            mediaInfo: AddMediaInfoCoverArt
+            mkvMerge: data =>
+            {
+                SetCoverArt(TrackNode(data, "video"));
+                if (attachedImage)
+                {
+                    data["attachments"]!
+                        .AsArray()
+                        .Add(new JsonObject { ["content_type"] = "image/jpeg", ["id"] = 1 });
+                }
+            },
+            mediaInfo: data =>
+            {
+                if (attachedImage)
+                {
+                    AddMediaInfoCoverArt(data);
+                }
+            },
+            mkvPropEditBody: $"cp \"{_directory}/MediaInfoData.orig.json\" \"{_directory}/MediaInfoData.json\""
         );
 
         _ = (
@@ -319,8 +341,9 @@ public sealed class CleanupStepRepeatTests : IDisposable
         )
             .Should()
             .BeTrue();
-        _ = Calls.Should().BeEmpty();
-        _ = processFile.Modified.Should().BeFalse();
+        _ = Calls.Should().Equal(attachedImage ? ["mkvpropedit"] : []);
+        _ = processFile.Modified.Should().Be(attachedImage);
+        _ = processFile.VerifyMediaInfo().Should().BeTrue();
     }
 
     [Theory]
@@ -361,10 +384,12 @@ public sealed class CleanupStepRepeatTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
     public async Task RepairMetadataErrors_VobSubWithoutMuxingMode_RemovesOnlyWhenRemuxDoesNotFix(
-        bool remuxFixes
+        bool remuxFixes,
+        bool otherErrorRemains
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
@@ -379,7 +404,15 @@ public sealed class CleanupStepRepeatTests : IDisposable
             : ":";
         ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
-            mkvMerge: AddVobSub,
+            mkvMerge: data =>
+            {
+                AddVobSub(data);
+                if (otherErrorRemains)
+                {
+                    AudioProperties(data)["language"] = "und";
+                    AudioProperties(data)["language_ietf"] = "en";
+                }
+            },
             mediaInfo: data =>
             {
                 JsonObject vobSub = AddMediaInfoVobSub(data);
@@ -397,7 +430,7 @@ public sealed class CleanupStepRepeatTests : IDisposable
             )
         )
             .Should()
-            .BeTrue();
+            .Be(!otherErrorRemains);
 
         string[] remuxes = await File.ReadAllLinesAsync(
             arguments,
@@ -407,7 +440,10 @@ public sealed class CleanupStepRepeatTests : IDisposable
         _ = remuxes[0].Should().NotContain("--no-subtitles");
         _ = remuxes[^1].Contains("--no-subtitles").Should().Be(!remuxFixes);
         _ = processFile.MkvMergeProps.Subtitle.Should().HaveCount(remuxFixes ? 1 : 0);
-        _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.VerifyFailed);
+        _ = processFile
+            .State.HasFlag(SidecarFile.StatesType.VerifyFailed)
+            .Should()
+            .Be(otherErrorRemains);
     }
 
     [Fact]

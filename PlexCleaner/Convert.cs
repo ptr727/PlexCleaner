@@ -313,7 +313,7 @@ public static class Convert
         copy.Number = number;
         copy.Language = item.Language;
         copy.LanguageIetf = item.LanguageIetf;
-        copy.Flags = item.Flags;
+        copy.Flags = item.Flags & ~item.TitleFlags;
         return copy;
     }
 

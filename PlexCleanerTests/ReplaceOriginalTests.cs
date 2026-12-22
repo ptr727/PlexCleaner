@@ -102,6 +102,8 @@ public sealed class ReplaceOriginalTests : IDisposable
             }
         });
         processFile.MkvMergeProps.Audio[0].Flags = TrackProps.FlagsType.Commentary;
+        processFile.MkvMergeProps.Audio[0].Title = "Forced";
+        processFile.MkvMergeProps.Audio[0].SetFlagsFromTitle();
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
         _ = (
