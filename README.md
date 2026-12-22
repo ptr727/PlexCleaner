@@ -34,6 +34,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. It keeps `Verified`, so a verified file is not verified again.
 - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
 - With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. The next run retries an unmarked file. A cancel, a tool run that ends without a result, or a file the media tools cannot read leaves it unmarked. Run `createsidecar` on a marked file to process it again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
+- `PreferredAudioFormats` is best quality first by default, and `RemoveDuplicateTracks` keeps one audio track per language by that order.
+  - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
 - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
 - With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level.
 
@@ -524,6 +526,7 @@ Quick configuration examples for common use cases. Edit your `PlexCleaner.json` 
 One audio track is kept per language, and tracks flagged as commentary, forced, or similar are always kept.
 
 - An entry matches every format name that starts with it, and the longest matching entry applies. `dts` also matches `DTS-ES`, and `DTS-HD Master Audio` uses its own entry when listed.
+- `dts` therefore also accepts `DTS-HD` and `DTS:X` tracks when you remove their entries. If your equipment cannot play those tracks, remove `dts` too.
 - A track in a format that is not listed is kept only when its language has no listed format.
 - Between tracks of equal preference, the one with the most channels is kept, then the first in the file.
 - A removed track cannot be recovered, so check the order before you turn on `RemoveDuplicateTracks`.

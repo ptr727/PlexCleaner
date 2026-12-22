@@ -700,7 +700,7 @@ Every HandBrake run goes through `ConvertUsingHandBrakeAsync()`, which runs node
 
 ### Track Selection
 
-All of these steps read the MkvMerge track list, since only MkvMerge reports IETF language tags. The language steps run before the duplicate step, so a preferred format never keeps a track in an unwanted language.
+All of these steps read the MkvMerge track list, since only MkvMerge reports IETF language tags. The language steps run before the duplicate step, so the format decides only between tracks in a kept language. The one exception is a file with no audio in a kept language, where the preferred track of all audio is kept.
 
 `FindPreferredAudio()` picks one of several audio tracks. The `Default` flag plays no part.
 

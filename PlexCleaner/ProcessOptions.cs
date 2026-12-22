@@ -59,7 +59,7 @@ public record ProcessOptions1
     public string KeepLanguages { get; set; } = string.Empty;
 
     // v2 : Removed
-    // v1 -> v2 : CSV -> HashSet<string>
+    // v1 -> v2 : CSV -> List<string>
     [Obsolete("Removed in v2")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public string PreferredAudioFormats { get; set; } = string.Empty;

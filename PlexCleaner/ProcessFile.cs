@@ -3732,7 +3732,7 @@ public class ProcessFile
         return audioProps;
     }
 
-    // The longest entry the format starts with sets the rank, so DTS:X matches dts, and DTS-HD its own entry
+    // The longest entry the format starts with sets the rank, so DTS-ES matches dts, and DTS-HD its own entry
     private static int GetPreferredAudioRank(string format) =>
         Program
             .Config.ProcessOptions.PreferredAudioFormats.Index()
