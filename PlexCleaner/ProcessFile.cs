@@ -3229,6 +3229,12 @@ public class ProcessFile
             return true;
         }
 
+        // Setting an unchanged timestamp still raises a change event, and the monitor would never settle
+        if (File.GetLastWriteTimeUtc(FileInfo.FullName) == lastWriteTimeUtc)
+        {
+            return true;
+        }
+
         // Set modified timestamp
         File.SetLastWriteTimeUtc(FileInfo.FullName, lastWriteTimeUtc);
 

@@ -439,6 +439,156 @@ public sealed class MonitorTests : IDisposable
         }
     }
 
+    private string NewUnwantedFile(params string[] path)
+    {
+        string file = Path.Combine([_directory, .. path]);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, []);
+        return file;
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Leaves_A_Queued_Subfolder()
+    {
+        string settled = NewUnwantedFile("media", "settled.junk");
+        string copying = NewUnwantedFile("media", "season", "disc", "copying.junk");
+        string sibling = NewUnwantedFile("media", "season 2", "settled.junk");
+        string empty = NewEmptyFolder("media");
+        string target = Path.Combine(_directory, "media", "target");
+        _ = Directory.CreateDirectory(target);
+        Monitor monitor = new();
+        monitor.OnChanged(
+            Changed(WatcherChangeTypes.Changed, Path.Combine(_directory, "media", "season"))
+        );
+        monitor.OnChanged(Changed(WatcherChangeTypes.Created, target));
+
+        _ = (
+            await monitor.ProcessChangesAsync(
+                [Path.Combine(_directory, "media")],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = File.Exists(settled).Should().BeFalse();
+        _ = File.Exists(sibling).Should().BeFalse();
+        _ = File.Exists(copying).Should().BeTrue();
+        _ = Directory.Exists(empty).Should().BeFalse();
+        _ = Directory.Exists(target).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Processes_A_Settled_Subfolder_Of_A_Queued_Folder()
+    {
+        string settled = NewUnwantedFile("media", "season", "settled.junk");
+        Monitor monitor = new();
+        monitor.OnChanged(Changed(WatcherChangeTypes.Changed, Path.Combine(_directory, "media")));
+
+        _ = (
+            await monitor.ProcessChangesAsync(
+                [Path.Combine(_directory, "media", "season")],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = File.Exists(settled).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Nested_Folders_Process_A_File_Once()
+    {
+        string file = NewUnwantedFile("media", "season", "movie.junk");
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            _ = await new Monitor().ProcessChangesAsync(
+                [Path.Combine(_directory, "media"), Path.Combine(_directory, "media", "season")],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        _ = File.Exists(file).Should().BeFalse();
+        _ = LogCapture.Messages(events, LogEventLevel.Error).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Folders_Differing_In_Case_Are_Queued_Separately_On_Linux()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs case-sensitive paths");
+        string lower = Path.Combine(_directory, "media");
+        string upper = Path.Combine(_directory, "Media");
+        _ = Directory.CreateDirectory(lower);
+        _ = Directory.CreateDirectory(upper);
+        Monitor monitor = new();
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+        {
+            monitor.OnChanged(Changed(WatcherChangeTypes.Created, lower));
+            monitor.OnChanged(Changed(WatcherChangeTypes.Created, upper));
+        });
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Count(message => message.Contains(QueuedMessage))
+            .Should()
+            .Be(2);
+    }
+
+    [Fact]
+    public async Task SetLastWriteTime_Unchanged_Raises_No_Change_Event()
+    {
+        string file = NewUnwantedFile("media", "movie.mkv");
+        bool restore = Program.Config.ProcessOptions.RestoreFileTimestamp;
+        Program.Config.ProcessOptions.RestoreFileTimestamp = true;
+        try
+        {
+            ProcessFile processFile = new(file);
+            using SemaphoreSlim changed = new(0);
+            using FileSystemWatcher watcher = new(Path.GetDirectoryName(file)!);
+            watcher.NotifyFilter = NotifyFilters.LastWrite;
+            List<string> changes = [];
+            watcher.Changed += (_, e) =>
+            {
+                lock (changes)
+                {
+                    changes.Add(e.Name!);
+                }
+                _ = changed.Release();
+            };
+            watcher.EnableRaisingEvents = true;
+
+            _ = (
+                await processFile.SetLastWriteTimeUtcAsync(
+                    processFile.FileInfo.LastWriteTimeUtc,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeTrue();
+
+            // Events arrive in order, so the marker's event proves an earlier one would have arrived
+            string marker = Path.Combine(Path.GetDirectoryName(file)!, "marker");
+            await File.WriteAllTextAsync(marker, "x", TestContext.Current.CancellationToken);
+            _ = (await changed.WaitAsync(s_bound, TestContext.Current.CancellationToken))
+                .Should()
+                .BeTrue();
+            lock (changes)
+            {
+                _ = changes.Should().OnlyContain(name => name == "marker");
+            }
+        }
+        finally
+        {
+            Program.Config.ProcessOptions.RestoreFileTimestamp = restore;
+        }
+    }
+
     [Fact]
     public async Task ProcessChanges_Stopped_Returns_False()
     {

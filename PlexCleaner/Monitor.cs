@@ -6,7 +6,9 @@ public class Monitor
 
     private readonly Dictionary<string, DateTime> _watchFolders =
     [
-        with(StringComparer.OrdinalIgnoreCase),
+        with(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+        ),
     ];
 
     private readonly Lock _watchLock = new();
@@ -261,8 +263,15 @@ public class Monitor
                 continue;
             }
             directoryList.AddRange(directories);
-            fileList.AddRange(files);
+            fileList.AddRange(files.Where(file => !IsInQueuedSubfolder(file, folder)));
         }
+
+        // Settled folders can nest, so a file or a folder can be listed twice
+        directoryList =
+        [
+            .. directoryList.Where(folder => !HasParentFolder(folder, directoryList.Contains)),
+        ];
+        fileList = [.. fileList.Distinct()];
         if (directoryList.Count == 0)
         {
             return true;
@@ -276,10 +285,44 @@ public class Monitor
         }
 
         // Delete empty folders
-        _ = Process.DeleteEmptyFolders(directoryList, stopToken);
+        _ = Process.DeleteEmptyFolders(directoryList, stopToken, IsQueued);
 
         // Done
         return !stopToken.IsCancellationRequested;
+    }
+
+    private bool IsQueued(string folder)
+    {
+        lock (_watchLock)
+        {
+            return _watchFolders.ContainsKey(folder);
+        }
+    }
+
+    // A subfolder still in the queue has not settled, and processes its own files once it has
+    private bool IsInQueuedSubfolder(string fileName, string settledFolder)
+    {
+        string topFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(settledFolder));
+        string? folder = Path.GetDirectoryName(fileName);
+        while (!string.IsNullOrEmpty(folder) && folder != topFolder)
+        {
+            if (IsQueued(folder))
+            {
+                return true;
+            }
+            folder = Path.GetDirectoryName(folder);
+        }
+        return false;
+    }
+
+    private static bool HasParentFolder(string path, Func<string, bool> isMatch)
+    {
+        string? folder = Path.GetDirectoryName(path);
+        while (!string.IsNullOrEmpty(folder) && !isMatch(folder))
+        {
+            folder = Path.GetDirectoryName(folder);
+        }
+        return !string.IsNullOrEmpty(folder);
     }
 
     internal void OnChanged(FileSystemEventArgs e)
