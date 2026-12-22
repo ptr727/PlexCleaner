@@ -265,4 +265,116 @@ public sealed class MonitorTests : IDisposable
             .Should()
             .ContainSingle(message => message.Contains(QueuedMessage) && message.Contains(media));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Unreadable_Path_Delays_Its_Folder_And_Monitoring_Continues(bool denyFile)
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
+            "The test needs file modes that deny access"
+        );
+        string denied = Path.Combine(_directory, "denied");
+        _ = Directory.CreateDirectory(denied);
+        string file = Path.Combine(denied, "movie.mkv");
+        File.WriteAllBytes(file, []);
+        string empty = NewEmptyFolder("other");
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        monitor.OnChanged(Changed(WatcherChangeTypes.Created, denied));
+        string target = denyFile ? file : denied;
+        UnixFileMode mode = File.GetUnixFileMode(target);
+        File.SetUnixFileMode(target, UnixFileMode.None);
+        try
+        {
+            using CancellationTokenSource cancelSource = new();
+            Task<bool> monitorTask = monitor.MonitorFoldersAsync(
+                [Path.Combine(_directory, "other")],
+                CancellationToken.None,
+                cancelSource.Token
+            );
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            monitor.OnChanged(
+                Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "other"))
+            );
+            _ = SpinWait.SpinUntil(
+                () => !Directory.Exists(empty) || monitorTask.IsCompleted,
+                s_bound
+            );
+            await cancelSource.CancelAsync();
+
+            _ = (await monitorTask).Should().BeTrue();
+            _ = Directory.Exists(empty).Should().BeFalse();
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, mode);
+        }
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Missing_Folder_Is_Skipped_And_The_Rest_Processed()
+    {
+        string empty = NewEmptyFolder("media");
+
+        _ = (
+            await Monitor.ProcessChangesAsync(
+                [Path.Combine(_directory, "missing"), Path.Combine(_directory, "media")],
+                TestContext.Current.CancellationToken,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = Directory.Exists(empty).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Empty_Folder_Delete_Failure_Does_Not_End_Monitoring()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
+            "The test needs file modes that deny access"
+        );
+        string empty = NewEmptyFolder("media");
+        string media = Path.Combine(_directory, "media");
+        UnixFileMode mode = File.GetUnixFileMode(media);
+        File.SetUnixFileMode(media, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            _ = (
+                await Monitor.ProcessChangesAsync(
+                    [media],
+                    TestContext.Current.CancellationToken,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeTrue();
+            _ = Directory.Exists(empty).Should().BeTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(media, mode);
+        }
+    }
+
+    [Fact]
+    public async Task ProcessChanges_Stopped_Returns_False()
+    {
+        string empty = NewEmptyFolder("media");
+
+        _ = (
+            await Monitor.ProcessChangesAsync(
+                [Path.Combine(_directory, "media")],
+                CancellationToken.None,
+                new CancellationToken(true)
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = Directory.Exists(empty).Should().BeTrue();
+    }
 }

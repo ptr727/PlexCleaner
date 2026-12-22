@@ -745,7 +745,6 @@ public static class Process
         [
             .. resultsJson.Results.Results.Where(item => !item.Result),
         ];
-        Log.Logger.LogOverrideContext().Information("Error files : {Count}", errorResults.Count);
         errorResults.ForEach(item =>
             Log.Logger.LogOverrideContext()
                 .Information(

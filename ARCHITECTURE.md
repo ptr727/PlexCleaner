@@ -163,7 +163,7 @@ Critical performance feature - DO NOT break compatibility:
 **Processing logic:**
 
 - Files must "settle" (no changes for `SettleTime`, 60 seconds by default) before processing
-- Files must be readable (not being written) before processing
+- Files must be readable (not being written) before processing, and a folder holding one that is not waits another settle time
 - Cleanup: deletes empty folders when `DeleteEmptyFolders` is on, see [Run Flow][run-flow]
 - Pre-process: Optional initial scan of all monitored folders on startup
 
@@ -257,7 +257,7 @@ flowchart TD
 
 `Process.ProcessFilesAsync()` logs a failed write of the settings file or the results file as an error and carries on. The `process` command still runs `DeleteEmptyFolders()`, then returns 1.
 
-`Monitor.ProcessChangesAsync()` runs the same `GetFiles()`, `ProcessFilesAsync()` and `DeleteEmptyFolders()` sequence for each batch of folders that have been quiet for the settle time. A successful batch returns to the monitor loop, also after a failed settings or results write. A failure ends the loop, and the monitor command then exits with 1. A watcher error or an exception in a watcher callback is a fault and exits with 1. A signal ends the loop and the command exits by the signal.
+`Monitor.ProcessChangesAsync()` runs the same `GetFiles()`, `ProcessFilesAsync()` and `DeleteEmptyFolders()` sequence for each batch of folders that have been quiet for the settle time. A successful batch returns to the monitor loop, also after a failed settings or results write. A folder that cannot be listed is skipped, and a failed empty folder delete is logged. Neither ends the loop. A file processing failure outside the per-file handling ends the loop, and the monitor command then exits with 1. A watcher error or an exception in a watcher callback is a fault and exits with 1. A signal ends the loop and the command exits by the signal.
 
 ### Dispatch and Results
 

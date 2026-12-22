@@ -43,6 +43,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A requested stop marks a tool run cancelled, and any other signal death or non-zero exit is a tool failure. The fixed 100 ms wait that classified a tool the same Ctrl-C ended is removed.
     - The plugin contract moved to version 2. `IProcessPlugin.ProcessFile` became `ProcessFileAsync(fileName, killToken, stopToken)`, so a plugin built against version 1 fails to load and must be ported and rebuilt.
     - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
+    - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before.
+    - The `process` summary logs the `Error files` count once.
     - The `custom` command exits with 1 when a plugin fails any file. It exited with 0 before. `process` and the other per-file commands still exit with 0 on per-file errors.
     - The settings, settings schema, sidecar, results, and tool information files are written to a temporary file and renamed over the target. An interrupted write leaves the old content or the new, unless the file cannot be replaced and is written in place.
 - Version 3.23:

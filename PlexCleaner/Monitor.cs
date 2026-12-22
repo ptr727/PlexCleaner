@@ -136,12 +136,7 @@ public class Monitor
                         }
 
                         // All files in folder must be readable, e.g. not being written to
-                        DirectoryInfo dirInfo = new(folder);
-                        if (
-                            !dirInfo
-                                .EnumerateFiles("*.*", SearchOption.TopDirectoryOnly)
-                                .All(IsFileReadable)
-                        )
+                        if (!AreFilesReadable(folder))
                         {
                             Log.Information(
                                 "Files in folder are not readable, delaying processing : {Folder}",
@@ -196,6 +191,20 @@ public class Monitor
         }
     }
 
+    private static bool AreFilesReadable(string folder)
+    {
+        try
+        {
+            return new DirectoryInfo(folder)
+                .EnumerateFiles("*.*", SearchOption.TopDirectoryOnly)
+                .All(IsFileReadable);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static bool IsFileReadable(FileInfo fileInfo)
     {
         try
@@ -209,7 +218,7 @@ public class Monitor
             stream.Close();
         }
         // Only handle expected IO exceptions
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return false;
         }
@@ -223,13 +232,29 @@ public class Monitor
     )
     {
         // Get file and directory list
-        (bool success, List<string> directoryList, List<string> fileList) = ProcessDriver.GetFiles(
-            folderList,
-            stopToken
-        );
-        if (!success)
+        List<string> directoryList = [];
+        List<string> fileList = [];
+        foreach (string folder in folderList)
         {
-            return false;
+            (bool success, List<string> directories, List<string> files) = ProcessDriver.GetFiles(
+                [folder],
+                stopToken
+            );
+            if (stopToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            if (!success)
+            {
+                Log.Warning("Folder cannot be listed, skipping : {Folder}", folder);
+                continue;
+            }
+            directoryList.AddRange(directories);
+            fileList.AddRange(files);
+        }
+        if (directoryList.Count == 0)
+        {
+            return true;
         }
         directoryList.ForEach(item => Log.Information("Processing changes in : {Folder}", item));
 
@@ -240,13 +265,10 @@ public class Monitor
         }
 
         // Delete empty folders
-        if (!Process.DeleteEmptyFolders(directoryList, stopToken))
-        {
-            return false;
-        }
+        _ = Process.DeleteEmptyFolders(directoryList, stopToken);
 
         // Done
-        return true;
+        return !stopToken.IsCancellationRequested;
     }
 
     internal void OnChanged(FileSystemEventArgs e)

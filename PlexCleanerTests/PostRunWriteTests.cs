@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using PlexCleaner;
+using Serilog.Events;
 using Xunit;
 
 namespace PlexCleanerTests;
@@ -86,6 +87,26 @@ public sealed class PostRunWriteTests : IDisposable
         );
 
         _ = Process.FinishProcessing(resultsJson).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProcessFiles_Summary_LogsTheErrorCountOnce()
+    {
+        Program.Options.ResultsFile = string.Empty;
+        Program.Config.VerifyOptions.RegisterInvalidFiles = false;
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            _ = await Process.ProcessFilesAsync(
+                [],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle(message => message.StartsWith("Error files", StringComparison.Ordinal));
     }
 
     [Fact]
