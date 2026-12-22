@@ -101,6 +101,7 @@ public sealed class ReplaceOriginalTests : IDisposable
                 Drop(identify, "audio");
             }
         });
+        processFile.MkvMergeProps.Audio[0].Flags = TrackProps.FlagsType.Commentary;
         processFile.FfProbeProps.Video[0].Interlaced = true;
 
         _ = (
@@ -118,7 +119,8 @@ public sealed class ReplaceOriginalTests : IDisposable
         {
             _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
                 .Should()
-                .Contain($" --edit track:@{video.Number} --set language={video.LanguageAny} ");
+                .Contain($" --edit track:@{video.Number} --set language={video.LanguageAny} ")
+                .And.Contain(" --edit track:@2 --set flag-commentary=1 --set flag-default=0");
             _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
                 .Should()
                 .StartWith("mkvmerge");
@@ -203,7 +205,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         return processFile;
     }
 
-    // Each fake writes its tool name into every argument matching the patterns, MkvPropEdit logs the file it edits
+    // Each fake writes its tool name into every argument matching the patterns, MkvPropEdit logs each edit
     private string WriteFakeTools(string tempOutputs, int propEditExit, int mkvMergeExit = 0)
     {
         string write =
@@ -215,7 +217,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         );
         FakeTools.WriteScript(Tools.HandBrake.GetToolPath(), write);
         string mkvPropEdit = Tools.MkvPropEdit.GetToolPath();
-        FakeTools.WriteScript(mkvPropEdit, $"echo \"$@\" > \"$0.log\"\nexit {propEditExit}\n");
+        FakeTools.WriteScript(mkvPropEdit, $"echo \"$@\" >> \"$0.log\"\nexit {propEditExit}\n");
         return mkvPropEdit + ".log";
     }
 

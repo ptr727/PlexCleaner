@@ -38,7 +38,7 @@ public class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subtitl
             && string.IsNullOrEmpty(track.MuxingMode)
         )
         {
-            // Set track error and recommend remove, remux does not fix this error
+            // Recommend remove, applied only when a remux does not fix this error
             HasErrors = true;
             State = StateType.Remove;
             Log.Warning(

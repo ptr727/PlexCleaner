@@ -607,6 +607,45 @@ public class ProcessFile
             return true;
         }
 
+        // Detected: metadata errors requiring a remux
+        Log.Warning(
+            "Metadata errors detected : Remove: {Remove}, ReMux: {ReMux}, SetLanguage: {SetLanguage} : {FileName}",
+            removeErrors,
+            remuxErrors,
+            setLanguageErrors,
+            FileInfo.FullName
+        );
+
+        // A remux can fix a track that would be removed, so keep all tracks first
+        if (removeErrors)
+        {
+            Log.Information("Remux to repair metadata errors : {FileName}", FileInfo.FullName);
+            (bool remuxed, string remuxName) = await Convert.ReMuxToMkvAsync(
+                FileInfo.FullName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            );
+            if (!remuxed)
+            {
+                // Error
+                return false;
+            }
+
+            // Refresh
+            ChangeCount++;
+            _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
+            if (!await RefreshAsync(remuxName, killToken, stopToken))
+            {
+                return false;
+            }
+            (removeErrors, remuxErrors, setLanguageErrors) = GetRemuxErrors();
+            if (!removeErrors && !remuxErrors && !setLanguageErrors)
+            {
+                return true;
+            }
+        }
+
         // Start with keeping all tracks
         // Selected is Keep
         // NotSelected is Remove
@@ -627,15 +666,6 @@ public class ProcessFile
         selectMediaProps.Move(mkvMergeRemoveList, false);
 
         // Do not call SetState() on items that are not in scope, further processing is done by state
-
-        // Detected: metadata errors requiring a remux
-        Log.Warning(
-            "Metadata errors detected : Remove: {Remove}, ReMux: {ReMux}, SetLanguage: {SetLanguage} : {FileName}",
-            removeErrors,
-            remuxErrors,
-            setLanguageErrors,
-            FileInfo.FullName
-        );
 
         // ReMux the file
         Log.Information("Remux to repair metadata errors : {FileName}", FileInfo.FullName);
@@ -713,8 +743,12 @@ public class ProcessFile
         // NotSelected is Remove
         SelectMediaProps selectMediaProps = new(MkvMergeProps, true);
 
-        // Remove all but first video track
-        List<VideoProps> mkvMergeRemoveList = [.. MkvMergeProps.Video.Skip(1)];
+        // Remove all but the first video track that is not cover art
+        VideoProps keepVideo = MkvMergeProps.Video.Find(item => !item.CoverArt)
+            ?? MkvMergeProps.Video[0];
+        List<VideoProps> mkvMergeRemoveList = MkvMergeProps.Video.FindAll(item =>
+            item != keepVideo
+        );
         mkvMergeRemoveList.ForEach(item => item.State = TrackProps.StateType.Remove);
 
         // To be removed tracks
@@ -1150,6 +1184,16 @@ public class ProcessFile
         if (!AnyCoverArt())
         {
             // Nothing to do
+            return true;
+        }
+
+        // A Motion JPEG video reads as cover art, removing it would leave no video
+        if (MkvMergeProps.Video.Count > 0 && MkvMergeProps.Video.TrueForAll(item => item.CoverArt))
+        {
+            Log.Information(
+                "Keeping video that reads as Cover Art, no other video track : {FileName}",
+                FileInfo.FullName
+            );
             return true;
         }
 
@@ -2861,8 +2905,8 @@ public class ProcessFile
         return true;
     }
 
-    // HandBrake drops WebVTT subtitles, the IETF tags, and embedded closed captions
-    // It encodes without subtitles, MkvMerge merges the original subtitles back, and the tags are restored
+    // HandBrake drops WebVTT subtitles, the IETF tags, the track flags, and embedded closed captions
+    // It encodes without subtitles, MkvMerge merges the original subtitles back, and the tags and flags are restored
     private async Task<bool> ConvertUsingHandBrakeAsync(
         string outputName,
         bool deInterlace,
@@ -2926,10 +2970,14 @@ public class ProcessFile
             File.Delete(outputName);
             return false;
         }
+
+        // The subtitle tracks come from the original with their flags
+        MediaProps trackOrder = Convert.GetHandBrakeTrackOrder(MkvMergeProps);
         if (
-            !await Convert.RestoreLanguageTagsAsync(
+            !await Convert.RestoreLanguageTagsAsync(outputName, trackOrder, killToken, stopToken)
+            || !await Tools.MkvPropEdit.RestoreTrackFlagsAsync(
                 outputName,
-                Convert.GetHandBrakeTrackOrder(MkvMergeProps),
+                [.. trackOrder.Video, .. trackOrder.Audio],
                 killToken,
                 stopToken
             )

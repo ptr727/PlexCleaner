@@ -125,6 +125,36 @@ public partial class MkvPropEdit
                 && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
         }
 
+        // A new file marks tracks as default on its own, so a default flag that is not set is cleared
+        public async Task<bool> RestoreTrackFlagsAsync(
+            string fileName,
+            IEnumerable<TrackProps> trackList,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
+        {
+            // Build command line
+            Command command = GetBuilder()
+                .GlobalOptions(options => options.Default())
+                .InputOptions(options =>
+                {
+                    _ = options.InputFile(fileName).Default();
+                    foreach (TrackProps item in trackList)
+                    {
+                        _ = options
+                            .EditTrack(item.Number)
+                            .SetFlags(item.Flags)
+                            .ClearFlags(TrackProps.FlagsType.Default & ~item.Flags);
+                    }
+                })
+                .Build();
+
+            // Execute command
+            BufferedCommandResult? result = await ExecuteAsync(command, killToken, stopToken);
+            return result != null
+                && (result.ExitCode is 0 || LogFailedResult(result, fileName, stopToken));
+        }
+
         public async Task<bool> ClearDefaultFlagsAsync(
             string fileName,
             IEnumerable<TrackProps> trackList,

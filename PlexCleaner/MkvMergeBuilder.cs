@@ -45,6 +45,8 @@ public partial class MkvMerge
 
         public InputOptions NoAttachments() => Add("--no-attachments");
 
+        public InputOptions NoChapters() => Add("--no-chapters");
+
         public InputOptions NoButtons() => Add("--no-buttons");
 
         public InputOptions VideoTracks(string option) => Add("--video-tracks").Add(option);

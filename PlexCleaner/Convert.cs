@@ -296,25 +296,24 @@ public static class Convert
         MediaProps ordered = new(mediaProps.Parser, mediaProps.FileName);
         long number = 1;
         ordered.Video.AddRange(
-            mediaProps.Video.Select(item => CopyLanguage(new VideoProps(ordered), item, number++))
+            mediaProps.Video.Select(item => CopyTags(new VideoProps(ordered), item, number++))
         );
         ordered.Audio.AddRange(
-            mediaProps.Audio.Select(item => CopyLanguage(new AudioProps(ordered), item, number++))
+            mediaProps.Audio.Select(item => CopyTags(new AudioProps(ordered), item, number++))
         );
         ordered.Subtitle.AddRange(
-            mediaProps.Subtitle.Select(item =>
-                CopyLanguage(new SubtitleProps(ordered), item, number++)
-            )
+            mediaProps.Subtitle.Select(item => CopyTags(new SubtitleProps(ordered), item, number++))
         );
         return ordered;
     }
 
-    private static T CopyLanguage<T>(T copy, TrackProps item, long number)
+    private static T CopyTags<T>(T copy, TrackProps item, long number)
         where T : TrackProps
     {
         copy.Number = number;
         copy.Language = item.Language;
         copy.LanguageIetf = item.LanguageIetf;
+        copy.Flags = item.Flags;
         return copy;
     }
 

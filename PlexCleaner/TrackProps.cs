@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Serilog.Events;
 
 namespace PlexCleaner;
@@ -756,17 +757,14 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
 
     public bool TitleContainsFlag() =>
         // Title contains a flag
-        s_titleFlags.Any(item => Title.Contains(item.Name, StringComparison.OrdinalIgnoreCase));
+        s_titleFlags.Any(item => TitleContainsWord(item.Name));
 
     public void SetFlagsFromTitle() =>
         // Add flags based on flag presence in the title
         s_titleFlags.ForEach(item =>
         {
             // Set flag if present in the title
-            if (
-                Title.Contains(item.Name, StringComparison.OrdinalIgnoreCase)
-                && !Flags.HasFlag(item.Flag)
-            )
+            if (TitleContainsWord(item.Name) && !Flags.HasFlag(item.Flag))
             {
                 // Set track error state and recommend setting the track flags
                 HasErrors = true;
@@ -783,6 +781,14 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
                 );
             }
         });
+
+    // A flag name inside a longer word is not a flag, e.g. CC in Occitan
+    private bool TitleContainsWord(string word) =>
+        Regex.IsMatch(
+            Title,
+            $@"(?<!\p{{L}}){word}(?!\p{{L}})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+        );
 
     public static IEnumerable<FlagsType> GetFlags(FlagsType flagsType) =>
         Enum.GetValues<FlagsType>()

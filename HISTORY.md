@@ -33,6 +33,12 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A tool run ended by a cancel is logged as cancelled at warning level, rather than as a failed execution at error level.
   - Moved to .NET 11, in the Docker image and the release executables.
     - The release executables need the .NET 11 runtime installed.
+  - Fixed steps that removed or changed tracks they should keep.
+    - A file whose only video is Motion JPEG keeps it. It was removed as cover art before.
+    - A file with cover art ahead of its video keeps the video. The cover art was kept and the video removed before.
+    - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
+    - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
+    - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
   - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.
     - A second signal ends running tools at once, and a third ends the process at once without flushing the log.
