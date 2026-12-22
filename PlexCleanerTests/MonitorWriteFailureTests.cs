@@ -28,6 +28,7 @@ public sealed class MonitorWriteFailureTests : IDisposable
         Program.Options.ThreadCount = 1;
         Program.Options.ResultsFile = string.Empty;
         Process.s_ignoreListWritePending = false;
+        Process.s_ignoreListAdded.Clear();
 
         // A directory at the settings path makes the write throw
         Program.Options.SettingsFile = Path.Combine(_directory, "settings.json");
@@ -52,6 +53,7 @@ public sealed class MonitorWriteFailureTests : IDisposable
         Program.Options.SettingsFile = _settingsFile;
         Program.Options.ThreadCount = _threadCount;
         Process.s_ignoreListWritePending = false;
+        Process.s_ignoreListAdded.Clear();
         _toolInfos.ForEach(item => item.Tool.Info = item.Info);
         Directory.Delete(_directory, true);
     }

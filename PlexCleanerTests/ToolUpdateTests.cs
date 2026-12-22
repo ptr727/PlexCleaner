@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using AwesomeAssertions;
 using PlexCleaner;
 using Xunit;
@@ -96,6 +99,76 @@ public sealed class ToolUpdateTests : IDisposable
 
         _ = Names(toolFolder).Should().Equal("previous");
         _ = Names(_toolsRoot).Should().BeEquivalentTo("MkvToolNix", "SevenZip", "update-1.0.7z");
+    }
+
+    [Fact]
+    public async Task UpdateTool_LaterDownloadFails_KeepsTheEarlierRecord()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The stub tool is a shell script");
+        WriteSevenZip("MkvToolNix", exitCode: 0);
+        TaskCompletionSource<int> port = new();
+        Task server = ServeAsync(port, 2);
+        string url = $"http://127.0.0.1:{await port.Task}/";
+        string toolsFile = Path.Combine(_toolsRoot, "Tools.json");
+        ToolInfoJsonSchema toolInfoJson = new();
+        Task<bool> UpdateToolAsync(MediaTool tool, string fileName) =>
+            Tools.UpdateToolAsync(
+                tool,
+                new MediaToolInfo(tool)
+                {
+                    Version = "1.0",
+                    FileName = fileName,
+                    Url = url + fileName,
+                },
+                toolInfoJson,
+                toolsFile,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            );
+
+        _ = (await UpdateToolAsync(new MkvMerge.Tool(), "found.7z")).Should().BeTrue();
+        _ = (await UpdateToolAsync(new FfMpeg.Tool(), "missing.7z")).Should().BeFalse();
+
+        _ = ToolInfoJsonSchema
+            .FromFile(toolsFile)
+            .Tools.Should()
+            .ContainSingle()
+            .Which.ToolFamily.Should()
+            .Be(MediaTool.ToolFamily.MkvToolNix);
+        _ = Names(_toolsRoot).Should().BeEquivalentTo("MkvToolNix", "SevenZip", "Tools.json");
+        await server;
+    }
+
+    private static async Task ServeAsync(TaskCompletionSource<int> port, int requests)
+    {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        port.SetResult(((IPEndPoint)listener.LocalEndpoint).Port);
+        for (int i = 0; i < requests; i++)
+        {
+            using TcpClient client = await listener.AcceptTcpClientAsync(
+                TestContext.Current.CancellationToken
+            );
+            using StreamReader reader = new(client.GetStream());
+            string request = await reader.ReadLineAsync(TestContext.Current.CancellationToken)
+                ?? string.Empty;
+            while (
+                !string.IsNullOrEmpty(
+                    await reader.ReadLineAsync(TestContext.Current.CancellationToken)
+                )
+            ) { }
+            string status = request.Contains("found", StringComparison.Ordinal)
+                ? "200 OK"
+                : "404 Not Found";
+            await client
+                .GetStream()
+                .WriteAsync(
+                    Encoding.ASCII.GetBytes(
+                        $"HTTP/1.1 {status}\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx"
+                    ),
+                    TestContext.Current.CancellationToken
+                );
+        }
     }
 
     private static IEnumerable<string?> Names(string path) =>

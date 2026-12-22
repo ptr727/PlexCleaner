@@ -3,6 +3,7 @@ namespace PlexCleaner;
 public class Monitor
 {
     private readonly List<FileSystemWatcher> _watcher = [];
+    private readonly List<string> _rootFolders = [];
 
     private readonly Dictionary<string, DateTime> _watchFolders =
     [
@@ -40,6 +41,7 @@ public class Monitor
                 item.Dispose();
             });
             _watcher.Clear();
+            _rootFolders.Clear();
         }
     }
 
@@ -65,6 +67,7 @@ public class Monitor
             }
 
             // Create a file system watcher for the folder
+            _rootFolders.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)));
             Log.Information("Monitoring : {Folder}", folder);
             FileSystemWatcher watch = new();
             _watcher.Add(watch);
@@ -285,11 +288,46 @@ public class Monitor
         }
 
         // Delete empty folders
-        _ = Process.DeleteEmptyFolders(directoryList, stopToken, IsQueued);
+        _ = Process.DeleteEmptyFolders(
+            directoryList,
+            stopToken,
+            IsQueued,
+            GetEmptiedFolders(directoryList, fileList)
+        );
 
         // Done
         return !stopToken.IsCancellationRequested;
     }
+
+    // The folder delete skips a settled folder itself, and one its own file deletes queued again on Windows
+    // Only a folder that held a file is listed, since a new empty folder can be waiting for a copy
+    private IEnumerable<(string Folder, string RootFolder)> GetEmptiedFolders(
+        List<string> directoryList,
+        List<string> fileList
+    ) =>
+        directoryList
+            .Select(Path.TrimEndingDirectorySeparator)
+            .Where(folder => fileList.Exists(file => IsBelow(file, folder)))
+            .Concat(
+                fileList.Select(file => Path.GetDirectoryName(file) ?? string.Empty).Where(IsQueued)
+            )
+            .Distinct()
+            .Where(folder => !_rootFolders.Contains(folder))
+            // Monitored folders can nest, so the nearest one bounds the delete
+            .Select(folder =>
+                (
+                    folder,
+                    _rootFolders.Where(root => IsBelow(folder, root)).MaxBy(root => root.Length)
+                )
+            )
+            .Where(item => item.Item2 != null)
+            .Select(item => (item.folder, item.Item2!));
+
+    private static bool IsBelow(string path, string folder) =>
+        path.StartsWith(
+            Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar,
+            StringComparison.Ordinal
+        );
 
     private bool IsQueued(string folder)
     {

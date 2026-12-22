@@ -447,6 +447,51 @@ public sealed class MonitorTests : IDisposable
         return file;
     }
 
+    // On Windows the delete of the last file queues its folder again while the pass runs
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ProcessChanges_Deletes_Only_The_Folders_It_Emptied(
+        bool queuedAgain,
+        bool nested
+    )
+    {
+        string unwanted = NewUnwantedFile("media", "season", "disc", "unwanted.junk");
+        string disc = Path.GetDirectoryName(unwanted)!;
+        string created = Path.Combine(_directory, "media", "created");
+        _ = Directory.CreateDirectory(created);
+        string media = Path.Combine(_directory, "media");
+        Monitor monitor = new() { SettleTime = TimeSpan.FromHours(1) };
+        using CancellationTokenSource cancelSource = new();
+        Task<bool> monitorTask = monitor.MonitorFoldersAsync(
+            nested ? [media, Path.Combine(media, "season")] : [media],
+            CancellationToken.None,
+            cancelSource.Token
+        );
+        if (queuedAgain)
+        {
+            monitor.OnChanged(Changed(WatcherChangeTypes.Changed, disc));
+        }
+
+        _ = (
+            await monitor.ProcessChangesAsync(
+                [disc, created],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        await cancelSource.CancelAsync();
+        _ = (await monitorTask).Should().BeTrue();
+
+        _ = Directory.Exists(disc).Should().BeFalse();
+        _ = Directory.Exists(Path.Combine(media, "season")).Should().Be(nested);
+        _ = Directory.Exists(created).Should().BeTrue();
+        _ = Directory.Exists(media).Should().BeTrue();
+    }
+
     [Fact]
     public async Task ProcessChanges_Leaves_A_Queued_Subfolder()
     {

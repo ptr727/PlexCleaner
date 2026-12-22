@@ -347,55 +347,20 @@ public static class Tools
                     return false;
                 }
 
-                // Lookup in JSON file using the tool family
-                MediaToolInfo? jsonToolInfo = toolInfoJson.GetToolInfo(mediaTool);
-                bool updateRequired;
-                if (jsonToolInfo == null)
-                {
-                    // Add to list if not already registered
-                    jsonToolInfo = latestToolInfo;
-                    toolInfoJson.Tools.Add(jsonToolInfo);
-
-                    // No current version
-                    latestToolInfo.WriteLine("Latest Version");
-                    updateRequired = true;
-                }
-                else
-                {
-                    // Print tool details
-                    jsonToolInfo.WriteLine("Current Version");
-                    latestToolInfo.WriteLine("Latest Version");
-
-                    // Compare the latest version with the current version
-                    updateRequired = jsonToolInfo.CompareTo(latestToolInfo) != 0;
-                }
-
-                // If no update is required continue
-                if (!updateRequired)
-                {
-                    continue;
-                }
-
-                // Download the update file in the tools folder
-                Log.Information("Downloading {FileName} ...", latestToolInfo.FileName);
-                string downloadFile = CombineToolPath(latestToolInfo.FileName);
-                if (!await DownloadFileAsync(new Uri(latestToolInfo.Url), downloadFile, stopToken))
+                // Download and replace the tool if the latest version differs
+                if (
+                    !await UpdateToolAsync(
+                        mediaTool,
+                        latestToolInfo,
+                        toolInfoJson,
+                        toolsFile,
+                        killToken,
+                        stopToken
+                    )
+                )
                 {
                     return false;
                 }
-
-                // Update the tool using the downloaded file
-                if (!await mediaTool.UpdateAsync(downloadFile, killToken, stopToken))
-                {
-                    File.Delete(downloadFile);
-                    return false;
-                }
-
-                // Update the tool info, do a deep copy to update the object in the list
-                jsonToolInfo.Copy(latestToolInfo);
-
-                // Delete the downloaded update file
-                File.Delete(downloadFile);
 
                 // Next tool
             }
@@ -409,6 +374,55 @@ public static class Tools
         {
             return false;
         }
+        return true;
+    }
+
+    internal static async Task<bool> UpdateToolAsync(
+        MediaTool mediaTool,
+        MediaToolInfo latestToolInfo,
+        ToolInfoJsonSchema toolInfoJson,
+        string toolsFile,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // Compare the latest version with the current version, registered by tool family
+        MediaToolInfo? jsonToolInfo = toolInfoJson.GetToolInfo(mediaTool);
+        jsonToolInfo?.WriteLine("Current Version");
+        latestToolInfo.WriteLine("Latest Version");
+        if (jsonToolInfo != null && jsonToolInfo.CompareTo(latestToolInfo) == 0)
+        {
+            return true;
+        }
+
+        // Download the update file in the tools folder
+        Log.Information("Downloading {FileName} ...", latestToolInfo.FileName);
+        string downloadFile = CombineToolPath(latestToolInfo.FileName);
+        try
+        {
+            if (
+                !await DownloadFileAsync(new Uri(latestToolInfo.Url), downloadFile, stopToken)
+                || !await mediaTool.UpdateAsync(downloadFile, killToken, stopToken)
+            )
+            {
+                return false;
+            }
+        }
+        finally
+        {
+            File.Delete(downloadFile);
+        }
+
+        // Record the tool now, so a later failure does not download it again
+        if (jsonToolInfo == null)
+        {
+            toolInfoJson.Tools.Add(latestToolInfo);
+        }
+        else
+        {
+            jsonToolInfo.Copy(latestToolInfo);
+        }
+        ToolInfoJsonSchema.ToFile(toolsFile, toolInfoJson);
         return true;
     }
 

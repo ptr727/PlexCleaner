@@ -563,7 +563,8 @@ public static class Process
     public static bool DeleteEmptyFolders(
         IEnumerable<string> folderList,
         CancellationToken stopToken,
-        Func<string, bool>? keepFolder = null
+        Func<string, bool>? keepFolder = null,
+        IEnumerable<(string Folder, string RootFolder)>? emptiedFolders = null
     )
     {
         // Conditional
@@ -602,6 +603,15 @@ public static class Process
                         _ = Interlocked.Increment(ref totalFailed);
                     }
                 });
+
+            // One at a time, since folders can share a parent that empties with the last of them
+            foreach ((string folder, string rootFolder) in emptiedFolders ?? [])
+            {
+                stopToken.ThrowIfCancellationRequested();
+                (int deleted, int failed) = DeleteEmptyParents(folder, rootFolder);
+                totalDeleted += deleted;
+                totalFailed += failed;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -647,20 +657,11 @@ public static class Process
             failed += subFailed;
 
             // Test for files and directories, if none, delete this directory
-            if (dirInfo.GetFiles().Length != 0 || dirInfo.GetDirectories().Length != 0)
+            if (dirInfo.EnumerateFileSystemInfos().Any())
             {
                 continue;
             }
-
-            if (
-                !FileDelete.TryDelete(
-                    LogEventLevel.Information,
-                    "folder",
-                    "Empty",
-                    dirInfo.FullName,
-                    Directory.Delete
-                )
-            )
+            if (!DeleteEmptyDirectory(dirInfo.FullName))
             {
                 failed++;
                 continue;
@@ -670,6 +671,42 @@ public static class Process
 
         return (deleted, failed);
     }
+
+    // Deletes the folder, then each parent it leaves empty, up to but not including the root folder
+    private static (int Deleted, int Failed) DeleteEmptyParents(string directory, string rootFolder)
+    {
+        int deleted = 0;
+        try
+        {
+            while (
+                directory != rootFolder
+                && Directory.Exists(directory)
+                && !Directory.EnumerateFileSystemEntries(directory).Any()
+            )
+            {
+                if (!DeleteEmptyDirectory(directory))
+                {
+                    return (deleted, 1);
+                }
+                deleted++;
+                directory = Path.GetDirectoryName(directory)!;
+            }
+        }
+        catch (Exception e) when (Log.Logger.LogAndHandle(e))
+        {
+            return (deleted, 1);
+        }
+        return (deleted, 0);
+    }
+
+    private static bool DeleteEmptyDirectory(string directory) =>
+        FileDelete.TryDelete(
+            LogEventLevel.Information,
+            "folder",
+            "Empty",
+            directory,
+            Directory.Delete
+        );
 
     public static async Task<(bool Result, bool WriteFailed)> ProcessFilesAsync(
         List<string> fileList,
@@ -859,6 +896,12 @@ public static class Process
     // Set when a settings write fails, so the next call retries it
     internal static bool s_ignoreListWritePending;
 
+    // Entries added by this run that the settings file does not hold yet
+    internal static readonly HashSet<string> s_ignoreListAdded =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
+
     internal static bool RegisterInvalidFiles(
         List<ProcessResultJsonSchema.ProcessResult> invalidResults,
         string settingsFile
@@ -869,7 +912,11 @@ public static class Process
         bool modified = false;
         foreach (ProcessResultJsonSchema.ProcessResult item in invalidResults)
         {
-            modified |= ignoreList.Add(item.NewFileName);
+            if (ignoreList.Add(item.NewFileName))
+            {
+                _ = s_ignoreListAdded.Add(item.NewFileName);
+                modified = true;
+            }
         }
 
         // Prune entries for missing files, but only where the parent folder exists, an unmounted share keeps its entries
@@ -880,20 +927,29 @@ public static class Process
         {
             return true;
         }
-        Log.Information(
-            "Updating FileIgnoreList entries ({Count}) in settings file : {SettingsFile}",
-            ignoreList.Count,
-            settingsFile
-        );
         try
         {
-            ConfigFileJsonSchema.ToFile(settingsFile, Program.Config);
+            // The file can hold edits made since startup, or entries from another instance
+            ConfigFileJsonSchema config = Program.Config;
+            if (File.Exists(settingsFile))
+            {
+                config = ConfigFileJsonSchema.FromFile(settingsFile);
+                config.ProcessOptions.FileIgnoreList.UnionWith(s_ignoreListAdded);
+                _ = config.ProcessOptions.FileIgnoreList.RemoveWhere(IsMissingFile);
+            }
+            Log.Information(
+                "Updating FileIgnoreList entries ({Count}) in settings file : {SettingsFile}",
+                config.ProcessOptions.FileIgnoreList.Count,
+                settingsFile
+            );
+            ConfigFileJsonSchema.ToFile(settingsFile, config);
+            s_ignoreListAdded.Clear();
             s_ignoreListWritePending = false;
             return true;
         }
         catch (Exception e) when (Log.Logger.LogAndHandle(e))
         {
-            Log.Error("Failed to write settings file : {SettingsFile}", settingsFile);
+            Log.Error("Failed to update settings file : {SettingsFile}", settingsFile);
             s_ignoreListWritePending = true;
             return false;
         }
