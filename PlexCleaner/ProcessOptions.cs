@@ -466,9 +466,13 @@ public record ProcessOptions4 : ProcessOptions3
 
     private static List<string> GetDefaultBackupAudioFormats() => ["ac-3", "e-ac-3", "aac"];
 
-    private static bool RemoveBlankEntries(List<string> formatList, string setting)
+    private static bool CleanFormatList(List<string> formatList, string setting)
     {
         int removed = formatList.RemoveAll(string.IsNullOrWhiteSpace);
+        for (int i = 0; i < formatList.Count; i++)
+        {
+            formatList[i] = formatList[i].Trim();
+        }
         if (removed == 0)
         {
             return false;
@@ -504,7 +508,7 @@ public record ProcessOptions4 : ProcessOptions3
         // A removed track cannot be recovered, so only an explicit empty list turns the backup off
         BackupAudioFormats ??= GetDefaultBackupAudioFormats();
         if (
-            RemoveBlankEntries(BackupAudioFormats, nameof(BackupAudioFormats))
+            CleanFormatList(BackupAudioFormats, nameof(BackupAudioFormats))
             && BackupAudioFormats.Count == 0
         )
         {
@@ -515,7 +519,7 @@ public record ProcessOptions4 : ProcessOptions3
                 BackupAudioFormats
             );
         }
-        _ = RemoveBlankEntries(PreferredAudioFormats, nameof(PreferredAudioFormats));
+        _ = CleanFormatList(PreferredAudioFormats, nameof(PreferredAudioFormats));
 
         // Convert wildcards to regex
         FileIgnoreMaskToRegex();

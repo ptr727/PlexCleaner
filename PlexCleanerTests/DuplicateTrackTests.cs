@@ -446,6 +446,22 @@ public sealed class DuplicateTrackTests : IDisposable
     }
 
     [Fact]
+    public void AudioFormats_SpacesAroundEntriesAreTrimmed()
+    {
+        ProcessOptions4 options = new()
+        {
+            DefaultLanguage = "en",
+            PreferredAudioFormats = [" truehd atmos ", null!, "ac-3 "],
+            BackupAudioFormats = [" aac"],
+        };
+
+        _ = options.VerifyValues().Should().BeTrue();
+
+        _ = options.PreferredAudioFormats.Should().Equal("truehd atmos", "ac-3");
+        _ = options.BackupAudioFormats.Should().Equal("aac");
+    }
+
+    [Fact]
     public void AudioFormats_OnlyBlankEntriesUseTheDefaultBackupList()
     {
         ProcessOptions4 options = new()
@@ -464,7 +480,9 @@ public sealed class DuplicateTrackTests : IDisposable
         _ = LogCapture
             .Messages(events, LogEventLevel.Warning)
             .Should()
-            .ContainSingle(message => message.Contains("using the default list"));
+            .ContainSingle(message => message.Contains("using the default list"))
+            .Which.Should()
+            .Contain("BackupAudioFormats");
     }
 
     [Theory]
