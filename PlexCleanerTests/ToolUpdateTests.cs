@@ -84,7 +84,10 @@ public sealed class ToolUpdateTests : IDisposable
     public async Task Update_ExtractedFolderCannotMove_KeepsInstalledTool()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The stub tool is a shell script");
-        FakeTools.WriteScript(Tools.SevenZip.GetToolPath(), "exit 0\n");
+        FakeTools.WriteScript(
+            Tools.SevenZip.GetToolPath(),
+            $"mkdir -p \"{_toolsRoot}/update-1.0/other\"\n"
+        );
         string toolFolder = InstallTool();
 
         _ = await this.Invoking(item => item.UpdateAsync())

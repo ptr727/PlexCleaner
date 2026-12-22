@@ -173,17 +173,21 @@ public abstract partial class MediaTool
         string extractPath = Path.Combine(updatePath, GetArchiveFolder(updateFile));
         DeleteFolder(updatePath);
 
-        // Extract the update file
-        Log.Information("Extracting {UpdateFile} ...", updateFile);
-        if (!await Tools.SevenZip.UnZipAsync(updateFile, extractPath, killToken, stopToken))
+        try
+        {
+            // Extract the update file
+            Log.Information("Extracting {UpdateFile} ...", updateFile);
+            if (!await Tools.SevenZip.UnZipAsync(updateFile, extractPath, killToken, stopToken))
+            {
+                return false;
+            }
+            ReplaceToolFolder(extractPath);
+            return true;
+        }
+        finally
         {
             DeleteFolder(updatePath);
-            return false;
         }
-
-        ReplaceToolFolder(extractPath);
-        DeleteFolder(updatePath);
-        return true;
     }
 
     protected void ReplaceToolFolder(string extractPath)
