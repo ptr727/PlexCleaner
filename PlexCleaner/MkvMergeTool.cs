@@ -278,7 +278,7 @@ public partial class MkvMerge
                     options
                         .Default()
                         .SelectTracks(selectMediaProps.Selected)
-                        .SetDefaultFlags(selectMediaProps.Selected)
+                        .SetDefaultAndOriginalFlags(selectMediaProps.Selected)
                         .InputFile(inputName)
                 )
                 .OutputOptions(options => options.OutputFile(outputName))

@@ -3627,10 +3627,12 @@ public class ProcessFile
         ];
 
         List<TrackProps> defaultList = [];
+        List<TrackProps> originalList = [];
         foreach (List<TrackProps> trackLanguageList in tracksByLanguage)
         {
-            // Keep all tracks with flags other than Default
+            // Keep all tracks with flags other than Default and Original
             // Default marks a choice between tracks and not a different kind of track, and a later step can clear it
+            // Original describes the language, which duplicates share
             List<TrackProps> flagTrackList = trackLanguageList.FindAll(HasKindFlag);
             selectMediaProps.Move(flagTrackList, true);
 
@@ -3645,7 +3647,7 @@ public class ProcessFile
                 Log.Information(
                     "Flagged tracks kept : Tracks: {Tracks}, Reason: {Reason} : {FileName}",
                     flagChoiceList.Select(DescribeTrack),
-                    "Flags other than Default",
+                    "Flags other than Default and Original",
                     mkvMergeProps.FileName
                 );
             }
@@ -3675,6 +3677,18 @@ public class ProcessFile
             {
                 item.Flags |= TrackProps.FlagsType.Default;
             }
+        }
+
+        // A lone track takes over the Original flag too, since KeepOriginalLanguage reads it
+        foreach (TrackProps item in originalList)
+        {
+            Log.Information(
+                "Original flag of a removed duplicate : Kept track: {Track}, Reason: {Reason} : {FileName}",
+                DescribeTrack(item),
+                "Kept track replaces the duplicate",
+                mkvMergeProps.FileName
+            );
+            item.Flags |= TrackProps.FlagsType.Original;
         }
 
         // We should have at least one of each kind of track, if any exists
@@ -3708,15 +3722,20 @@ public class ProcessFile
                 selectMediaProps.Move(backup, true);
             }
 
-            // A backup that is Default keeps the flag, only a removed track passes it on
-            if (
-                !keeper.Flags.HasFlag(TrackProps.FlagsType.Default)
-                && backup?.Flags.HasFlag(TrackProps.FlagsType.Default) != true
-                && tracks.Exists(track => track.Flags.HasFlag(TrackProps.FlagsType.Default))
-            )
+            if (TakesOver(TrackProps.FlagsType.Default))
             {
                 defaultList.Add(keeper);
             }
+            if (TakesOver(TrackProps.FlagsType.Original))
+            {
+                originalList.Add(keeper);
+            }
+
+            // A backup with the flag keeps it, only a removed track passes it on
+            bool TakesOver(TrackProps.FlagsType flag) =>
+                !keeper.Flags.HasFlag(flag)
+                && backup?.Flags.HasFlag(flag) != true
+                && tracks.Exists(track => track.Flags.HasFlag(flag));
         }
     }
 
@@ -3728,7 +3747,8 @@ public class ProcessFile
         | TrackProps.FlagsType.VisualImpaired;
 
     private static bool HasKindFlag(TrackProps trackProps) =>
-        (trackProps.Flags & ~TrackProps.FlagsType.Default) != TrackProps.FlagsType.None;
+        (trackProps.Flags & ~(TrackProps.FlagsType.Default | TrackProps.FlagsType.Original))
+        != TrackProps.FlagsType.None;
 
     internal static SelectMediaProps FindUnwantedLanguageTracks(MediaProps mkvMergeProps)
     {

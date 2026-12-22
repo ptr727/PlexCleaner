@@ -9,7 +9,7 @@ Requires ffmpeg (with libx265), ffprobe, and mkvmerge on PATH.
 
 Targeting notes - the PlexCleaner behaviors these builders exploit (see the README):
 
-- Duplicate tracks: two tracks of one type in a keep language, with no flag other than Default.
+- Duplicate tracks: two tracks of one type in a keep language, with no flag other than Default and Original.
   ``FindDuplicateTracks`` keeps every track with another flag, and one of the rest by preferred codec.
   Use two audio tracks of one format, since ``BackupAudioFormats`` keeps pairs such as TrueHD and AC-3.
 - Track flags to be set: a title-implied flag (SDH / CC / Commentary / Forced) that is not set as

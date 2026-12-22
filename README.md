@@ -526,7 +526,7 @@ Quick configuration examples for common use cases. Edit your `PlexCleaner.json` 
 
 > **⚠️ Important**: List only formats that your playback equipment supports, best first. For example, remove both `truehd` entries when your equipment does not support TrueHD.
 
-One audio track is kept per language, with a backup when needed. Tracks flagged as commentary, forced, or similar are always kept.
+One audio track is kept per language, with a backup when needed. Tracks flagged as commentary, forced, or similar are always kept. The default and original language flags do not protect a track.
 
 - An entry matches every format name that starts with it, and the longest matching entry applies. `dts` also matches `DTS-ES`, and `DTS-HD Master Audio` uses its own entry when listed.
 - `dts` therefore also accepts `DTS-HD` and `DTS:X` tracks when you remove their entries. If your equipment cannot play those tracks, remove `dts` too.

@@ -48,8 +48,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
     - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
-  - `RemoveDuplicateTracks` keeps one track per type and language, plus a backup audio track and every track with a flag other than `Default`.
+  - `RemoveDuplicateTracks` keeps one track per type and language, plus a backup audio track and every track with a flag other than `Default` and original language.
     - A duplicate with the `Default` flag was kept before, unless another step cleared the flag.
+    - A duplicate with the original language flag was always kept before. The kept track takes over the flag of a removed duplicate.
     - The first audio track was kept beside the preferred one before.
     - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
   - The log states each choice between tracks, with the candidates, their channel counts, and the deciding rule.
