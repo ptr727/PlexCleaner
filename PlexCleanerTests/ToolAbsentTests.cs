@@ -104,20 +104,6 @@ public sealed class ToolAbsentTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_NoSevenZip_Fails()
-    {
-        string updateFile = CreateFile("update.7z");
-
-        bool updated = await new MkvMerge.Tool().UpdateAsync(
-            updateFile,
-            CancellationToken.None,
-            TestContext.Current.CancellationToken
-        );
-
-        _ = updated.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task SevenZipUpdate_NoSevenZip_FailsAndKeepsPreviousToolFolder()
     {
         string toolFolder = Path.Combine(

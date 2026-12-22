@@ -164,17 +164,38 @@ public abstract partial class MediaTool
         CancellationToken stopToken
     )
     {
-        // Make sure the tool folder exists and is empty
-        string toolPath = GetToolFolder();
-        if (Directory.Exists(toolPath))
-        {
-            Directory.Delete(toolPath, true);
-        }
-        _ = Directory.CreateDirectory(toolPath);
+        // A failed extract keeps the installed tool
+        // 7-Zip drops the archive's root folder only when the output folder has the same name
+        string updatePath = Tools.CombineToolPath(Path.GetFileNameWithoutExtension(updateFile));
+        string extractPath = Path.Combine(updatePath, GetToolFamily().ToString());
+        DeleteFolder(updatePath);
 
         // Extract the update file
         Log.Information("Extracting {UpdateFile} ...", updateFile);
-        return await Tools.SevenZip.UnZipAsync(updateFile, toolPath, killToken, stopToken);
+        if (!await Tools.SevenZip.UnZipAsync(updateFile, extractPath, killToken, stopToken))
+        {
+            DeleteFolder(updatePath);
+            return false;
+        }
+
+        ReplaceToolFolder(extractPath);
+        DeleteFolder(updatePath);
+        return true;
+    }
+
+    protected void ReplaceToolFolder(string extractPath)
+    {
+        string toolPath = GetToolFolder();
+        DeleteFolder(toolPath);
+        Directory.Move(extractPath, toolPath);
+    }
+
+    private static void DeleteFolder(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, true);
+        }
     }
 
     public string GetToolName() =>

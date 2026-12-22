@@ -129,16 +129,9 @@ public partial class SevenZip
                 return false;
             }
 
-            // Delete the tool destination directory
-            string toolPath = GetToolFolder();
-            if (Directory.Exists(toolPath))
-            {
-                Directory.Delete(toolPath, true);
-            }
-
             // Rename the folder
             // E.g. 7z1805-extra to .\Tools\7Zip
-            Directory.Move(extractPath, toolPath);
+            ReplaceToolFolder(extractPath);
 
             return true;
         }
@@ -239,16 +232,9 @@ public partial class SevenZip
                 return false;
             }
 
-            // Delete the tool destination directory
-            string toolPath = GetToolFolder();
-            if (Directory.Exists(toolPath))
-            {
-                Directory.Delete(toolPath, true);
-            }
-
             // Rename the folder
             // E.g. 7z1805-extra to .\Tools\7Zip
-            Directory.Move(extractPath, toolPath);
+            ReplaceToolFolder(extractPath);
 
             return true;
         }

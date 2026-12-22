@@ -154,20 +154,13 @@ public partial class FfMpeg
                 return false;
             }
 
-            // Delete the tool destination directory
-            string toolPath = GetToolFolder();
-            if (Directory.Exists(toolPath))
-            {
-                Directory.Delete(toolPath, true);
-            }
-
             // Build the versioned out folder from the downloaded filename
             // E.g. ffmpeg-3.4-win64-static.zip to .\Tools\FFmpeg\ffmpeg-3.4-win64-static
             extractPath = Tools.CombineToolPath(Path.GetFileNameWithoutExtension(updateFile));
 
             // Rename the extract folder to the tool folder
             // E.g. ffmpeg-3.4-win64-static to .\Tools\FFMpeg
-            Directory.Move(extractPath, toolPath);
+            ReplaceToolFolder(extractPath);
 
             return true;
         }
