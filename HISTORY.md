@@ -58,7 +58,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - List only formats that your playback equipment supports.
     - An entry matches every format name that starts with it, and the longest match applies. `DTS:X` has an entry of its own in the default list.
     - Between equal formats the track with the most channels is chosen. The first one was chosen before.
-  - When several audio tracks have the `Default` flag, `SetTrackFlags` keeps it on a track in `DefaultLanguage`. The preferred format decided before, whatever its language.
+  - When several audio tracks have the `Default` flag, `SetTrackFlags` keeps it on a track in `DefaultLanguage`, or else in the language of the first one. The preferred format decided before, whatever its language.
   - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
   - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.

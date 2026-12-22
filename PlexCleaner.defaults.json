@@ -137,7 +137,7 @@
     // Set tracks with undefined language to DefaultLanguage
     "SetUnknownLanguage": true,
     // Default track language in RFC-5646 format, set it to your own language
-    // Tracks in this language are always kept, and it is preferred when several audio tracks are Default
+    // RemoveUnwantedLanguageTracks always keeps this language, and it is preferred when several audio tracks are Default
     "DefaultLanguage": "en",
     // Remove tracks if track language is not in KeepLanguages, whatever their format
     // If no audio track matches, the preferred one is kept

@@ -241,7 +241,7 @@ public record ProcessOptions4 : ProcessOptions3
             // Get v1 schema
             ProcessOptions1 processOptions1 = this;
 
-            // v1 -> v2 : Convert CSV to HashSet<string>
+            // Convert the v1 CSV strings to v2 collections
             if (!string.IsNullOrEmpty(processOptions1.KeepExtensions))
             {
                 KeepExtensions.UnionWith(processOptions1.KeepExtensions.Split(','));

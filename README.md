@@ -535,7 +535,9 @@ One audio track is kept per language, and tracks flagged as commentary, forced, 
 
 ```json
 "ProcessOptions": {
-  "Verify": true,
+  "Verify": true
+},
+"VerifyOptions": {
   "AutoRepair": true,
   "DeleteInvalidFiles": false,
   "RegisterInvalidFiles": true
