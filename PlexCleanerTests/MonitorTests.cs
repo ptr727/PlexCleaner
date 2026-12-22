@@ -524,14 +524,15 @@ public sealed class MonitorTests : IDisposable
         _ = (await monitorTask).Should().BeTrue();
     }
 
+    // A watcher event starts with the path the watcher was given
     [Fact]
     public async Task MonitorFolders_RelativePath_Deletes_The_Folder_It_Emptied()
     {
-        string empty = NewEmptyFolder("media");
-        string media = Path.GetDirectoryName(empty)!;
+        string season = Path.GetDirectoryName(NewUnwantedFile("media", "season", "a.junk"))!;
+        string media = Path.GetDirectoryName(season)!;
         List<FileSystemWatcher> created = [];
         Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = created.Add };
-        bool written = false;
+        bool queued = false;
 
         _ = (
             await RunMonitorUntilAsync(
@@ -539,20 +540,25 @@ public sealed class MonitorTests : IDisposable
                 Path.GetRelativePath(Directory.GetCurrentDirectory(), media),
                 () =>
                 {
-                    if (!written && created is [{ EnableRaisingEvents: true }])
+                    if (!queued && created is [{ EnableRaisingEvents: true }])
                     {
-                        _ = NewUnwantedFile("media", "empty", "a.junk");
-                        written = true;
+                        monitor.OnChanged(
+                            new FileSystemEventArgs(
+                                WatcherChangeTypes.Changed,
+                                created[0].Path,
+                                "season"
+                            )
+                        );
+                        queued = true;
                     }
-                    return written && !Directory.Exists(empty);
+                    return !Directory.Exists(season);
                 }
             )
         )
             .Should()
             .BeTrue();
 
-        _ = written.Should().BeTrue();
-        _ = Directory.Exists(empty).Should().BeFalse();
+        _ = Directory.Exists(season).Should().BeFalse();
         _ = Directory.Exists(media).Should().BeTrue();
     }
 
