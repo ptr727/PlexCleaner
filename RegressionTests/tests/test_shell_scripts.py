@@ -145,7 +145,13 @@ class InterruptTests(unittest.TestCase):
             ):
                 stubs = Path(d) / "bin"
                 stubs.mkdir()
-                write_stub(stubs, "docker", docker)
+                log = Path(d) / "docker.log"
+                write_stub(
+                    stubs,
+                    "docker",
+                    'echo "$*" >> "$STUB_LOG"\n'
+                    'case "$1" in container) exit 1 ;; rm) exit 0 ;; esac\n' + docker,
+                )
                 if docker is STUBBORN_STUB:
                     quicken_sleep(stubs)
                 dll = Path(d) / "nuget" / "dotnet-coverage" / version / "x" / "dotnet-coverage.dll"
@@ -153,7 +159,9 @@ class InterruptTests(unittest.TestCase):
                 dll.write_bytes(b"")
                 pidfile = Path(d) / "child.pid"
                 env = stubbed_env(
-                    clean_env() | {"NUGET_PACKAGES": str(Path(d) / "nuget")}, stubs, pidfile
+                    clean_env() | {"NUGET_PACKAGES": str(Path(d) / "nuget"), "STUB_LOG": str(log)},
+                    stubs,
+                    pidfile,
                 )
                 argv = [
                     "bash",
@@ -162,6 +170,10 @@ class InterruptTests(unittest.TestCase):
                     str(Path(d) / "work"),
                 ]
                 interrupt(self, argv, env, pidfile, sig)
+                calls = log.read_text().splitlines()
+                run = next(call for call in calls if call.startswith("run "))
+                name = run.split("--name ")[1].split()[0]
+                self.assertEqual(calls[-1], f"rm --force {name}")
 
 
 if __name__ == "__main__":
