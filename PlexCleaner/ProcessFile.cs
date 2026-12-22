@@ -1492,7 +1492,7 @@ public class ProcessFile
         // Use MkvMerge logic
         // Selected is Keep
         // NotSelected is Remove
-        SelectMediaProps selectMediaProps = FindDuplicateTracks();
+        SelectMediaProps selectMediaProps = FindDuplicateTracks(MkvMergeProps);
         if (selectMediaProps.NotSelected.Count == 0)
         {
             // Done
@@ -3564,16 +3564,16 @@ public class ProcessFile
         return selectMediaProps;
     }
 
-    public SelectMediaProps FindDuplicateTracks()
+    internal static SelectMediaProps FindDuplicateTracks(MediaProps mkvMergeProps)
     {
         // IETF languages will only be set for MkvMerge
         // Start with all tracks as NotSelected
         // Selected is Keep
         // NotSelected is Remove
-        SelectMediaProps selectMediaProps = new(MkvMergeProps, false);
+        SelectMediaProps selectMediaProps = new(mkvMergeProps, false);
 
         // Get a track list
-        List<TrackProps> trackList = MkvMergeProps.GetTrackList();
+        List<TrackProps> trackList = mkvMergeProps.GetTrackList();
 
         // Get a list of all the IETF track languages
         List<string> languageList = Language.GetLanguageList(trackList);
@@ -3590,52 +3590,33 @@ public class ProcessFile
 
         foreach (List<TrackProps> trackLanguageList in tracksByLanguage)
         {
-            // If multiple audio tracks exist for this language, keep the preferred audio codec track
-            List<TrackProps> audioTrackList = trackLanguageList.FindAll(item =>
-                item.GetType() == typeof(AudioProps)
-            );
-            if (audioTrackList.Count > 1)
-            {
-                AudioProps audioProps = FindPreferredAudio(audioTrackList);
-                selectMediaProps.Move(audioProps, true);
-            }
+            // Keep all tracks with flags other than Default
+            // Default marks a choice between tracks and not a different kind of track, and a later step can clear it
+            List<TrackProps> flagTrackList = trackLanguageList.FindAll(HasKindFlag);
+            selectMediaProps.Move(flagTrackList, true);
 
-            // Keep all tracks with flags
-            List<TrackProps> trackFlagList = trackLanguageList.FindAll(item =>
-                item.Flags != TrackProps.FlagsType.None
-            );
-            selectMediaProps.Move(trackFlagList, true);
-
-            // Keep one non-flag track
+            // Keep one other track of each type
             // E.g. for subtitles it could be forced, hearing impaired, and one normal
-            List<TrackProps> videoNotFlagList = trackLanguageList.FindAll(item =>
-                item.Flags == TrackProps.FlagsType.None && item.GetType() == typeof(VideoProps)
-            );
-            if (videoNotFlagList.Count > 0)
+            List<TrackProps> normalTrackList = [.. trackLanguageList.Except(flagTrackList)];
+            if (normalTrackList.OfType<VideoProps>().FirstOrDefault() is { } videoProps)
             {
-                selectMediaProps.Move(videoNotFlagList.First(), true);
+                selectMediaProps.Move(videoProps, true);
             }
-            List<TrackProps> audioNotFlagList = trackLanguageList.FindAll(item =>
-                item.Flags == TrackProps.FlagsType.None && item.GetType() == typeof(AudioProps)
-            );
-            if (audioNotFlagList.Count > 0)
+            if (normalTrackList.OfType<AudioProps>().Any())
             {
-                selectMediaProps.Move(audioNotFlagList.First(), true);
+                selectMediaProps.Move(FindPreferredAudio(normalTrackList), true);
             }
-            List<TrackProps> subtitleNotFlagList = trackLanguageList.FindAll(item =>
-                item.Flags == TrackProps.FlagsType.None && item.GetType() == typeof(SubtitleProps)
-            );
-            if (subtitleNotFlagList.Count > 0)
+            if (normalTrackList.OfType<SubtitleProps>().FirstOrDefault() is { } subtitleProps)
             {
-                selectMediaProps.Move(subtitleNotFlagList.First(), true);
+                selectMediaProps.Move(subtitleProps, true);
             }
         }
 
         // We should have at least one of each kind of track, if any exists
-        Debug.Assert(selectMediaProps.Selected.Video.Count > 0 || MkvMergeProps.Video.Count == 0);
-        Debug.Assert(selectMediaProps.Selected.Audio.Count > 0 || MkvMergeProps.Audio.Count == 0);
+        Debug.Assert(selectMediaProps.Selected.Video.Count > 0 || mkvMergeProps.Video.Count == 0);
+        Debug.Assert(selectMediaProps.Selected.Audio.Count > 0 || mkvMergeProps.Audio.Count == 0);
         Debug.Assert(
-            selectMediaProps.Selected.Subtitle.Count > 0 || MkvMergeProps.Subtitle.Count == 0
+            selectMediaProps.Selected.Subtitle.Count > 0 || mkvMergeProps.Subtitle.Count == 0
         );
 
         // Selected is Keep
@@ -3643,6 +3624,9 @@ public class ProcessFile
         selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Remove);
         return selectMediaProps;
     }
+
+    private static bool HasKindFlag(TrackProps trackProps) =>
+        (trackProps.Flags & ~TrackProps.FlagsType.Default) != TrackProps.FlagsType.None;
 
     public SelectMediaProps FindUnwantedLanguageTracks()
     {

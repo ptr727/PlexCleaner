@@ -735,10 +735,9 @@ flowchart TD
 ```mermaid
 flowchart TD
   D0["RemoveDuplicateTracksAsync(): RemoveDuplicateTracks option"] --> D1["FindDuplicateTracks(): for each IETF language"]
-  D1 --> D2["Keep the preferred audio track when there is more than one"]
-  D2 --> D3["Keep every track with any flag set"]
-  D3 --> D4["Keep the first unflagged video, audio and subtitle track"]
-  D4 --> RM{"Anything to remove?"}
+  D1 --> D2["Keep every track with a flag other than Default"]
+  D2 --> D3["Of the other tracks, keep the first video, the preferred audio, and the first subtitle"]
+  D3 --> RM{"Anything to remove?"}
   RM -->|no| OK(["Continue"])
   RM -->|yes| RX["Convert.ReMuxToMkvAsync() with the kept tracks, sets ReMuxed, RefreshAsync()"]
 ```
@@ -1202,7 +1201,8 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 
 - Language-based grouping with flag preservation
 - Preferred audio codec selection via `FindPreferredAudio()`
-- Keeps every flagged track, plus the first non-flagged track of each type, per language
+- Keeps every track with a flag other than `Default`, plus one other track of each type, per language
+- `Default` does not count, since `RepairDefaultFlagsAsync()` can clear it, and the next run would then remove the track
 
 **Language Mismatches:**
 

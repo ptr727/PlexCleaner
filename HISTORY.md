@@ -48,6 +48,10 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
     - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
+  - `RemoveDuplicateTracks` keeps one track per type and language, plus every track with a flag other than `Default`.
+    - A duplicate with the `Default` flag was kept until a later run, after another step had cleared the flag.
+    - The first audio track was kept beside the preferred one before.
+  - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
   - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.
     - A second signal ends running tools at once, and a third ends the process at once without flushing the log.

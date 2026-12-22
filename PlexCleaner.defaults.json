@@ -103,7 +103,7 @@
     "KeepLanguages": [
       "af",
       "en",
-      "in",
+      "id",
       "ja",
       "ko",
       "zh"
@@ -135,7 +135,7 @@
     "DefaultLanguage": "en",
     // Remove tracks if track language is not in KeepLanguages
     "RemoveUnwantedLanguageTracks": false,
-    // Remove duplicate tracks of the same type, language, and attributes
+    // Remove duplicate tracks of the same type, language, and flags other than Default
     // Audio tracks will use PreferredAudioFormats to select the preferred audio track
     "RemoveDuplicateTracks": false,
     // Remove tags, titles, and attachments
