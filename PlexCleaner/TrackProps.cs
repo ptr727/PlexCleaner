@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Serilog.Events;
 
 namespace PlexCleaner;
@@ -78,6 +79,9 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
     public bool HasTags { get; set; }
     public bool HasErrors { get; set; }
     public FlagsType Flags { get; set; } = FlagsType.None;
+
+    // The part of Flags the title implies and the file does not set
+    public FlagsType TitleFlags { get; private set; } = FlagsType.None;
 
     // Required
     // Format = track.Codec;
@@ -756,22 +760,20 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
 
     public bool TitleContainsFlag() =>
         // Title contains a flag
-        s_titleFlags.Any(item => Title.Contains(item.Name, StringComparison.OrdinalIgnoreCase));
+        s_titleFlags.Any(item => TitleContainsWord(item.Name));
 
     public void SetFlagsFromTitle() =>
         // Add flags based on flag presence in the title
         s_titleFlags.ForEach(item =>
         {
             // Set flag if present in the title
-            if (
-                Title.Contains(item.Name, StringComparison.OrdinalIgnoreCase)
-                && !Flags.HasFlag(item.Flag)
-            )
+            if (TitleContainsWord(item.Name) && !Flags.HasFlag(item.Flag))
             {
                 // Set track error state and recommend setting the track flags
                 HasErrors = true;
                 Actions |= ActionsType.SetFlags;
                 Flags |= item.Flag;
+                TitleFlags |= item.Flag;
                 Log.Debug(
                     "{Parser} : {Type} : Setting track Flag from Title : Title: {Title}, Flag: {Flag}, Actions: {Actions} : {FileName}",
                     Parent.Parser,
@@ -783,6 +785,15 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
                 );
             }
         });
+
+    // A flag name inside a longer word is not a flag, e.g. CC in Occitan
+    // Only Latin letters extend a word, a title in another script joins the flag with no space
+    private bool TitleContainsWord(string word) =>
+        Regex.IsMatch(
+            Title,
+            $@"(?<![A-Za-z\u00C0-\u024F]){word}(?![A-Za-z\u00C0-\u024F])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+        );
 
     public static IEnumerable<FlagsType> GetFlags(FlagsType flagsType) =>
         Enum.GetValues<FlagsType>()

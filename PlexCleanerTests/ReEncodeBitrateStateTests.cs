@@ -428,6 +428,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             _ = merge
                 .Should()
                 .Contain("--no-video")
+                .And.Contain("--no-chapters")
                 .And.Contain("--no-audio")
                 .And.Contain("--subtitle-tracks");
         }

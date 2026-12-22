@@ -27,6 +27,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
     - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as above.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
+    - A tool that reports a full disk, or a sidecar write that fails, leaves the file as it is, and the next run retries it. It was marked `ProcessFailed`, or judged invalid, before.
+    - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
     - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
     - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
@@ -34,8 +36,16 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A tool it ends at startup is no longer reported as not found.
     - A file it interrupts is kept as `Cancelled` rather than as a tool error.
     - A tool run ended by a cancel is logged as cancelled at warning level, rather than as a failed execution at error level.
+  - A tool update on Windows replaces the installed tool only after the download extracts.
+    - A failed or stopped extract deleted the installed HandBrake, MediaInfo, or MKVToolNix before.
   - Moved to .NET 11, in the Docker image and the release executables.
     - The release executables need the .NET 11 runtime installed.
+  - Fixed steps that removed or changed tracks they should keep.
+    - A file whose only video is Motion JPEG keeps it. It was removed as cover art before.
+    - A file with cover art ahead of its video keeps the video. The cover art was kept and the video removed before.
+    - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
+    - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
+    - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
   - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.
     - A second signal ends running tools at once, and a third ends the process at once without flushing the log.

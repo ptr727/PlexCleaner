@@ -159,8 +159,56 @@ public sealed class CleanupStepRepeatTests : IDisposable
         tracks.Add(coverArt);
     }
 
+    private static JsonNode TrackNode(JsonNode mkvMerge, string type) =>
+        mkvMerge["tracks"]!.AsArray().First(item => (string?)item!["type"] == type)!;
+
+    private static void SetCoverArt(
+        JsonNode track,
+        string codec = "Motion JPEG",
+        string codecId = "V_MJPEG"
+    )
+    {
+        track["codec"] = codec;
+        track["properties"]!["codec_id"] = codecId;
+    }
+
+    // The sample holds video track 0 and audio track 1
+    private static JsonNode AddTrack(JsonNode mkvMerge, string type)
+    {
+        JsonNode track = TrackNode(mkvMerge, type).DeepClone();
+        track["id"] = 2;
+        track["properties"]!["number"] = 3;
+        track["properties"]!["uid"] = 3;
+        mkvMerge["tracks"]!.AsArray().Add(track);
+        return track;
+    }
+
+    private static void AddVobSub(JsonNode mkvMerge)
+    {
+        JsonNode track = AddTrack(mkvMerge, "audio");
+        track["type"] = "subtitles";
+        track["codec"] = "VobSub";
+        track["properties"]!["codec_id"] = "S_VOBSUB";
+    }
+
+    private static JsonObject AddMediaInfoVobSub(JsonNode mediaInfo)
+    {
+        JsonArray tracks = mediaInfo["media"]!["track"]!.AsArray();
+        JsonObject track = tracks
+            .First(item => (string?)item!["@type"] == "Audio")!
+            .DeepClone()
+            .AsObject();
+        track["@type"] = "Text";
+        track["Format"] = "VobSub";
+        track["CodecID"] = "S_VOBSUB";
+        track["ID"] = "3";
+        track["StreamOrder"] = "2";
+        tracks.Add(track);
+        return track;
+    }
+
     private static JsonNode TrackProperties(JsonNode mkvMerge, string type) =>
-        mkvMerge["tracks"]!.AsArray().First(item => (string?)item!["type"] == type)!["properties"]!;
+        TrackNode(mkvMerge, type)["properties"]!;
 
     // A lone track with the Default flag is reported as redundant
     private static void ClearDefaultFlags(JsonNode mkvMerge)
@@ -255,6 +303,182 @@ public sealed class CleanupStepRepeatTests : IDisposable
         _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.RemovedAttachments);
         _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.ReMuxed);
         _ = processFile.MediaInfoProps.HasCovertArt().Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RemoveCoverArt_OnlyVideoIsMotionJpeg_KeepsItAndRemovesAttachedImage(
+        bool attachedImage
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+
+        // MediaInfo counts an attached image as a video track, and clearing the attachment removes it
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data =>
+            {
+                SetCoverArt(TrackNode(data, "video"));
+                if (attachedImage)
+                {
+                    data["attachments"]!
+                        .AsArray()
+                        .Add(new JsonObject { ["content_type"] = "image/jpeg", ["id"] = 1 });
+                }
+            },
+            mediaInfo: data =>
+            {
+                if (attachedImage)
+                {
+                    AddMediaInfoCoverArt(data);
+                }
+            },
+            mkvPropEditBody: $"cp \"{_directory}/MediaInfoData.orig.json\" \"{_directory}/MediaInfoData.json\""
+        );
+
+        _ = (
+            await processFile.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = Calls.Should().Equal(attachedImage ? ["mkvpropedit"] : []);
+        _ = processFile.Modified.Should().Be(attachedImage);
+        _ = processFile.VerifyMediaInfo().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RemoveCoverArt_MotionJpegWithAttachedImageAndReMuxOff_Fails()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        Program.Config.ProcessOptions.ReMux = false;
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data => SetCoverArt(TrackNode(data, "video")),
+            mediaInfo: AddMediaInfoCoverArt
+        );
+
+        _ = (
+            await processFile.RemoveCoverArtAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = Calls.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, false, 2)]
+    [InlineData(false, false, 0)]
+    [InlineData(true, true, 2)]
+    public async Task RemuxRemoveExtraVideoTracks_KeepsFirstTrackNotCoverArt(
+        bool firstIsCoverArt,
+        bool secondIsMotionJpeg,
+        int keptId
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string arguments = Path.Combine(_directory, "arguments.txt");
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data =>
+            {
+                JsonNode second = AddTrack(data, "video");
+                if (firstIsCoverArt)
+                {
+                    SetCoverArt(TrackNode(data, "video"), "PNG", "V_PNG");
+                }
+                if (secondIsMotionJpeg)
+                {
+                    SetCoverArt(second);
+                }
+            },
+            mkvMergeRemuxBody: $"echo \"$*\" > \"{arguments}\"; cp \"{_directory}/MkvMergeInfoData.orig.json\" \"{_directory}/MkvMergeInfoData.json\""
+        );
+
+        _ = (
+            await processFile.RemuxRemoveExtraVideoTracksAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = Calls.Should().Equal("mkvmerge");
+        _ = (await File.ReadAllTextAsync(arguments, TestContext.Current.CancellationToken))
+            .Should()
+            .Contain($"--video-tracks {keptId} ");
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public async Task RepairMetadataErrors_VobSubWithoutMuxingMode_RemovesOnlyWhenRemuxDoesNotFix(
+        bool remuxFixes,
+        bool otherErrorRemains,
+        bool remuxFails
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+
+        // The first remux keeps every track, a second drops the subtitle from what the tools report
+        string arguments = Path.Combine(_directory, "arguments.txt");
+        string fixedInfo = Path.Combine(_directory, "fixed.json");
+        string restore =
+            $"for k in MkvMergeInfoData MediaInfoData; do cp \"{_directory}/$k.orig.json\" \"{_directory}/$k.json\"; done";
+        string firstRemux =
+            remuxFixes ? $"cp \"{fixedInfo}\" \"{_directory}/MediaInfoData.json\""
+            : remuxFails ? "exit 2"
+            : ":";
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data =>
+            {
+                AddVobSub(data);
+                if (otherErrorRemains)
+                {
+                    AudioProperties(data)["language"] = "und";
+                    AudioProperties(data)["language_ietf"] = "en";
+                }
+            },
+            mediaInfo: data =>
+            {
+                JsonObject vobSub = AddMediaInfoVobSub(data);
+                vobSub["MuxingMode"] = "zlib";
+                File.WriteAllText(fixedInfo, data.ToJsonString());
+                _ = vobSub.Remove("MuxingMode");
+            },
+            mkvMergeRemuxBody: $"echo \"$*\" >> \"{arguments}\"; if [ \"$(wc -l < \"{arguments}\")\" -eq 1 ]; then {firstRemux}; else {restore}; fi"
+        );
+
+        _ = (
+            await processFile.RepairMetadataErrorsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .Be(!otherErrorRemains);
+
+        string[] remuxes = await File.ReadAllLinesAsync(
+            arguments,
+            TestContext.Current.CancellationToken
+        );
+        _ = remuxes.Should().HaveCount(remuxFixes ? 1 : 2);
+        _ = remuxes[0].Should().NotContain("--no-subtitles");
+        _ = remuxes[^1].Contains("--no-subtitles").Should().Be(!remuxFixes);
+        _ = processFile.MkvMergeProps.Subtitle.Should().HaveCount(remuxFixes ? 1 : 0);
+        _ = processFile
+            .State.HasFlag(SidecarFile.StatesType.VerifyFailed)
+            .Should()
+            .Be(otherErrorRemains);
     }
 
     [Fact]

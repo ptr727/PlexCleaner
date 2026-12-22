@@ -45,7 +45,7 @@ public sealed class ToolChangeSenseTests : IDisposable
     [InlineData(false, true, true)]
     [InlineData(true, false, true)]
     [InlineData(true, true, false)]
-    public void IsMediaAndToolsCurrent_ToolChange_FollowsSidecarUpdateOnToolChange(
+    public void AreToolsCurrent_ToolChange_FollowsSidecarUpdateOnToolChange(
         bool toolsChanged,
         bool updateOnToolChange,
         bool expectedCurrent
@@ -61,14 +61,14 @@ public sealed class ToolChangeSenseTests : IDisposable
         SidecarFile sidecarFile = new(mediaFile);
         _ = sidecarFile.Read().Should().BeTrue();
 
-        _ = sidecarFile.IsMediaAndToolsCurrent(false).Should().Be(expectedCurrent);
+        _ = sidecarFile.AreToolsCurrent(false).Should().Be(expectedCurrent);
     }
 
     [Theory]
     [InlineData("FfProbe")]
     [InlineData("MkvMerge")]
     [InlineData("MediaInfo")]
-    public void IsMediaAndToolsCurrent_ToolChange_LogsTheChangedTool(string tool)
+    public void AreToolsCurrent_ToolChange_LogsTheChangedTool(string tool)
     {
         Program.Config.ProcessOptions.SidecarUpdateOnToolChange = true;
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
@@ -89,7 +89,7 @@ public sealed class ToolChangeSenseTests : IDisposable
         bool current = true;
 
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
-            current = sidecarFile.IsMediaAndToolsCurrent(true)
+            current = sidecarFile.AreToolsCurrent(true)
         );
 
         _ = current.Should().BeFalse();

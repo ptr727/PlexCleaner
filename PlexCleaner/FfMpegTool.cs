@@ -135,42 +135,9 @@ public partial class FfMpeg
             return mediaToolInfo;
         }
 
-        public override async Task<bool> UpdateAsync(
-            string updateFile,
-            CancellationToken killToken,
-            CancellationToken stopToken
-        )
-        {
-            // FfMpeg archives have versioned folders in the zip file
-            // The 7Zip -spe option does not work for zip files
-            // https://sourceforge.net/p/sevenzip/discussion/45798/thread/8cb61347/
-            // We need to extract to the root tools folder, that will create a subdir, then rename to the destination folder
-            string extractPath = Tools.GetToolsRoot();
-
-            // Extract the update file
-            Log.Information("Extracting {UpdateFile} ...", updateFile);
-            if (!await Tools.SevenZip.UnZipAsync(updateFile, extractPath, killToken, stopToken))
-            {
-                return false;
-            }
-
-            // Delete the tool destination directory
-            string toolPath = GetToolFolder();
-            if (Directory.Exists(toolPath))
-            {
-                Directory.Delete(toolPath, true);
-            }
-
-            // Build the versioned out folder from the downloaded filename
-            // E.g. ffmpeg-3.4-win64-static.zip to .\Tools\FFmpeg\ffmpeg-3.4-win64-static
-            extractPath = Tools.CombineToolPath(Path.GetFileNameWithoutExtension(updateFile));
-
-            // Rename the extract folder to the tool folder
-            // E.g. ffmpeg-3.4-win64-static to .\Tools\FFMpeg
-            Directory.Move(extractPath, toolPath);
-
-            return true;
-        }
+        // The archive root is named after the archive, such as ffmpeg-6.0-full_build
+        protected override string GetArchiveFolder(string updateFile) =>
+            Path.GetFileNameWithoutExtension(updateFile);
 
         internal static Command GetVerifyMediaCommand(string toolPath, string fileName) =>
             Builder

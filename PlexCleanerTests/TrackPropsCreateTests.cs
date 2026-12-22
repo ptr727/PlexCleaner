@@ -77,6 +77,32 @@ public class TrackPropsCreateTests
             );
     }
 
+    [Theory]
+    [InlineData("Occitan", TrackProps.FlagsType.None)]
+    [InlineData("Succession", TrackProps.FlagsType.None)]
+    [InlineData("Reinforced", TrackProps.FlagsType.None)]
+    [InlineData("English [CC]", TrackProps.FlagsType.HearingImpaired)]
+    [InlineData("English-cc", TrackProps.FlagsType.HearingImpaired)]
+    [InlineData("\u4E2D\u6587CC\u5B57\u5E55", TrackProps.FlagsType.HearingImpaired)]
+    [InlineData("SDH1", TrackProps.FlagsType.HearingImpaired)]
+    [InlineData("Director's Commentary", TrackProps.FlagsType.Commentary)]
+    [InlineData("Forced_SDH", TrackProps.FlagsType.Forced | TrackProps.FlagsType.HearingImpaired)]
+    public void MkvMerge_Title_Sets_Flags_For_Whole_Words_Only(
+        string title,
+        TrackProps.FlagsType flags
+    )
+    {
+        MkvToolJsonSchema.Track track = NewMkvTrack("SubRip/SRT", "S_TEXT/UTF8");
+        track.Properties.TrackName = title;
+        SubtitleProps props = NewTrack(MediaTool.ToolType.MkvMerge, MkvContainer);
+
+        _ = props.Create(track).Should().BeTrue();
+
+        _ = props.Flags.Should().Be(flags);
+        _ = props.TitleFlags.Should().Be(flags);
+        _ = props.TitleContainsFlag().Should().Be(flags != TrackProps.FlagsType.None);
+    }
+
     [Fact]
     public void MkvMerge_Ietf_Language_Without_Iso_Sets_Iso_And_Needs_ReMux()
     {
