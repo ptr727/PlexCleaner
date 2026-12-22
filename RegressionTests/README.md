@@ -179,6 +179,7 @@ Synthetic generation is a *targeted* tool, not a wholesale replacement for the r
 - [`synthetic/inject_hdr10plus_sei.py`][synthetic-inject-hdr10plus-sei] -- insert a minimal SMPTE ST 2094-40 (HDR10+) dynamic-metadata SEI (the shipped x265 builds lack `dhdr10`), so MediaInfo reports the stream as "SMPTE ST 2094 App 4". Importable, or a standalone CLI.
 - [`synthetic/hevc_nal.py`][synthetic-hevc-nal] -- shared HEVC helpers used by both injectors. They pack bits, wrap a T.35 payload into a prefix-SEI NAL, and insert a SEI before every VCL NAL.
 - [`synthetic/interrupts.py`][synthetic-interrupts] -- the interrupt and write helpers every Python tool here imports. It lives under `synthetic/` because the integration run mounts only that directory.
+- [`synthetic/track_selection.py`][synthetic-track-selection] -- the track selection cases, each with the tracks going in and the exact tracks processing must keep. It builds the files and checks the processed ones.
 - [`synthetic/expected-results.json`][synthetic-expected-results] -- the expected process result of every file in the integration run, see *CI integration run* below.
 - [`integration-test.sh`][integration-test] and [`check_results.py`][check-results] -- the integration run and its result check. The same script compares two harness runs, see *Comparing two runs* above.
 
@@ -227,7 +228,11 @@ Add a builder function that constructs the target with the primitives, register 
 
 ### CI integration run
 
-The `integration` CI job runs [`integration-test.sh`][integration-test] against an image built from the pull request tree. It generates the corpus in a throwaway container from that image with `python3` added, and adds the [Matroska test files][matroska-test-files-link] at a pinned commit. It then runs the image's `/Test/test.sh` under `dotnet-coverage` with every optional processing step on. [`check_results.py`][check-results] compares each file's result, new name, `Modified` flag, `State` flags, failed operation, and invalid reason with [`synthetic/expected-results.json`][synthetic-expected-results], and any difference fails the job. Codecov receives the coverage under the `integration` flag. Run it locally against an image built per [OPERATIONS.md][operations] "Test a tool version the image does not carry":
+The `integration` CI job runs [`integration-test.sh`][integration-test] against an image built from the pull request tree. It generates the corpus in a throwaway container from that image with `python3` added, and adds the [Matroska test files][matroska-test-files-link] at a pinned commit. It then runs the image's `/Test/test.sh` under `dotnet-coverage` with every optional processing step on. [`check_results.py`][check-results] compares each file's result, new name, `Modified` flag, `State` flags, failed operation, and invalid reason with [`synthetic/expected-results.json`][synthetic-expected-results], and any difference fails the job.
+
+Those results do not say which tracks a file kept. So the run also processes the cases of [`synthetic/track_selection.py`][synthetic-track-selection] in a folder of their own. It compares each output's audio and subtitle tracks with the case, by format, channels, language, and the `Default`, `Original`, and `Commentary` flags. A wrong track fails the job. To cover a new selection rule, add a case to `CASES`. FFmpeg has no DTS-HD, DTS:X, or Atmos encoder, so the unit tests in `DuplicateTrackTests` cover those formats.
+
+Codecov receives the coverage under the `integration` flag. Run it locally against an image built per [OPERATIONS.md][operations] "Test a tool version the image does not carry":
 
 ```shell
 dotnet tool restore
@@ -248,7 +253,11 @@ The seams for this already exist. Tool execution goes through the `MediaTool` wr
 
 So the synthetic work shifts from emitting a media *file* to emitting what the tools would have *discovered*: the probe / mediainfo / mkvmerge JSON, the frame-by-frame stats that drive bitrate / closed-caption / interlace detection, and the success or failure shape of a tool run. A generator produces those fixtures (and a synthetic sidecar to hold them), a test feeds them into the target logic and asserts the resulting `State` and detections, and repeats -- all in-process, so it runs cheaply in CI with no ffmpeg or mkvmerge. This is the C# counterpart to the Python library's prove-equivalence loop: the Python side establishes what a real file makes the tools report, and the fixture encodes that report so the C# logic can be exercised against it without the file.
 
-Tool output drifts as the media tools change, which is itself worth covering: keeping fixtures for a range of tool-version outputs (the parsers must handle each) means the same mechanism that raises coverage also guards against the parse regressions a tool upgrade can introduce. Objectives 1 and 2 stay served by the Python media generators (real files, real tools); objective 3's in-process coverage is served by generating tool-output and sidecar fixtures and mocking the tool seam in C#, so the complex logic is executed without any media.
+Tool output drifts as the media tools change, and that is itself worth covering. The parsers must handle the output of a range of tool versions. Fixtures for those versions raise coverage, and also guard against the parse regressions a tool upgrade can introduce.
+
+The Python media generators serve objectives 1 and 2, with real files and real tools. Generated tool-output and sidecar fixtures serve objective 3's in-process coverage in C#. They run the complex logic without any media.
+
+No mocking library is used. A unit test builds track lists directly, feeds canned tool output, or runs a small script as a fake tool. Generated media covers what only real tools can show, such as the tracks a remux keeps.
 
 ## Naming conventions
 
@@ -306,6 +315,7 @@ These run the latest tools and are available as VSCode tasks. CI runs them throu
 [synthetic-inject-hdr10plus-sei]: synthetic/inject_hdr10plus_sei.py
 [synthetic-interrupts]: synthetic/interrupts.py
 [synthetic-synthesize]: synthetic/synthesize.py
+[synthetic-track-selection]: synthetic/track_selection.py
 [tests]: tests/
 
 <!-- External -->

@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 TOOLS = ["audit_physical.py", "catalog_corpus.py", "locate_issue.py", "reduce_corpus.py"]
+SYNTHETIC = ["synthetic/synthesize.py", "synthetic/track_selection.py"]
 INJECTORS = ["synthetic/inject_cc_sei.py", "synthetic/inject_hdr10plus_sei.py"]
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -33,7 +34,7 @@ class HelpTests(unittest.TestCase):
                 self.assertIn("usage:", proc.stdout)
 
     def test_abbreviated_option_is_refused(self) -> None:
-        for tool in [*TOOLS, "check_results.py", "synthetic/synthesize.py"]:
+        for tool in [*TOOLS, "check_results.py", *SYNTHETIC]:
             with self.subTest(tool=tool):
                 proc = subprocess.run(
                     [sys.executable, str(ROOT / tool), "--hel"],

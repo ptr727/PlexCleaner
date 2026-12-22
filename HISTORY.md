@@ -10,7 +10,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - An unused tool execution path that streamed standard output, and unused tool command-line builder options.
     - An unused media props self-test method.
   - Documented how to measure code coverage locally and in the Docker image, with a settings file that turns on every optional processing step.
-  - Added a CI integration test that runs the Docker image's test commands over synthetic media and checks each file's processing result.
+  - Added a CI integration test that runs the Docker image's test commands over synthetic media and checks each file's processing result and kept tracks.
     - Pull requests that change the application or the image run it, and a publish waits for it to pass.
     - Its coverage reports to Codecov under the `integration` flag.
   - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
