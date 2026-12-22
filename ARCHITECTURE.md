@@ -508,7 +508,7 @@ flowchart TD
   D0["RemoveCoverArtAsync()"] --> D1{"Any tool reports cover art?"}
   D1 -->|no| DOK(["Continue"])
   D1 -->|yes| D14{"MkvMerge video track reads as cover art?"}
-  D14 -->|yes| D15{"FfProbe or MediaInfo reports more video tracks?"}
+  D14 -->|yes| D15{"ReMux option on, and FfProbe or MediaInfo reports more video tracks?"}
   D15 -->|no| DOK
   D15 -->|yes| D16["RemoveAttachmentsAsync()"]
   D16 --> DOK
@@ -531,7 +531,7 @@ flowchart TD
   D13 --> DOK
 ```
 
-A Motion JPEG video, such as a camera recording, reads as cover art. A file whose one video track reads that way keeps it, since removing it would leave no video. FfProbe and MediaInfo can count an attached image as a second video track, so the attachments are then removed.
+A Motion JPEG video, such as a camera recording, reads as cover art. A file whose one video track reads that way keeps it, since removing it would leave no video. FfProbe and MediaInfo can count an attached image as a second video track, so the attachments are then removed when `ReMux` is on.
 
 A file that keeps cover art after a removal carries `RemovedCoverArt`. The cleanup re-run of the same run then skips the removal while only FfProbe or MediaInfo reports cover art. With `UseSidecarFiles` on, a later run skips it too.
 
@@ -579,9 +579,9 @@ flowchart TD
   M7 -->|no| M3
   M7 -->|yes| M8["Convert.ReMuxToMkvAsync() keeping every track, sets ReMuxed, RefreshAsync()"]
   M8 -->|fail| RXF
-  M8 --> M9{"Targeted errors still present?"}
-  M9 -->|no| M6
+  M8 --> M9{"A track still in the Remove state?"}
   M9 -->|yes| M3
+  M9 -->|no| M5
   M3["Convert.ReMuxToMkvAsync(): drop tracks MediaInfo put in the Remove state, else a full remux"]
   M3 -->|fail| RXF(["Fail, no VerifyFailed"])
   M3 --> M4["Sets ReMuxed, RefreshAsync()"]

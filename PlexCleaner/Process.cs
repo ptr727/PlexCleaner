@@ -204,7 +204,7 @@ public static class Process
                 int changesBeforeCleanup = processFile.ChangeCount;
 
                 // Remove all cover art attachments or video tracks that interfere with processing logic
-                // Conditional on ReMux option, fails if cover art is present and ReMux not enabled
+                // Conditional on ReMux option, fails if cover art other than the only video is present and ReMux not enabled
                 operation = MediaTool.OperationName(nameof(processFile.RemoveCoverArtAsync));
                 if (
                     !await processFile.RemoveCoverArtAsync(killToken, stopToken)

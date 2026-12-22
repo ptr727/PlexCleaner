@@ -1198,10 +1198,12 @@ public class ProcessFile
             );
 
             // An attached image that another tool counts as a video track fails the track count check
-            return (
-                    FfProbeProps.Video.Count <= MkvMergeProps.Video.Count
-                    && MediaInfoProps.Video.Count <= MkvMergeProps.Video.Count
-                ) || await RemoveAttachmentsAsync(killToken, stopToken);
+            bool extraVideo =
+                FfProbeProps.Video.Count > MkvMergeProps.Video.Count
+                || MediaInfoProps.Video.Count > MkvMergeProps.Video.Count;
+            return !extraVideo
+                || !Program.Config.ProcessOptions.ReMux
+                || await RemoveAttachmentsAsync(killToken, stopToken);
         }
 
         // Cover art that remained after removing it is not removed again, else every run edits the file
