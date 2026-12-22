@@ -104,6 +104,11 @@ public partial class MkvMerge
                 mediaToolInfo.Url =
                     $"https://mkvtoolnix.download/windows/releases/{mediaToolInfo.Version}/{mediaToolInfo.FileName}";
             }
+            catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+            {
+                Log.Warning("{Tool} : Cancelled reading latest version", GetToolFamily());
+                return null;
+            }
             catch (Exception e)
                 when (Log.Logger.LogAndHandle(
                         e,
