@@ -204,9 +204,157 @@ public sealed class VerifyToolErrorTests : IDisposable
 
     // A failed in-place edit changes the file, and an unsaved failure would repeat the edit on every run
     [Fact]
-    public async Task HandleFailedFile_MediaChanged_SavesProcessFailed()
+    public async Task HandleFailedFile_EditFailedAndChangedMedia_SavesProcessFailed()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        (string mediaFile, ProcessFile processFile) = await OpenSampleAsync();
+        processFile.MkvMergeProps.Attachments = 1;
+        FakeTools.WriteSampleToolData(_directory);
+        FakeTools.WriteScript(
+            Tools.MkvPropEdit.GetToolPath(),
+            $"echo edit >> \"{mediaFile}\"\nexit 2\n"
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.RemoveAttachmentsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        await HandleFailedFileAsync(processFile);
+
+        _ = ToolErrorScope.Count.Should().Be(0);
+        _ = FakeTools
+            .ReadSidecarState(SidecarFile.GetSidecarName(mediaFile))
+            .Should()
+            .Be((int)SidecarFile.StatesType.ProcessFailed);
+
+        ProcessFile nextRun = new(mediaFile);
+        _ = (
+            await nextRun.GetMediaPropsAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = nextRun.State.Should().Be(SidecarFile.StatesType.ProcessFailed);
+    }
+
+    // No check read the new file, so the failure says nothing about it
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HandleFailedFile_MediaReplaced_KeepsSidecar(bool exists)
+    {
+        (string mediaFile, ProcessFile processFile) = await OpenSampleAsync();
+        string sidecarFile = SidecarFile.GetSidecarName(mediaFile);
+        byte[] sidecar = await File.ReadAllBytesAsync(
+            sidecarFile,
+            TestContext.Current.CancellationToken
+        );
+        File.Delete(mediaFile);
+        if (exists)
+        {
+            _ = CreateFile("name.mkv");
+        }
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(() =>
+            HandleFailedFileAsync(processFile)
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .StartWith("Keeping failed file : Media changed : ");
+        _ = File.Exists(mediaFile).Should().Be(exists);
+        _ = (await File.ReadAllBytesAsync(sidecarFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Equal(sidecar);
+    }
+
+    // The edit names tracks of the old file
+    [Fact]
+    public async Task RemoveAttachments_MediaReplaced_DoesNotEdit()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        (string mediaFile, ProcessFile processFile) = await OpenSampleAsync();
+        processFile.MkvMergeProps.Attachments = 1;
+        string mkvPropEdit = Tools.MkvPropEdit.GetToolPath();
+        FakeTools.WriteScript(mkvPropEdit, "echo run > \"$0.run\"\n");
+        await File.AppendAllTextAsync(mediaFile, "replaced", TestContext.Current.CancellationToken);
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.RemoveAttachmentsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        await HandleFailedFileAsync(processFile);
+
+        _ = File.Exists(mkvPropEdit + ".run").Should().BeFalse();
+        _ = FakeTools
+            .ReadSidecarState(SidecarFile.GetSidecarName(mediaFile))
+            .Should()
+            .Be((int)SidecarFile.StatesType.None);
+    }
+
+    // A clean remux of the old file must not overwrite the new one, or start a re-encode of it
+    [Fact]
+    public async Task VerifyAndRepair_MediaReplacedDuringRepair_KeepsNewFile()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        (string mediaFile, ProcessFile processFile) = await OpenSampleAsync();
+        FakeTools.WriteScript(
+            Tools.MkvMerge.GetToolPath(),
+            $"for a; do case $a in *.tmp*) echo remux > \"$a\" ;; esac; done\necho replaced > \"{mediaFile}\"\n"
+        );
+        string ffMpeg = Tools.FfMpeg.GetToolPath();
+        FakeTools.WriteScript(
+            ffMpeg,
+            """
+            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+            echo $step > "$0.step"
+            [ $step -eq 1 ] && exit 183
+            exit 0
+
+            """
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        await HandleFailedFileAsync(processFile);
+
+        _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Be("replaced\n");
+        _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Trim()
+            .Should()
+            .Be("2");
+        _ = Directory.GetFiles(_directory, "*.tmp*").Should().BeEmpty();
+        _ = processFile.Modified.Should().BeFalse();
+    }
+
+    private async Task<(string MediaFile, ProcessFile ProcessFile)> OpenSampleAsync()
+    {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         ProcessFile processFile = new(mediaFile);
         _ = (
@@ -217,10 +365,10 @@ public sealed class VerifyToolErrorTests : IDisposable
         )
             .Should()
             .BeTrue();
-        FakeTools.WriteSampleToolData(_directory);
-        await File.AppendAllTextAsync(mediaFile, "edit", TestContext.Current.CancellationToken);
-        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        return (mediaFile, processFile);
+    }
 
+    private static async Task HandleFailedFileAsync(ProcessFile processFile) =>
         _ = (
             await processFile.HandleFailedFileAsync(
                 "Edit",
@@ -230,12 +378,6 @@ public sealed class VerifyToolErrorTests : IDisposable
         )
             .Should()
             .BeFalse();
-        _ = ToolErrorScope.Count.Should().Be(0);
-        _ = FakeTools
-            .ReadSidecarState(SidecarFile.GetSidecarName(mediaFile))
-            .Should()
-            .Be((int)SidecarFile.StatesType.ProcessFailed);
-    }
 
     // A failed state an earlier run saved says nothing about a file that replaced the media
     [Fact]

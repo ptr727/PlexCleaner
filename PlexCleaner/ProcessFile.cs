@@ -536,12 +536,14 @@ public class ProcessFile
 
         // Include undefined to overwrite the invalid tag
         if (
-            !await Tools.MkvPropEdit.SetTrackLanguageAsync(
-                FileInfo.FullName,
-                selectMediaProps.Selected,
-                killToken,
-                stopToken,
-                includeUndefined: true
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.SetTrackLanguageAsync(
+                    FileInfo.FullName,
+                    selectMediaProps.Selected,
+                    killToken,
+                    stopToken,
+                    includeUndefined: true
+                )
             )
         )
         {
@@ -872,11 +874,13 @@ public class ProcessFile
                 .Any(item => item.Actions.HasFlag(TrackProps.ActionsType.SetFlags))
         );
         if (
-            !await Tools.MkvPropEdit.SetTrackFlagsAsync(
-                FileInfo.FullName,
-                MkvMergeProps,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.SetTrackFlagsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -947,11 +951,13 @@ public class ProcessFile
         Log.Information("Clearing redundant Default flags : {FileName}", FileInfo.FullName);
         clearList.ForEach(item => item.WriteLine("Default"));
         if (
-            !await Tools.MkvPropEdit.ClearDefaultFlagsAsync(
-                FileInfo.FullName,
-                clearList,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.ClearDefaultFlagsAsync(
+                    FileInfo.FullName,
+                    clearList,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -1146,11 +1152,13 @@ public class ProcessFile
 
         // Delete the tags
         if (
-            !await Tools.MkvPropEdit.ClearTagsAsync(
-                FileInfo.FullName,
-                MkvMergeProps,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.ClearTagsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -1194,11 +1202,13 @@ public class ProcessFile
 
         // Delete the attachments
         if (
-            !await Tools.MkvPropEdit.ClearAttachmentsAsync(
-                FileInfo.FullName,
-                MkvMergeProps,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.ClearAttachmentsAsync(
+                    FileInfo.FullName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -1445,11 +1455,13 @@ public class ProcessFile
 
         // Set languages
         if (
-            !await Tools.MkvPropEdit.SetTrackLanguageAsync(
-                FileInfo.FullName,
-                selectMediaProps.Selected,
-                killToken,
-                stopToken
+            !await EditInPlaceAsync(() =>
+                Tools.MkvPropEdit.SetTrackLanguageAsync(
+                    FileInfo.FullName,
+                    selectMediaProps.Selected,
+                    killToken,
+                    stopToken
+                )
             )
         )
         {
@@ -1843,7 +1855,10 @@ public class ProcessFile
         }
 
         // Replace the original only after every rewriting step succeeds
-        File.Move(deintName, FileInfo.FullName, true);
+        if (!ReplaceMedia(deintName))
+        {
+            return false;
+        }
 
         // Refresh
         ChangeCount++;
@@ -2014,7 +2029,10 @@ public class ProcessFile
         }
 
         // Rename the temp file to the original file
-        File.Move(tempName, FileInfo.FullName, true);
+        if (!ReplaceMedia(tempName))
+        {
+            return false;
+        }
 
         // Refresh
         ChangeCount++;
@@ -2068,7 +2086,10 @@ public class ProcessFile
         }
 
         // Rename the temp file to the original file
-        File.Move(tempName, FileInfo.FullName, true);
+        if (!ReplaceMedia(tempName))
+        {
+            return false;
+        }
 
         // Refresh
         ChangeCount++;
@@ -2285,6 +2306,7 @@ public class ProcessFile
         : stopToken.IsCancellationRequested ? "Cancelled"
         : ToolErrorScope.Count > 0 ? "Tool error"
         : ToolErrorScope.SignalCount > 0 ? "Tool signal"
+        : _sidecarFile.IsMediaReplaced() ? "Media changed"
         : null;
 
     public async Task<bool> HandleFailedFileAsync(
@@ -2745,7 +2767,7 @@ public class ProcessFile
             Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
             return (true, false);
         }
-        if (stopToken.IsCancellationRequested)
+        if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
         {
             return (false, false);
         }
@@ -2836,7 +2858,10 @@ public class ProcessFile
         }
 
         // Verify succeeded, rename the temp file to the original file
-        File.Move(tempName, FileInfo.FullName, true);
+        if (!ReplaceMedia(tempName))
+        {
+            return (false, false);
+        }
 
         // Repair succeeded
         Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
@@ -3011,8 +3036,7 @@ public class ProcessFile
         }
 
         // Verify succeeded, replace the original with the remuxed file
-        File.Move(tempName, FileInfo.FullName, true);
-        return true;
+        return ReplaceMedia(tempName);
     }
 
     public async Task<bool> RepairTimestampsAsync(
@@ -3089,6 +3113,10 @@ public class ProcessFile
             killToken,
             stopToken
         );
+        if (!repaired && _sidecarFile.IsMediaReplaced())
+        {
+            return false;
+        }
         bool postDecodeOnly = residualPostDecode || DtsInfo.IsPostDecodeOnly(dtsInfo);
         (bool ladderRepaired, bool reEncoded) = repaired
             ? (true, false)
@@ -3197,7 +3225,10 @@ public class ProcessFile
         }
 
         // Replace the original with the repaired file
-        File.Move(tempName, FileInfo.FullName, true);
+        if (!ReplaceMedia(tempName))
+        {
+            return (false, false);
+        }
         Log.Information("Timestamp repair succeeded : {FileName}", FileInfo.FullName);
         return (true, false);
     }
@@ -3299,6 +3330,46 @@ public class ProcessFile
 
         // Refresh sidecar info
         return await RefreshAsync(true, killToken, stopToken);
+    }
+
+    // The edit names tracks of the media last read, so a file that replaced it is not edited
+    private async Task<bool> EditInPlaceAsync(Func<Task<bool>> edit)
+    {
+        if (LogMediaReplaced())
+        {
+            return false;
+        }
+        if (await edit())
+        {
+            return true;
+        }
+        _sidecarFile.EditFailed = true;
+        return false;
+    }
+
+    // The output was made from the media last read, so it does not overwrite a file that replaced it
+    private bool ReplaceMedia(string tempName)
+    {
+        if (LogMediaReplaced())
+        {
+            File.Delete(tempName);
+            return false;
+        }
+        File.Move(tempName, FileInfo.FullName, true);
+        return true;
+    }
+
+    private bool LogMediaReplaced()
+    {
+        if (!_sidecarFile.IsMediaReplaced())
+        {
+            return false;
+        }
+        Log.Warning(
+            "Media file changed during processing, keeping it as it is : {FileName}",
+            FileInfo.FullName
+        );
+        return true;
     }
 
     // Without a sidecar the state is not persisted, and a RefreshAsync() would probe the unchanged media again

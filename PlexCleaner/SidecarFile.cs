@@ -89,6 +89,20 @@ public class SidecarFile
     // A media tool that cannot read or describe the file judges the media, unlike a sidecar write failure
     public bool ToolInfoFailed { get; private set; }
 
+    // A failed in-place edit can still have changed the file, and only this run knows it was not replaced
+    public bool EditFailed { get; set; }
+
+    // Media the tools rejected was read, so it is judged rather than replaced
+    public bool IsMediaReplaced()
+    {
+        if (_sidecarJson == null || ToolInfoFailed || EditFailed)
+        {
+            return false;
+        }
+        _mediaFileInfo.Refresh();
+        return !_mediaFileInfo.Exists || !IsMediaCurrent(false);
+    }
+
     public async Task<bool> CreateAsync(CancellationToken killToken, CancellationToken stopToken)
     {
         // Do not modify the state, it is managed external to the create path
@@ -197,12 +211,9 @@ public class SidecarFile
         Debug.Assert(_sidecarJson != null);
 
         // Another program replaced the media file, so the state describes a file that is gone
-        // A failed in-place edit also changes the file, and a new ProcessFailed must stop its retries
+        // A failed in-place edit also changes the file, and its ProcessFailed must stop the retries
         bool mediaChanged = !modified && !IsMediaCurrent(false);
-        bool newlyFailed =
-            State.HasFlag(StatesType.ProcessFailed)
-            && !_sidecarJson.State.HasFlag(StatesType.ProcessFailed);
-        if (mediaChanged && !newlyFailed)
+        if (mediaChanged && !(EditFailed && State.HasFlag(StatesType.ProcessFailed)))
         {
             Log.Warning(
                 "Media file changed during processing, not saving state : State: {State} : {FileName}",
@@ -238,6 +249,7 @@ public class SidecarFile
             return false;
         }
 
+        EditFailed = false;
         Log.Debug(
             "Sidecar updated : State: {State} : {FileName}",
             State,

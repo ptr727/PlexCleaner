@@ -379,7 +379,7 @@ flowchart TD
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])
-  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows, or a sidecar save that failed?"}
+  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows, a sidecar save that failed, or another program replaced the media?"}
   HF -->|"yes, keep the file as it is"| RET
   HF -->|no| HI{"Judged invalid in this run?"}
   HI -->|"yes, RegisterInvalidFiles on"| RET
@@ -390,7 +390,7 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and, with a sidecar, for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
 Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
@@ -428,7 +428,7 @@ flowchart TD
   T3 -->|no| U0
   T4 --> U0{"Modified, or state differs from the JSON?"}
   U0 -->|no| UX(["Sidecar up to date"])
-  U0 -->|yes| U1{"UpdateAsync(): not modified, media changed, and ProcessFailed not newly set?"}
+  U0 -->|yes| U1{"UpdateAsync(): not modified, media changed, and no ProcessFailed from a failed in-place edit?"}
   U1 -->|yes| UX3(["Tool error, nothing written"])
   U1 -->|no| UP["Rerun the tools and record their versions when modified, the media changed, or AreToolsCurrent() is false"]
   UP --> UX2(["Sidecar written"])
@@ -436,7 +436,7 @@ flowchart TD
 
 `AreToolsCurrent()` is false when a tool changed with `SidecarUpdateOnToolChange` on. With the option off, a tool upgrade alone never reruns the tools, and the sidecar keeps the tool versions it recorded until they rerun. A rename onto a name that has a sidecar keeps `FileReNamed` and the flags the renaming step set. `SidecarFile.OpenAsync()` adds them to the stored state. When the media differs from that sidecar, `OpenAsync()` drops the verify results, `SidecarFile.VerifyStates`, from the flags it adds.
 
-`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A save that newly sets `ProcessFailed` still goes through, since a failed in-place edit also changes the file. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
+`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A failed in-place edit also changes the file, so `EditInPlaceAsync()` records it in `SidecarFile.EditFailed`, and the save of its `ProcessFailed` still goes through. Both checks below compare the media with its sidecar, so they need one. `EditInPlaceAsync()` does not edit a file that was already replaced, since the edit names tracks of the old one. `ReplaceMedia()` drops a rewrite of the old file rather than overwrite the new one. The remux and re-encode steps in `Convert` replace the file without that check. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
 
 ### Remux and Container Steps
 
@@ -645,7 +645,9 @@ flowchart TD
   C3 -->|fail| FAIL
   C3 --> C4["Convert.ReMuxAsync(), then RestoreLanguageTagsAsync()"]
   C4 -->|fail| FAIL
-  C4 --> C5["Move over the original, sets ClearedCaptions and ReMuxed, RefreshAsync()"]
+  C4 --> C5["ReplaceMedia(): move over the original"]
+  C5 -->|"media replaced"| FAIL
+  C5 --> C6["Sets ClearedCaptions and ReMuxed, RefreshAsync()"]
 ```
 
 The HDR refusal is deliberate, so captions fail the file rather than pass unremoved. It matches HDR10 and HDR10+, and also Dolby Vision with an HDR10 base layer.
@@ -687,7 +689,8 @@ flowchart TD
   D3 --> D5["RestoreLanguageTagsAsync(): tracks match, MkvPropEdit restores the track languages in .tmp9"]
   D4 --> D5
   D5 -->|fail| FAIL
-  D5 --> D6["Move .tmp9 over the original"]
+  D5 --> D6["ReplaceMedia(): move .tmp9 over the original"]
+  D6 -->|"media replaced"| FAIL
   D6 --> D7["Sets DeInterlaced and ReMuxed, RefreshAsync()"]
   D7 --> AOK
 ```
@@ -851,20 +854,24 @@ flowchart TD
   C1 -->|yes| C2{"Result was TimestampOnly?"}
   C2 -->|yes| T0["RepairTimestampsAndSetStateAsync(): GetPacketAnalysisAsync()"]
   T0 -->|"fails on a cancel, a tool error, or a signal"| FAIL
-  T0 -->|"fails otherwise, warns, full ladder"| R0
+  T0 -->|"fails otherwise, warns, full ladder"| TR
   T0 --> T1["TryLosslessTimestampRepairAsync(): only when every non-monotonic stream is audio"]
   T1 --> T2["FfMpeg rewrites timestamps to .tmp14, then Convert.ReMuxAsync()"]
   T2 --> T3["TimestampRepairRegressionGateAsync(): stream hashes equal, start and duration within 40 ms"]
   T3 --> T4{"Re-verify Clean?"}
-  T4 -->|yes| T5["RestoreLanguageTagsAsync(), then move over the original"]
+  T4 -->|yes| T5["RestoreLanguageTagsAsync(), then ReplaceMedia(): move over the original"]
   T5 --> RS
+  T5 -->|"media replaced"| FAIL
   T1 -->|"not audio only, or any step fails"| T6["Remux only when the original or the rewritten file shows a DTS issue only after decode"]
   T4 -->|no| T6
-  T6 --> R0
+  T6 --> TR{"Media replaced?"}
+  TR -->|yes| FAIL
+  TR -->|no| R0
   C2 -->|"no, DecodeError"| R0["RepairAndReVerifyAsync()"]
   R0 --> R1["TryRemuxRepairAsync(): MkvMerge to .tmp11, re-verify Clean"]
-  R1 -->|pass| R6["Move over the original"]
-  R1 -->|fail| R2{"Cancelled, or remux only?"}
+  R1 -->|pass| R6["ReplaceMedia(): move over the original"]
+  R6 -->|"media replaced"| RF
+  R1 -->|fail| R2{"Cancelled, media replaced, or remux only?"}
   R2 -->|yes| RF
   R2 -->|no| R3["FfMpeg re-encode to .tmp12"]
   R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreLanguageTagsAsync()"]

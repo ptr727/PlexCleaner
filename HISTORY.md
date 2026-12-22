@@ -29,6 +29,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
     - A tool that reports a full disk, or a sidecar write that fails, leaves the file as it is, and the next run retries it. It was marked `ProcessFailed`, or judged invalid, before.
     - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
+    - With `UseSidecarFiles` on, a file that fails while another program replaces it is processed again on the next run too. The new file could be marked `ProcessFailed` unread before, and later runs then skipped it.
+    - A deinterlace, a closed caption removal, or a repair after a failed verify also keeps a file that replaced the original. This needs `UseSidecarFiles` on.
     - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
     - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
     - `RegisterInvalidFiles` adds its entries to the settings file as it is on disk. Edits made during a long run, and entries from another instance, were lost before.
