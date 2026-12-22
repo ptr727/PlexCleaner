@@ -11,21 +11,23 @@ internal static class PersistentFile
 
     // Hold the lock over a read and a write, so another process cannot write between them
     // The lock file stays, since a waiter could lock a deleted one while a third process locks a new one
-    // Returns null where the folder is not writable, and the write is then not guarded
+    // Returns null where the lock file cannot be created or read, and the write is then not guarded
     public static FileStream? Lock(string path)
     {
         string lockPath = ResolvePath(path) + ".lock";
+        FileAccess access = FileAccess.ReadWrite;
         long started = Stopwatch.GetTimestamp();
         while (true)
         {
             try
             {
-                return new FileStream(
-                    lockPath,
-                    FileMode.OpenOrCreate,
-                    FileAccess.ReadWrite,
-                    FileShare.None
-                );
+                return new FileStream(lockPath, FileMode.OpenOrCreate, access, FileShare.None);
+            }
+            catch (UnauthorizedAccessException)
+                when (access == FileAccess.ReadWrite && File.Exists(lockPath))
+            {
+                // Another user created the lock file, and a read-only open locks it too
+                access = FileAccess.Read;
             }
             catch (UnauthorizedAccessException)
             {

@@ -338,10 +338,19 @@ public sealed class PostRunWriteTests : IDisposable
         _ = ReadIgnoreList(settingsFile).Should().BeEquivalentTo(failed, other);
     }
 
-    [Fact]
-    public void RegisterInvalidFiles_LockNotReleased_IsRetriedOnNextCall()
+    // An instance of another user leaves a lock file this one cannot write
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegisterInvalidFiles_LockNotReleased_IsRetriedOnNextCall(bool readOnly)
     {
+        Assert.SkipWhen(readOnly && OperatingSystem.IsWindows(), "Unix file modes");
         (string settingsFile, string failed, _) = CreateSharedSettings();
+        if (readOnly && !OperatingSystem.IsWindows())
+        {
+            File.WriteAllText(settingsFile + ".lock", string.Empty);
+            File.SetUnixFileMode(settingsFile + ".lock", UnixFileMode.UserRead);
+        }
         using (FileStream? settingsLock = PersistentFile.Lock(settingsFile))
         {
             _ = settingsLock.Should().NotBeNull();

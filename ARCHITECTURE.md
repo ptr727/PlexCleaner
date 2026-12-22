@@ -1099,7 +1099,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Every persistent state file goes through it, namely the sidecar, settings, settings schema, results, and tool information files. The append-only log, media files, and tool output are exempt.
 - The temporary file takes the target's Unix mode, and a link is written through to its target.
 - A target that cannot be replaced, such as a bind mounted file or a file in a read-only folder, is written in place instead. An interrupt then can leave a partial file.
-- An update that reads the file, changes it, and writes it back holds `PersistentFile.Lock()` over both steps. `RegisterInvalidFiles()` does so for the settings file, which several instances can share. The lock is an exclusive open of a `.lock` file beside the target, waits up to 2 seconds, and leaves the file in place. A folder that is not writable gets no lock. Containers that each mount the settings as a single file do not share one either.
+- `RegisterInvalidFiles()` holds `PersistentFile.Lock()` while it reads, changes, and writes the settings file, which several instances can share. The lock is an exclusive open of a `.lock` file beside the target. It waits up to 2 seconds, and the file stays in place. Without a lock file the user can create or read, the update runs without the lock. Containers that each mount the settings as a single file do not share a lock.
 
 ## Testing
 
