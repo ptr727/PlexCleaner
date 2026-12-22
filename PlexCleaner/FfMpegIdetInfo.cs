@@ -114,16 +114,14 @@ public partial class FfMpegIdetInfo
         // [out#0/null @ 000001c11d401040] video:32843KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
         // frame=76434 fps=1114 q=-0.0 Lsize=N/A time=00:42:30.68 bitrate=N/A speed=37.2x
 
-        // Match each of the three stat lines independently and take the last of each. idet emits its
-        // stats more than once (an early empty pass before the final cumulative counts), and ffmpeg can
-        // interleave other stderr lines between them (e.g. -f null muxer "non monotonically increasing
-        // dts" warnings when the source has non-monotonic DTS), so a single contiguous three-line match
-        // is unreliable; the last of each line is the final cumulative value
+        // FFmpeg restarts the filter when the frame size changes, and each segment reports its own counts.
+        // An empty pass before the first frame reports zeros, so every report is summed.
+        // Other stderr lines can sit between the three lines, so each one is matched on its own.
         string normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
-        Match? repeated = LastMatch(RepeatedFieldsRegex(), normalized);
-        Match? single = LastMatch(SingleFrameRegex(), normalized);
-        Match? multi = LastMatch(MultiFrameRegex(), normalized);
-        if (repeated == null || single == null || multi == null)
+        MatchCollection repeated = RepeatedFieldsRegex().Matches(normalized);
+        MatchCollection single = SingleFrameRegex().Matches(normalized);
+        MatchCollection multi = MultiFrameRegex().Matches(normalized);
+        if (repeated.Count == 0 || single.Count == 0 || multi.Count == 0)
         {
             // Log the output that failed to parse so the failure is diagnosable, joined to one line
             Log.Error("Failed to parse idet output : {Output}", text.ReplaceLineEndings(" | "));
@@ -131,27 +129,24 @@ public partial class FfMpegIdetInfo
         }
 
         // Get the frame counts
-        RepeatedFields.Neither = ParseGroupInt(repeated, "repeated_neither");
-        RepeatedFields.Top = ParseGroupInt(repeated, "repeated_top");
-        RepeatedFields.Bottom = ParseGroupInt(repeated, "repeated_bottom");
+        RepeatedFields.Neither = SumGroup(repeated, "repeated_neither");
+        RepeatedFields.Top = SumGroup(repeated, "repeated_top");
+        RepeatedFields.Bottom = SumGroup(repeated, "repeated_bottom");
 
-        SingleFrame.Tff = ParseGroupInt(single, "single_tff");
-        SingleFrame.Bff = ParseGroupInt(single, "single_bff");
-        SingleFrame.Progressive = ParseGroupInt(single, "single_prog");
-        SingleFrame.Undetermined = ParseGroupInt(single, "single_und");
+        SingleFrame.Tff = SumGroup(single, "single_tff");
+        SingleFrame.Bff = SumGroup(single, "single_bff");
+        SingleFrame.Progressive = SumGroup(single, "single_prog");
+        SingleFrame.Undetermined = SumGroup(single, "single_und");
 
-        MultiFrame.Tff = ParseGroupInt(multi, "multi_tff");
-        MultiFrame.Bff = ParseGroupInt(multi, "multi_bff");
-        MultiFrame.Progressive = ParseGroupInt(multi, "multi_prog");
-        MultiFrame.Undetermined = ParseGroupInt(multi, "multi_und");
+        MultiFrame.Tff = SumGroup(multi, "multi_tff");
+        MultiFrame.Bff = SumGroup(multi, "multi_bff");
+        MultiFrame.Progressive = SumGroup(multi, "multi_prog");
+        MultiFrame.Undetermined = SumGroup(multi, "multi_und");
         return true;
     }
 
-    private static Match? LastMatch(Regex regex, string text)
-    {
-        MatchCollection matches = regex.Matches(text);
-        return matches.Count > 0 ? matches[^1] : null;
-    }
+    private static int SumGroup(MatchCollection matches, string groupName) =>
+        matches.Sum(match => ParseGroupInt(match, groupName));
 
     internal static int ParseGroupInt(Match match, string groupName) =>
         int.Parse(match.Groups[groupName].Value.Trim(), CultureInfo.InvariantCulture);

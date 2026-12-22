@@ -29,7 +29,7 @@ public partial class HandBrake
     {
         public InputOptions Input() => Add("--input");
 
-        public InputOptions InputFile(string option) => Input().Add($"\"{option}\"");
+        public InputOptions InputFile(string option) => Input().Add(option, true);
 
         public InputOptions SeekStop(TimeSpan timeSpan) =>
             timeSpan == TimeSpan.Zero
@@ -56,7 +56,7 @@ public partial class HandBrake
     {
         public OutputOptions Output() => Add("--output");
 
-        public OutputOptions OutputFile(string option) => Output().Add($"\"{option}\"");
+        public OutputOptions OutputFile(string option) => Output().Add(option, true);
 
         public OutputOptions Format() => Add("--format");
 

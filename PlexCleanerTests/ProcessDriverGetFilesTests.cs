@@ -47,12 +47,13 @@ public sealed class ProcessDriverGetFilesTests : IDisposable
     }
 
     [Fact]
-    public void GetFiles_QuotedFileInput_ListsUnquotedPath()
+    public void GetFiles_NameEndsInQuote_ListsThatFile()
     {
-        string input = CreateFile("input.mkv");
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows file names cannot hold a quote");
+        string input = CreateFile("input \"X\"");
 
         (bool success, _, List<string> files) = ProcessDriver.GetFiles(
-            [$"\"{input}\""],
+            [input],
             TestContext.Current.CancellationToken
         );
 

@@ -47,8 +47,7 @@ public class FfMpegIdetParsingTests
                 }
             },
             {
-                // idet can emit an early all-zero pass before the final counts; the parser must
-                // use the last triple (real ffmpeg 7.1.5 output from a progressive DVD rip)
+                // An early all-zero pass adds nothing (real ffmpeg 7.1.5 output from a progressive DVD rip)
                 new string(
                     """
                     [Parsed_idet_0 @ 0x568fce0a2b00] Repeated Fields: Neither:     0 Top:     0 Bottom:     0
@@ -82,6 +81,45 @@ public class FfMpegIdetParsingTests
                         Bff = 11,
                         Progressive = 43831,
                         Undetermined = 29,
+                    },
+                }
+            },
+            {
+                // The frame size changes once, so two segments follow the empty pass
+                new string(
+                    """
+                    [Parsed_idet_0 @ 0x5e10d87765c0] Repeated Fields: Neither:     0 Top:     0 Bottom:     0
+                    [Parsed_idet_0 @ 0x5e10d87765c0] Single frame detection: TFF:     0 BFF:     0 Progressive:     0 Undetermined:     0
+                    [Parsed_idet_0 @ 0x5e10d87765c0] Multi frame detection: TFF:     0 BFF:     0 Progressive:     0 Undetermined:     0
+                    [Parsed_idet_0 @ 0x733c10004300] Repeated Fields: Neither:   590 Top:     4 Bottom:     2
+                    [Parsed_idet_0 @ 0x733c10004300] Single frame detection: TFF:   580 BFF:     1 Progressive:     5 Undetermined:    10
+                    [Parsed_idet_0 @ 0x733c10004300] Multi frame detection: TFF:   596 BFF:     0 Progressive:     0 Undetermined:     0
+                    [Parsed_idet_0 @ 0x733c10004840] Repeated Fields: Neither:   118 Top:     1 Bottom:     1
+                    [Parsed_idet_0 @ 0x733c10004840] Single frame detection: TFF:     2 BFF:     3 Progressive:   100 Undetermined:    15
+                    [Parsed_idet_0 @ 0x733c10004840] Multi frame detection: TFF:     1 BFF:     2 Progressive:   110 Undetermined:     7
+                    """
+                ),
+                new FfMpegIdetInfo
+                {
+                    RepeatedFields = new FfMpegIdetInfo.Repeated
+                    {
+                        Neither = 708,
+                        Top = 5,
+                        Bottom = 3,
+                    },
+                    SingleFrame = new FfMpegIdetInfo.Frames
+                    {
+                        Tff = 582,
+                        Bff = 4,
+                        Progressive = 105,
+                        Undetermined = 25,
+                    },
+                    MultiFrame = new FfMpegIdetInfo.Frames
+                    {
+                        Tff = 597,
+                        Bff = 2,
+                        Progressive = 110,
+                        Undetermined = 7,
                     },
                 }
             },

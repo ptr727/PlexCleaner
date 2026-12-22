@@ -196,9 +196,27 @@ public class SidecarFile
         // Create or Read must be called before update
         Debug.Assert(_sidecarJson != null);
 
+        // Another program replaced the media file, so the state describes a file that is gone
+        // A failed in-place edit also changes the file, and a new ProcessFailed must stop its retries
+        bool mediaChanged = !modified && !IsMediaCurrent(false);
+        bool newlyFailed =
+            State.HasFlag(StatesType.ProcessFailed)
+            && !_sidecarJson.State.HasFlag(StatesType.ProcessFailed);
+        if (mediaChanged && !newlyFailed)
+        {
+            Log.Warning(
+                "Media file changed during processing, not saving state : State: {State} : {FileName}",
+                State,
+                _mediaFileInfo.FullName
+            );
+            State = StatesType.FileModified;
+            ToolErrorScope.Record();
+            return false;
+        }
+
         // Did the media file or tools change
         // Do not log if not current, updates are intentional
-        bool refreshTools = modified || !IsMediaAndToolsCurrent(false);
+        bool refreshTools = modified || mediaChanged || !AreToolsCurrent(false);
         if (refreshTools)
         {
             // Get updated tool info
@@ -283,9 +301,9 @@ public class SidecarFile
         return true;
     }
 
-    internal bool IsMediaAndToolsCurrent(bool log) =>
-        IsMediaCurrent(log)
-        && (IsToolsCurrent(log) || !Program.Config.ProcessOptions.SidecarUpdateOnToolChange);
+    // A tool change counts only when the option is on
+    internal bool AreToolsCurrent(bool log) =>
+        IsToolsCurrent(log) || !Program.Config.ProcessOptions.SidecarUpdateOnToolChange;
 
     private bool IsStateCurrent() => State == _sidecarJson?.State;
 
@@ -498,7 +516,9 @@ public class SidecarFile
         }
         catch (Exception e) when (Log.Logger.LogAndHandle(e))
         {
+            // A failed write, such as on a full disk, says nothing about the media
             Log.Error("Failed to write JSON to file : {FileName}", _sidecarFileInfo.FullName);
+            ToolErrorScope.Record();
             return false;
         }
         return true;

@@ -22,7 +22,7 @@ public partial class SevenZip
 
     public class InputOptions(ArgumentsBuilder argumentsBuilder)
     {
-        public InputOptions InputFile(string option) => Add($"\"{option}\"");
+        public InputOptions InputFile(string option) => Add(option, true);
 
         public InputOptions Add(string option) => Add(option, false);
 
@@ -39,7 +39,7 @@ public partial class SevenZip
 
     public class OutputOptions(ArgumentsBuilder argumentsBuilder)
     {
-        public OutputOptions OutputFolder(string option) => Add($"-o\"{option}\"");
+        public OutputOptions OutputFolder(string option) => Add($"-o{option}", true);
 
         public OutputOptions Add(string option) => Add(option, false);
 

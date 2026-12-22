@@ -36,8 +36,8 @@ public abstract partial class MediaTool
     }
 
     // Default to 2 start lines and 8 end lines
-    private const int StartLines = 2;
-    private const int StopLines = 8;
+    protected const int StartLines = 2;
+    protected const int StopLines = 8;
 
     // The tool info must be set during initialization
     // Version information is used in the sidecar tool logic
@@ -296,6 +296,11 @@ public abstract partial class MediaTool
     protected internal virtual bool EndedBySignal(int exitCode) =>
         !OperatingSystem.IsWindows() && exitCode is >= 129 and <= 159;
 
+    // MkvMerge names its own text for any failed write, the other tools print the system error
+    internal static bool IsDiskFullError(string line) =>
+        line.Contains("No space left on device", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("The drive may be full", StringComparison.OrdinalIgnoreCase);
+
     protected bool LogFailedResult(
         BufferedCommandResult result,
         string fileName,
@@ -412,14 +417,24 @@ public abstract partial class MediaTool
         long startTimestamp = Stopwatch.GetTimestamp();
         try
         {
+            // A summary can drop the line that names a full disk, so check each line as it arrives
+            // Both streams run this at once, so it only ever sets the flag
+            bool diskFull = false;
+            void CheckLine(string line)
+            {
+                if (IsDiskFullError(line))
+                {
+                    diskFull = true;
+                }
+            }
             StringBuilder stdOutBuilder = new();
             PipeTarget stdOutTarget = stdOutSummary
-                ? ToStringSummary(stdOutBuilder)
-                : ToStringBuilder(stdOutBuilder);
+                ? ToStringSummary(stdOutBuilder, CheckLine)
+                : ToStringBuilder(stdOutBuilder, CheckLine);
             StringBuilder stdErrBuilder = new();
             PipeTarget stdErrTarget = stdErrSummary
-                ? ToStringSummary(stdErrBuilder)
-                : ToStringBuilder(stdErrBuilder);
+                ? ToStringSummary(stdErrBuilder, CheckLine)
+                : ToStringBuilder(stdErrBuilder, CheckLine);
 
             CommandTask<CommandResult> task = RunTool(
                 command,
@@ -445,7 +460,7 @@ public abstract partial class MediaTool
                 stdOutBuilder.ToString(),
                 stdErrBuilder.ToString()
             );
-            if (EndedBySignal(commandResult.ExitCode))
+            if (EndedBySignal(commandResult.ExitCode) || (commandResult.ExitCode != 0 && diskFull))
             {
                 ToolErrorScope.Record();
             }
@@ -536,7 +551,10 @@ public abstract partial class MediaTool
         }
     }
 
-    public static PipeTarget ToStringBuilder(StringBuilder stringBuilder) =>
+    public static PipeTarget ToStringBuilder(
+        StringBuilder stringBuilder,
+        Action<string>? lineAction = null
+    ) =>
         PipeTarget.Create(
             async (stream, cancellationToken) =>
             {
@@ -557,12 +575,16 @@ public abstract partial class MediaTool
                     {
                         return;
                     }
+                    lineAction?.Invoke(line);
                     _ = stringBuilder.AppendLine(line);
                 }
             }
         );
 
-    public static PipeTarget ToStringSummary(StringBuilder stringBuilder) =>
+    public static PipeTarget ToStringSummary(
+        StringBuilder stringBuilder,
+        Action<string>? lineAction = null
+    ) =>
         PipeTarget.Create(
             async (stream, cancellationToken) =>
             {
@@ -585,6 +607,7 @@ public abstract partial class MediaTool
                         return;
                     }
 
+                    lineAction?.Invoke(line);
                     if (startLinesRead < StartLines)
                     {
                         stringList.Add(line);

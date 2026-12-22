@@ -15,6 +15,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Its coverage reports to Codecov under the `integration` flag.
   - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
     - When a repair or a video re-encode then rewrites the file, the file is scanned again and deinterlaced if it is interlaced. A file whose scan fails, or is skipped again, is kept and marked `ProcessFailed` rather than `Verified`.
+  - The interlace scan counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.
+  - A DVD `VOB` file is remuxed on its own. MkvMerge appended the parts that follow it before, so each part was converted again.
+  - A file name that holds a double quote is processed as named. Such a file always failed before, or a similarly named file was changed instead.
   - With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level, so processing a collection surveys its field orders.
   - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. On such a file it clears `VerifyFailed`, `RepairFailed`, `PostDecodeTimestamps`, `ProcessFailed`, and the scan states. It keeps `Verified`, so a file that failed verify is verified again, and a verified file is not. A file with no failure state keeps its scan states too. Recreate a sidecar with `createsidecar` to verify a verified file again.
     - Apart from the case below, a retried file that fails verify or repair again is judged invalid in that run. With `DeleteInvalidFiles` on it is deleted, so turn that option off before an upgrade that brings new tools if the old failures should stay.
@@ -24,6 +27,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
     - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as above.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
+    - A tool that reports a full disk, or a sidecar write that fails, leaves the file as it is, and the next run retries it. It was marked `ProcessFailed`, or judged invalid, before.
+    - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
     - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
     - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
     - `RegisterInvalidFiles` adds its entries to the settings file as it is on disk. Edits made during a long run, and entries from another instance, were lost before.
@@ -37,6 +42,12 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A failed or stopped extract deleted the installed HandBrake, MediaInfo, or MKVToolNix before.
   - Moved to .NET 11, in the Docker image and the release executables.
     - The release executables need the .NET 11 runtime installed.
+  - Fixed steps that removed or changed tracks they should keep.
+    - A file whose only video is Motion JPEG keeps it. It was removed as cover art before.
+    - A file with cover art ahead of its video keeps the video. The cover art was kept and the video removed before.
+    - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
+    - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
+    - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
   - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.
     - A second signal ends running tools at once, and a third ends the process at once without flushing the log.

@@ -18,7 +18,7 @@ public class SevenZipToolTests
             .Build();
 
         _ = command.TargetFilePath.Should().Be("7za");
-        _ = command.Arguments.Should().Be("x -y \"in.7z\" -o\"out\"");
+        _ = command.Arguments.Should().Be("x -y in.7z -oout");
     }
 
     [Fact]

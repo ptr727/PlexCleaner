@@ -147,6 +147,7 @@ Critical performance feature - DO NOT break compatibility:
 
 - Only MkvMerge reports IETF tags, and a missing one is derived from the ISO 639-2B tag
 - MkvMerge normalizes to IETF tags when `SetIetfLanguageTags` enabled
+- HandBrake drops the track flags and marks the tracks default on its own. `MkvPropEditTool.RestoreTrackFlagsAsync()` sets the original flags on the video and audio tracks, and clears a default flag the original did not set. It leaves out a flag that only the title implies. The subtitle tracks come from the original with their flags.
 - FfMpeg and HandBrake drop the IETF tags when they write a file. Each of their rewrites restores the tags with MkvPropEdit before the output replaces the original, from the original input's track list. `Convert.RestoreLanguageTagsAsync()` first checks that the output keeps each track's number, type, and ISO 639-2B tag. Otherwise the rewrite fails, and the original stays. A video track the rewrite writes as `und` passes, since HandBrake writes it that way and the restore sets it. A HandBrake output holds the video, then the audio, then the subtitle tracks, so `GetHandBrakeTrackOrder()` numbers copies of the tags that way. The FfMpeg remux fallback restores them only for a Matroska input, since another container carries no IETF tags.
 - FFprobe uses tag metadata which may differ from track metadata
 - Track validation: Checks ISO/IETF consistency, sets error states for mismatches
@@ -378,7 +379,7 @@ flowchart TD
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])
-  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, or was killed by a signal outside Windows?"}
+  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows, or a sidecar save that failed?"}
   HF -->|"yes, keep the file as it is"| RET
   HF -->|no| HI{"Judged invalid in this run?"}
   HI -->|"yes, RegisterInvalidFiles on"| RET
@@ -389,7 +390,7 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
 Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
@@ -427,13 +428,15 @@ flowchart TD
   T3 -->|no| U0
   T4 --> U0{"Modified, or state differs from the JSON?"}
   U0 -->|no| UX(["Sidecar up to date"])
-  U0 -->|yes| UP["UpdateAsync(): rerun the tools and record their versions when modified or IsMediaAndToolsCurrent() is false"]
+  U0 -->|yes| U1{"UpdateAsync(): not modified, media changed, and ProcessFailed not newly set?"}
+  U1 -->|yes| UX3(["Tool error, nothing written"])
+  U1 -->|no| UP["Rerun the tools and record their versions when modified, the media changed, or AreToolsCurrent() is false"]
   UP --> UX2(["Sidecar written"])
 ```
 
-`IsMediaAndToolsCurrent()` is false when the media changed, or when a tool changed with `SidecarUpdateOnToolChange` on. With the option off, a tool upgrade alone never reruns the tools, and the sidecar keeps the tool versions it recorded until they rerun. A rename onto a name that has a sidecar keeps `FileReNamed` and the flags the renaming step set. `SidecarFile.OpenAsync()` adds them to the stored state. When the media differs from that sidecar, `OpenAsync()` drops the verify results, `SidecarFile.VerifyStates`, from the flags it adds.
+`AreToolsCurrent()` is false when a tool changed with `SidecarUpdateOnToolChange` on. With the option off, a tool upgrade alone never reruns the tools, and the sidecar keeps the tool versions it recorded until they rerun. A rename onto a name that has a sidecar keeps `FileReNamed` and the flags the renaming step set. `SidecarFile.OpenAsync()` adds them to the stored state. When the media differs from that sidecar, `OpenAsync()` drops the verify results, `SidecarFile.VerifyStates`, from the flags it adds.
 
-`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
+`IsMediaCurrent()` logs a changed write time and ignores it, because the write time is unreliable over SMB. When only the state is saved and the size or hash changed, another program replaced the file. The save then fails and writes nothing, and the next run starts over on the new file. A save that newly sets `ProcessFailed` still goes through, since a failed in-place edit also changes the file. The sidecar holds media info and state flags. Only `ProcessFailed` skips a whole file, and only in the `process` command. A `Verified` or `VerifyFailed` flag skips only the checks that read it, such as verify and the scans for interlacing and closed captions. A clean scan of the whole file sets `ScannedInterlace` or `ScannedCaptions`, which skips only that scan. A later step that rewrites the file keeps both flags, because no step adds captions or interlacing to the media it writes. An idet scan past FFmpeg's decode error rate sets no flag, because its counts cover only the frames that decoded. `ReEncodeAsync()` and `DeInterlaceAsync()` clear `SidecarFile.VerifyStates` when they replace the file, so the new media is verified again. `RemoveClosedCaptionsAsync()` keeps them, because removing the caption NAL units leaves the decoded frames unchanged.
 
 ### Remux and Container Steps
 
@@ -489,7 +492,7 @@ flowchart TD
   B2 -->|yes| BR(["Convert.ReMuxToMkvRejectedAsync()"])
 ```
 
-`RemuxRemoveExtraVideoTracksAsync()` keeps only the first video track.
+`RemuxRemoveExtraVideoTracksAsync()` keeps only the first video track that is not cover art. When all are, it keeps the first that is not PNG, since a Motion JPEG track can be the video.
 
 ```mermaid
 flowchart TD
@@ -497,7 +500,7 @@ flowchart TD
   C1 -->|no| COK(["Continue"])
   C1 -->|yes| C2{"ReMux option on?"}
   C2 -->|no| CF(["Fail"])
-  C2 -->|yes| C3["MkvMerge remux keeping the first video track, sets ReMuxed"]
+  C2 -->|yes| C3["MkvMerge remux keeping the first video track that is not cover art, sets ReMuxed"]
   C3 --> COK
 ```
 
@@ -507,17 +510,21 @@ flowchart TD
 flowchart TD
   D0["RemoveCoverArtAsync()"] --> D1{"Any tool reports cover art?"}
   D1 -->|no| DOK(["Continue"])
-  D1 -->|yes| D2{"Cover art remained after an earlier removal, and MkvMerge reports none?"}
+  D1 -->|yes| D14{"MkvMerge video track reads as cover art?"}
+  D14 -->|yes| D15{"FfProbe or MediaInfo reports more video tracks?"}
+  D15 -->|no| DOK
+  D15 -->|yes| D17{"ReMux option on?"}
+  D17 -->|no| DF
+  D17 -->|yes| D16["RemoveAttachmentsAsync()"]
+  D16 --> DOK
+  D14 -->|no| D2{"Cover art remained after an earlier removal?"}
   D2 -->|yes| DOK
   D2 -->|no| D3{"ReMux option on?"}
   D3 -->|no| DF(["Fail"])
-  D3 -->|yes| D4{"MkvMerge reports cover art?"}
-  D4 -->|yes| D5["RemoveCoverArtMkvMergeAsync(): remux without the first cover art track, sets ReMuxed and RemovedCoverArt"]
-  D4 -->|no| D6
-  D5 --> D6{"FfProbe reports cover art?"}
+  D3 -->|yes| D6{"FfProbe reports cover art?"}
   D6 -->|yes| D7["RemoveCoverArtFfProbeAsync(): RemoveAttachmentsAsync(), then RemoveTagsAsync() ignoring the option when FfProbe still reports it"]
   D6 -->|no| D8
-  D7 --> D8{"MediaInfo reports cover art and MkvMerge does not?"}
+  D7 --> D8{"MediaInfo reports cover art?"}
   D8 -->|yes| D9["RemoveCoverArtMediaInfoAsync(): RemoveAttachmentsAsync()"]
   D8 -->|no| D12
   D9 --> D10{"MediaInfo still reports cover art?"}
@@ -528,6 +535,8 @@ flowchart TD
   D12 -->|yes| D13["Warn once, set RemovedCoverArt and save state"]
   D13 --> DOK
 ```
+
+A Motion JPEG video, such as a camera recording, reads as cover art. A file whose one video track reads that way keeps it, since removing it would leave no video. FfProbe and MediaInfo can count an attached image as a second video track, so the attachments are then removed. With `ReMux` off the file fails instead.
 
 A file that keeps cover art after a removal carries `RemovedCoverArt`. The cleanup re-run of the same run then skips the removal while only FfProbe or MediaInfo reports cover art. With `UseSidecarFiles` on, a later run skips it too.
 
@@ -571,7 +580,15 @@ flowchart TD
   M1 -->|no| M6
   M1 -->|yes| M2{"A track in the Remove state, with the ReMux action, or with the SetLanguage action and SetIetfLanguageTags on?"}
   M2 -->|no| M6
-  M2 -->|yes| M3["Convert.ReMuxToMkvAsync(): drop tracks MediaInfo put in the Remove state, else a full remux"]
+  M2 -->|yes| M7{"A track in the Remove state?"}
+  M7 -->|no| M3
+  M7 -->|yes| M8["Convert.ReMuxToMkvAsync() keeping every track, sets ReMuxed, RefreshAsync()"]
+  M8 -->|remux failed| M3
+  M8 -->|cancelled or refresh failed| RXF
+  M8 --> M9{"A track still in the Remove state?"}
+  M9 -->|yes| M3
+  M9 -->|no| M5
+  M3["Convert.ReMuxToMkvAsync(): drop tracks MediaInfo put in the Remove state, else a full remux"]
   M3 -->|fail| RXF(["Fail, no VerifyFailed"])
   M3 --> M4["Sets ReMuxed, RefreshAsync()"]
   M4 --> M5{"Targeted errors still present?"}
@@ -679,7 +696,7 @@ A metadata interlace flag can survive deinterlacing, so the `process` command do
 
 A scan skipped past the decode error rate leaves interlacing unknown. When a repair verifies clean, or a re-encode of the video track replaces the file, `DeInterlaceAfterRepairAsync()` scans the rewritten file once, past the `Verified` skip. Neither rewrite deinterlaces, and `Verified` would otherwise keep the file from ever being scanned. The state is saved without `Verified` while the rescan is pending. A cancel then leaves the file for the next run to scan. A rescan that does not deinterlace sets `Verified`. A rescan that fails, or is skipped past the decode error rate again, fails the file, which takes `ProcessFailed` rather than `Verified`. The `process` command runs it first in the post-repair cleanup, so the cleanup steps also cover a HandBrake deinterlace. A deinterlace there clears the verify states, so the next run verifies the new media.
 
-Every HandBrake run goes through `ConvertUsingHandBrakeAsync()`, which runs nodes DC to D5 for its caller. The repair by re-encode uses it for its HandBrake fallback. HandBrake drops some subtitle formats, such as WebVTT, so it encodes without subtitles, and MkvMerge merges the original subtitle tracks back unchanged. MkvMerge merges back only tracks, so closed captions embedded in the video stream are lost. `ReportClosedCaptionsDroppedAsync()` logs a warning first when the video carries them, as [Docs/ClosedCaptions.md][closed-captions] describes.
+Every HandBrake run goes through `ConvertUsingHandBrakeAsync()`, which runs nodes DC to D5 for its caller. The repair by re-encode uses it for its HandBrake fallback. HandBrake drops some subtitle formats, such as WebVTT, so it encodes without subtitles, and MkvMerge merges the original subtitle tracks back unchanged. The output keeps the chapters HandBrake wrote, and the merge leaves out the original's. MkvMerge merges back only tracks, so closed captions embedded in the video stream are lost. `ReportClosedCaptionsDroppedAsync()` logs a warning first when the video carries them, as [Docs/ClosedCaptions.md][closed-captions] describes.
 
 ### Track Selection
 
@@ -863,10 +880,10 @@ A remux copies the streams into a new file, and a re-encode or deinterlace encod
 
 | Value | Kind | Set by |
 | --- | --- | --- |
-| `Keep`, `Remove` | State | `SelectMediaProps.SetState()` and the remux steps that drop tracks, and MediaInfo parsing sets `Remove` for a VobSub subtitle with no muxing mode |
+| `Keep`, `Remove` | State | `SelectMediaProps.SetState()` and the remux steps that drop tracks, and MediaInfo parsing sets `Remove` for a VobSub subtitle with no muxing mode. That subtitle is removed only when a remux does not fix it |
 | `Unsupported` | State | Parsing a track that has no format or codec |
 | `SetLanguage` | Attribute action | Parsing, in `TrackProps.SetLanguage()`, when the IETF tag is missing and maps from the ISO tag |
-| `SetFlags` | Attribute action | Parsing, in `TrackProps.SetFlagsFromTitle()`, when the title names a flag that is not set |
+| `SetFlags` | Attribute action | Parsing, in `TrackProps.SetFlagsFromTitle()`, when the title names a flag that is not set, as a whole word |
 | `ReMux` | Stream action | Parsing a language tag that conflicts with its IETF tag, cannot be mapped, or is invalid. Also a missing language tag beside an IETF tag, or a tag language that differs from the language tag |
 | `ReEncode` | Stream action | `FindNeedReEncode()` through `SelectMediaProps.SetActions()` |
 | `DeInterlace` | Stream action | `DeInterlaceAsync()` before HandBrake runs |
@@ -969,7 +986,7 @@ The elevation trigger (Warning) must be preserved: keep exactly one decision-War
 
 ### Tool execution and failure logging
 
-- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line for the unbounded `-f null` verify pass. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
+- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line for the unbounded `-f null` verify and idet passes. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
 - **Tools write errors to different streams.** ffmpeg, ffprobe, HandBrake, and 7-Zip use **stderr**; the MkvToolNix tools (mkvmerge, mkvpropedit) write everything including errors to **stdout** (confirmed from the MkvToolNix source - all output goes through the one stdout object) and override `GetErrorOutput` to it. MediaInfo also emits to stdout but keeps the stderr default; its errors are caught by the `LogFailedResult` fallback, which reads the other captured stream when the tool's declared stream is empty, so an error is never lost.
 - **Do not add a per-method debug line that just restates the command about to run** (e.g. `Getting media info`). The `Executing {Tool} : {operation} : args` line from `ExecuteAsync` already covers it.
 
@@ -1074,7 +1091,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Sidecar functionality: `SidecarFileTests.cs`
 - Version parsing: `VersionParsingTests.cs`
 - Wildcards: `WildcardTests.cs`
-- Filename escaping for filters: `FileNameEscapingTests.cs`
+- File name escaping in tool arguments: `ToolFileNameTests.cs`
 - Signals: `SignalTests.cs` signals the built app mid-run, with a shell script as the child tool, run on Linux only. The script hangs the first tool check, so a signal lands during startup, before any media file is opened. `RegressionTests/integration-test.sh` ends the app as PID 1 with SIGTERM in the image.
 - Persistent state writes: `PersistentFileTests.cs`
 - Exit decision: `LifetimeExitDecisionTests.cs`
@@ -1179,7 +1196,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 **VOBSUB Subtitles:**
 
 - Require `MuxingMode` to be set for Plex compatibility
-- Missing `MuxingMode` triggers error and removal recommendation
+- Missing `MuxingMode` triggers an error and a remux, which writes the mode, and the track is removed only when it is still missing after that
 
 **Duplicate Tracks:**
 
