@@ -252,16 +252,8 @@ public static class Convert
             return false;
         }
 
-        if (isInputReplaced())
-        {
-            File.Delete(tempName);
-            return false;
-        }
-
         // Rename the temp file to the original file
-        File.Move(tempName, fileName, true);
-
-        return true;
+        return ReplaceInput(fileName, tempName, fileName, isInputReplaced);
     }
 
     // FfMpeg and HandBrake discard IETF language tags, restore them from the tracks before the rewrite

@@ -591,7 +591,7 @@ flowchart TD
   M7 -->|no| M3
   M7 -->|yes| M8["Convert.ReMuxToMkvAsync() keeping every track, sets ReMuxed, RefreshAsync()"]
   M8 -->|remux failed| M3
-  M8 -->|cancelled or refresh failed| RXF
+  M8 -->|"cancelled, media replaced, or refresh failed"| RXF
   M8 --> M9{"A track still in the Remove state?"}
   M9 -->|yes| M3
   M9 -->|no| M5
