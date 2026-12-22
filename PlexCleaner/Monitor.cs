@@ -135,11 +135,10 @@ public class Monitor
                             continue;
                         }
 
-                        // All files in folder must be readable, e.g. not being written to
                         if (HasBusyFile(folder))
                         {
                             Log.Information(
-                                "Files in folder are not readable, delaying processing : {Folder}",
+                                "Files in folder are in use, delaying processing : {Folder}",
                                 folder
                             );
                             _watchFolders[folder] = DateTime.UtcNow;
