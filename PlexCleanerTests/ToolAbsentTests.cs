@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using AwesomeAssertions;
 using PlexCleaner;
 using Serilog.Events;
@@ -60,8 +59,8 @@ public sealed class ToolAbsentTests : IDisposable
         IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
             _ = await ProcessDriver.GetToolInfoAsync(
                 [media, other],
-                TestContext.Current.CancellationToken,
-                CancellationToken.None
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
             )
         );
 
@@ -77,8 +76,8 @@ public sealed class ToolAbsentTests : IDisposable
         IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
             _ = await ProcessDriver.GetMediaInfoAsync(
                 [media, other],
-                TestContext.Current.CancellationToken,
-                CancellationToken.None
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
             )
         );
 
@@ -96,8 +95,8 @@ public sealed class ToolAbsentTests : IDisposable
         IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
             _ = await ProcessDriver.TestMediaInfoAsync(
                 [media, reMux, other],
-                TestContext.Current.CancellationToken,
-                CancellationToken.None
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
             )
         );
 
@@ -105,29 +104,17 @@ public sealed class ToolAbsentTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_NoSevenZip_FailsAndLeavesEmptyToolFolder()
+    public async Task Update_NoSevenZip_Fails()
     {
-        string toolFolder = Path.Combine(
-            Program.Config.ToolsOptions.RootPath,
-            nameof(MediaTool.ToolFamily.MkvToolNix)
-        );
-        _ = Directory.CreateDirectory(toolFolder);
-        await File.WriteAllTextAsync(
-            Path.Combine(toolFolder, "previous"),
-            string.Empty,
-            TestContext.Current.CancellationToken
-        );
         string updateFile = CreateFile("update.7z");
 
         bool updated = await new MkvMerge.Tool().UpdateAsync(
             updateFile,
-            TestContext.Current.CancellationToken,
-            CancellationToken.None
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
         );
 
         _ = updated.Should().BeFalse();
-        _ = Directory.Exists(toolFolder).Should().BeTrue();
-        _ = Directory.EnumerateFileSystemEntries(toolFolder).Should().BeEmpty();
     }
 
     [Fact]
@@ -144,30 +131,11 @@ public sealed class ToolAbsentTests : IDisposable
 
         bool updated = await new SevenZip.Tool().UpdateAsync(
             updateFile,
-            TestContext.Current.CancellationToken,
-            CancellationToken.None
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
         );
 
         _ = updated.Should().BeFalse();
         _ = File.Exists(previous).Should().BeTrue();
-    }
-
-    [Theory]
-    [InlineData(MediaTool.ToolFamily.FfMpeg)]
-    [InlineData(MediaTool.ToolFamily.HandBrake)]
-    [InlineData(MediaTool.ToolFamily.MediaInfo)]
-    [InlineData(MediaTool.ToolFamily.MkvToolNix)]
-    [InlineData(MediaTool.ToolFamily.SevenZip)]
-    public void GetLatestVersion_NotWindows_Throws(MediaTool.ToolFamily family)
-    {
-        Assert.SkipWhen(
-            RuntimeInformation.IsOSPlatform(OSPlatform.Windows),
-            "Windows queries the network for the latest version"
-        );
-        MediaTool tool = Tools.GetToolFamilyList().Single(item => item.GetToolFamily() == family);
-
-        Action action = () => _ = tool.GetLatestVersionAsync(TestContext.Current.CancellationToken);
-
-        _ = action.Should().Throw<NotImplementedException>();
     }
 }

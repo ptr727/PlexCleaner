@@ -28,13 +28,15 @@ public sealed class CommandSettingsTests : IDisposable
         int exitCode = 0;
 
         IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
-            exitCode = await run(TestContext.Current.CancellationToken, CancellationToken.None)
+            exitCode = await run(CancellationToken.None, TestContext.Current.CancellationToken)
         );
 
         _ = exitCode.Should().Be(1);
         _ = LogCapture
             .Messages(events, LogEventLevel.Error)
             .Should()
-            .ContainSingle(message => message.StartsWith("Settings file not found"));
+            .ContainSingle(message =>
+                message.StartsWith("Settings file not found", StringComparison.Ordinal)
+            );
     }
 }
