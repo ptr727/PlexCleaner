@@ -29,6 +29,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- This is an application, not a library, so its public members do not all need XML documentation -->
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
   <!-- Plugin loading uses AssemblyLoadContext and reflection, unavailable under NativeAOT -->
