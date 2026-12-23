@@ -928,6 +928,7 @@ public class ProcessFile
         }
 
         // Normalize Default flags using MkvMergeInfo
+        using PerFileLogLevel.HeldEvents choices = PerFileLogLevel.Hold();
         List<TrackProps> clearList = FindRedundantDefaultTracks(MkvMergeProps);
         if (clearList.Count == 0)
         {
@@ -947,6 +948,7 @@ public class ProcessFile
             MkvMergeProps.Subtitle.Count,
             FileInfo.FullName
         );
+        choices.Write();
 
         // Re-detected after a previous clearing pass, e.g. reintroduced by re-encoding
         if (_sidecarFile.State.HasFlag(SidecarFile.StatesType.ClearedDefaultFlags))
@@ -1497,6 +1499,7 @@ public class ProcessFile
         // Use MkvMerge for IETF language tags
         // Selected is Keep
         // NotSelected is Remove
+        using PerFileLogLevel.HeldEvents choices = PerFileLogLevel.Hold();
         SelectMediaProps selectMediaProps = FindUnwantedLanguageTracks(MkvMergeProps);
         if (selectMediaProps.NotSelected.Count == 0)
         {
@@ -1513,6 +1516,7 @@ public class ProcessFile
             selectMediaProps.NotSelected.Count,
             FileInfo.FullName
         );
+        choices.Write();
 
         Log.Information("Removing unwanted language tracks : {FileName}", FileInfo.FullName);
         selectMediaProps.WriteLine("Keep", "Remove");
@@ -1551,6 +1555,7 @@ public class ProcessFile
         // Use MkvMerge logic
         // Selected is Keep
         // NotSelected is Remove
+        using PerFileLogLevel.HeldEvents choices = PerFileLogLevel.Hold();
         SelectMediaProps selectMediaProps = FindDuplicateTracks(MkvMergeProps);
         if (selectMediaProps.NotSelected.Count == 0)
         {
@@ -1567,6 +1572,7 @@ public class ProcessFile
             selectMediaProps.NotSelected.Count,
             FileInfo.FullName
         );
+        choices.Write();
 
         Log.Information("Removing duplicate tracks : {FileName}", FileInfo.FullName);
         selectMediaProps.WriteLine("Keep", "Remove");

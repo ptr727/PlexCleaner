@@ -31,25 +31,11 @@ public sealed class UnwantedLanguageTests : IDisposable
         Options.BackupAudioFormats = _backupAudioFormats;
     }
 
-    // Audio tracks are format:language, a trailing o marks the original language
     private static MediaProps NewMediaProps(string audio, string subtitles = "")
     {
         MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
-        int number = 0;
-        foreach (string track in audio.Split(','))
-        {
-            mediaProps.Audio.Add(
-                new AudioProps(mediaProps)
-                {
-                    Number = ++number,
-                    Format = track.Split(':')[0],
-                    LanguageIetf = track.Split(':')[1][..2],
-                    Flags = track.EndsWith('o')
-                        ? TrackProps.FlagsType.Original
-                        : TrackProps.FlagsType.None,
-                }
-            );
-        }
+        TestTracks.AddAudio(mediaProps, audio);
+        int number = mediaProps.Audio.Count;
         foreach (string language in subtitles.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             mediaProps.Subtitle.Add(
@@ -90,7 +76,7 @@ public sealed class UnwantedLanguageTests : IDisposable
     {
         Options.KeepOriginalLanguage = keepOriginal;
 
-        _ = FindKept(NewMediaProps("AC-3:en,DTS:jao,AAC:fr"))
+        _ = FindKept(NewMediaProps("AC-3:en,DTS:ja-o,AAC:fr"))
             .Should()
             .BeEquivalentTo(expected.Split(',').Select(long.Parse));
     }
