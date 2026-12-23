@@ -61,7 +61,6 @@ public sealed class TrackChoiceLogTests : IDisposable
         Directory.Delete(_directory, true);
     }
 
-    // Audio tracks are format:language, a trailing d marks the Default flag
     private async Task<List<string>> RunStepAsync(string step, string audio, LogEventLevel floor)
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
@@ -80,20 +79,7 @@ public sealed class TrackChoiceLogTests : IDisposable
         mediaProps.Video[0].Flags = TrackProps.FlagsType.None;
         mediaProps.Subtitle.Clear();
         mediaProps.Audio.Clear();
-        foreach (string track in audio.Split(','))
-        {
-            mediaProps.Audio.Add(
-                new AudioProps(mediaProps)
-                {
-                    Number = mediaProps.Audio.Count + 2,
-                    Format = track.Split(':')[0],
-                    LanguageIetf = track.Split(':')[1][..2],
-                    Flags = track.EndsWith('d')
-                        ? TrackProps.FlagsType.Default
-                        : TrackProps.FlagsType.None,
-                }
-            );
-        }
+        TestTracks.AddAudio(mediaProps, audio);
 
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         using IDisposable logScope = PerFileLogLevel.BeginScope(floor);

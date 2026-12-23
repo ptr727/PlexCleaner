@@ -59,7 +59,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The first audio track was kept beside the preferred one before.
     - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
   - The log states each choice between tracks, with the candidates, their channel counts, and the deciding rule.
-    - With `--loglevel Warning --logelevate`, a step that removes tracks or clears flags logs its choices after its warning.
+    - With `--loglevel Warning --logelevate`, a file that has tracks removed or flags cleared logs these choices too.
   - `BackupAudioFormats` is a new setting that keeps a second audio track per language, for players that cannot play the best one.
     - It applies when the best track's format is not in the list, such as TrueHD or DTS. The default list is `ac-3`, `e-ac-3`, `aac`.
     - A settings file without it uses the default list. An empty list keeps no backup.
