@@ -429,7 +429,7 @@ flowchart TD
   T4 --> U0{"Modified, or state differs from the JSON?"}
   U0 -->|no| UX(["Sidecar up to date"])
   U0 -->|yes| U1{"UpdateAsync(): not modified, media changed, and no ProcessFailed from a failed in-place edit?"}
-  U1 -->|yes| UX3(["Tool error, nothing written"])
+  U1 -->|yes| UX3(["State becomes FileModified, all other flags reset, tool error, nothing written"])
   U1 -->|no| UP["Rerun the tools and record their versions when modified, the media changed, or AreToolsCurrent() is false"]
   UP --> UX2(["Sidecar written"])
 ```
@@ -564,7 +564,7 @@ flowchart TD
 
 ### Metadata and Structure Repair
 
-`RepairMetadataErrorsAsync()` repairs the errors the media tools flagged while parsing. `SetVerifyFailedAsync()` sets `VerifyFailed`, clears `Verified` and fails the file, which stops later runs from retrying the repair until its media changes. An FfProbe, MkvMerge, or MediaInfo version change with `SidecarUpdateOnToolChange` on clears `VerifyFailed` and `ProcessFailed`. A later run then retries the repair of a file not deleted or registered.
+`RepairMetadataErrorsAsync()` repairs the errors the media tools flagged while parsing. `SetVerifyFailedAsync()` sets `VerifyFailed`, clears `Verified` and `Repaired`, and fails the file, which stops later runs from retrying the repair until its media changes. An FfProbe, MkvMerge, or MediaInfo version change with `SidecarUpdateOnToolChange` on clears `VerifyFailed` and `ProcessFailed`. A later run then retries the repair of a file not deleted or registered.
 
 ```mermaid
 flowchart TD
@@ -693,12 +693,12 @@ flowchart TD
   D2 -->|yes| D4["MkvMerge merges the original subtitles back to .tmp9"]
   D3 -->|fail| FAIL
   D4 -->|fail| FAIL
-  D3 --> D5["RestoreLanguageTagsAsync(): tracks match, MkvPropEdit restores the track languages in .tmp9"]
+  D3 --> D5["RestoreLanguageTagsAsync(): tracks match, MkvPropEdit restores the track languages in .tmp9, then RestoreTrackFlagsAsync() restores the track flags"]
   D4 --> D5
   D5 -->|fail| FAIL
   D5 --> D6["ReplaceMedia(): move .tmp9 over the original"]
   D6 -->|"media replaced"| FAIL
-  D6 --> D7["Sets DeInterlaced and ReMuxed, RefreshAsync()"]
+  D6 --> D7["Sets DeInterlaced and ReMuxed, clears SidecarFile.VerifyStates, RefreshAsync()"]
   D7 --> AOK
 ```
 
@@ -821,7 +821,7 @@ flowchart TD
   C3 -->|fail| FAIL
   C3 --> C6["ConvertToMkvAsync(): move .tmp1 over the original"]
   C6 -->|"media replaced"| FAIL
-  C6 --> C4["Sets ReEncoded and ReMuxed, RefreshAsync()"]
+  C6 --> C4["Sets ReEncoded and ReMuxed, clears SidecarFile.VerifyStates, RefreshAsync()"]
   C4 --> AOK
 ```
 
@@ -847,9 +847,9 @@ flowchart TD
   V7 -->|Clean| PASS
   V7 -->|"TimestampOnly, or DecodeError including any non-zero exit"| REP["Verify fails, repair possible"]
   V7 -->|"ToolError, FfMpeg did not launch, was cancelled, or threw"| TE["Verify fails, the media unchecked"]
-  PASS --> P1{"Verified already set, or a tool error ended the bitrate analysis?"}
+  PASS --> P1{"Verified already set, an interlace rescan pending, or a tool error ended the bitrate analysis?"}
   P1 -->|yes| OK(["Continue"])
-  P1 -->|no| P2["Set Verified, clear VerifyFailed and PostDecodeTimestamps, save state"]
+  P1 -->|no| P2["Set Verified, clear VerifyFailed, PostDecodeTimestamps and ProcessFailed, save state"]
   P2 --> OK
   REP --> C0{"Cancelled?"}
   C0 -->|yes| FAIL(["Fail, state unchanged"])
@@ -858,7 +858,7 @@ flowchart TD
   TE --> FAIL
   C1 -->|no| NS{"A signal ended a verify?"}
   NS -->|yes| FAIL
-  NS -->|no| NF["Set VerifyFailed, clear Verified, save state, fail"]
+  NS -->|no| NF["Set VerifyFailed, clear Verified and Repaired, save state, fail"]
   C1 -->|yes| C2{"Result was TimestampOnly?"}
   C2 -->|yes| T0["RepairTimestampsAndSetStateAsync(): GetPacketAnalysisAsync()"]
   T0 -->|"fails on a cancel, a tool error, or a signal"| FAIL
@@ -882,7 +882,7 @@ flowchart TD
   R1 -->|fail| R2{"Cancelled, media replaced, or remux only?"}
   R2 -->|yes| RF
   R2 -->|no| R3["FfMpeg re-encode to .tmp12"]
-  R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreLanguageTagsAsync()"]
+  R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreLanguageTagsAsync(), RestoreTrackFlagsAsync()"]
   R3 -->|"fail, cancelled"| RF
   R4 -->|fail| RF
   R3 --> R5["Convert.ReMuxAsync(), then RestoreLanguageTagsAsync()"]
@@ -894,7 +894,7 @@ flowchart TD
   R6 -->|"TimestampOnly path"| RS
   R6 -->|"DecodeError path"| RC{"Cancelled?"}
   RC -->|"yes, the next run verifies the replaced media again"| FAIL
-  RC -->|no| RS["SetRepairedStateAsync(): set Repaired, and Verified unless the interlace scan was skipped, clear VerifyFailed, RepairFailed and PostDecodeTimestamps, RefreshAsync()"]
+  RC -->|no| RS["SetRepairedStateAsync(): set Repaired, and Verified unless the interlace scan was skipped, clear VerifyFailed, RepairFailed, PostDecodeTimestamps and ProcessFailed, RefreshAsync()"]
   RS --> RB["VerifyBitrateAsync() again after a re-encode, clear Verified when a tool error ended the bitrate analysis, save state"]
   RB --> OK
   RF{"Cancelled, a tool run during the repair failed to launch, threw, or was ended by a signal, or a signal ended a verify?"} -->|yes| FAIL
@@ -952,7 +952,8 @@ The table lists the `StatesType` flags each step sets, and the flags it clears. 
 | `RemoveUnwantedLanguageTracks()`, `RemoveDuplicateTracks()` | `ReMuxed` | |
 | `RepairDefaultFlags()` | `ClearedDefaultFlags` | |
 | `ReEncode()` | `ReEncoded`, `ReMuxed` | `SidecarFile.VerifyStates` |
-| `VerifyAndRepair()` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded` |
+| `VerifyAndRepair()` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded`, `ProcessFailed` |
+| `SidecarFile.UpdateAsync()` | `FileModified` when it refuses to save the state of replaced media | every other flag when it refuses |
 | `SidecarFile.Read()` | `FileModified` when the media changed | every other flag when the media changed. On a tool change with `SidecarUpdateOnToolChange` on, a failed file's failure and scan flags |
 
 ### Suspect Branches
