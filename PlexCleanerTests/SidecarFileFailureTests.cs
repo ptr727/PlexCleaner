@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using PlexCleaner;
+using ptr727.Utilities;
 using Serilog.Events;
 using Xunit;
 
@@ -157,5 +158,38 @@ public sealed class SidecarFileFailureTests : IDisposable
             .Should()
             .BeTrue();
         _ = sidecarFile.ToolInfoFailed.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("MediaInfoData")]
+    [InlineData("MkvMergeInfoData")]
+    [InlineData("FfProbeInfoData")]
+    public void Read_Sidecar_Unparsable_Tool_Data_Fails(string field)
+    {
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        JsonNode sidecar = JsonNode.Parse(File.ReadAllText(SidecarPath(mediaFile)))!;
+        sidecar[field] = StringCompression.Compress("{ not json");
+        File.WriteAllText(SidecarPath(mediaFile), sidecar.ToJsonString());
+        SidecarFile sidecarFile = new(mediaFile);
+        bool read = true;
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() => read = sidecarFile.Read());
+
+        _ = read.Should().BeFalse();
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Error)
+            .Should()
+            .ContainSingle(message => message.Contains("Failed to de-serialize tool data"));
+    }
+
+    [Fact]
+    public void Read_Sidecar_Unsupported_Schema_Version_Fails()
+    {
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        JsonNode sidecar = JsonNode.Parse(File.ReadAllText(SidecarPath(mediaFile)))!;
+        sidecar["SchemaVersion"] = 99;
+        File.WriteAllText(SidecarPath(mediaFile), sidecar.ToJsonString());
+
+        _ = new SidecarFile(mediaFile).Read().Should().BeFalse();
     }
 }

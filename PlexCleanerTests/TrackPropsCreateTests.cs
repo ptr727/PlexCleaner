@@ -306,4 +306,76 @@ public class TrackPropsCreateTests
 
         _ = props.Id.Should().Be(id);
     }
+
+    [Fact]
+    public void MkvMerge_Tag_Language_Mismatch_Needs_ReMux()
+    {
+        MkvToolJsonSchema.Track track = NewMkvTrack("SubRip/SRT", "S_TEXT/UTF8");
+        track.Properties.Language = "eng";
+        track.Properties.LanguageIetf = "en";
+        track.Properties.TagLanguage = "fre";
+        SubtitleProps props = NewTrack(MediaTool.ToolType.MkvMerge, MkvContainer);
+
+        _ = props.Create(track).Should().BeTrue();
+
+        _ = props.HasErrors.Should().BeTrue();
+        _ = props.Actions.Should().Be(TrackProps.ActionsType.ReMux);
+    }
+
+    [Theory]
+    [InlineData("enca", "enca")]
+    [InlineData("[0][0][0][0]", "unknown")]
+    public void FfProbe_Mkv_Container_Unidentified_Codec_Uses_Codec_Tag(
+        string codecTag,
+        string expected
+    )
+    {
+        SubtitleProps props = NewTrack(MediaTool.ToolType.FfProbe, MkvContainer);
+
+        _ = props
+            .Create(new FfMpegToolJsonSchema.Track { CodecTagString = codecTag })
+            .Should()
+            .BeTrue();
+
+        _ = props.Format.Should().Be(expected);
+        _ = props.Codec.Should().Be(expected);
+        _ = props.HasErrors.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("???")]
+    [InlineData("null")]
+    public void FfProbe_Invalid_Language_Needs_ReMux(string language)
+    {
+        FfMpegToolJsonSchema.Track track = new()
+        {
+            CodecName = "subrip",
+            CodecLongName = "SubRip subtitle",
+        };
+        track.Tags["language"] = language;
+        SubtitleProps props = NewTrack(MediaTool.ToolType.FfProbe, MkvContainer);
+
+        _ = props.Create(track).Should().BeTrue();
+
+        _ = props.HasErrors.Should().BeTrue();
+        _ = props.Actions.Should().Be(TrackProps.ActionsType.ReMux);
+    }
+
+    [Fact]
+    public void MediaInfo_Sub_Track_With_Non_Numeric_Id_Is_Ignored()
+    {
+        MediaInfoToolJsonSchema.Track track = new()
+        {
+            Format = "AAC",
+            CodecId = "A_AAC",
+            Id = "2-CC1",
+        };
+        AudioProps props = new(
+            new MediaProps(MediaTool.ToolType.MediaInfo, "test.mkv") { Container = "Matroska" }
+        );
+
+        _ = props.Create(track).Should().BeFalse();
+
+        _ = props.HasErrors.Should().BeFalse();
+    }
 }

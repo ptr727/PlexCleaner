@@ -111,6 +111,39 @@ public sealed class PostRunWriteTests : IDisposable
             .ContainSingle(message => message.StartsWith("Error files", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true, "Skipping ignored file")]
+    [InlineData(false, "Skipping inaccessible file")]
+    public async Task ProcessFiles_MissingFile_FailsUnlessIgnored(bool ignored, string expected)
+    {
+        Program.Options.ResultsFile = string.Empty;
+        Program.Config.VerifyOptions.RegisterInvalidFiles = false;
+        string missing = Path.Combine(_directory, "missing.mkv");
+        if (ignored)
+        {
+            _ = Program.Config.ProcessOptions.FileIgnoreList.Add(missing);
+        }
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            _ = await Process.ProcessFilesAsync(
+                [missing],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        _ = LogCapture
+            .Messages(events, ignored ? LogEventLevel.Information : LogEventLevel.Error)
+            .Should()
+            .ContainSingle(message => message.StartsWith(expected, StringComparison.Ordinal));
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle(message =>
+                message.Equals($"Error files : {(ignored ? 0 : 1)}", StringComparison.Ordinal)
+            );
+    }
+
     [Fact]
     public void FinishProcessing_FailedFileNotJudgedInvalid_IsNotRegistered()
     {
