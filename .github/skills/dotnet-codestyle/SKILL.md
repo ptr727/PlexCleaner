@@ -255,10 +255,17 @@ updates, dependency upgrades, benchmarks) on top:
 ## Coding standards and conventions
 
 Key rules: no `var` (always explicit types), file-scoped namespaces, Allman braces, Nullable
-enabled, modern C# features (primary constructors, pattern matching, collection expressions). Every
-public surface has XML documentation. Private fields use `_camelCase`, static fields `s_camelCase`,
-constants PascalCase. Member ordering follows StyleCop SA1201 by kind first, then SA1202 by access
-within one kind.
+enabled, modern C# features (primary constructors, pattern matching, collection expressions). XML
+documentation is on by default, and only a project that is not a library may opt out, per
+`references/conventions.md` "Comments and documentation". Private fields use `_camelCase`,
+static fields `s_camelCase`, constants PascalCase. Member ordering follows StyleCop SA1201 by kind
+first, then SA1202 by access within one kind. SA1202 applies to every file of a library and to a new
+file in any project. In an existing file of any other project, a new member goes beside the
+members it works with, within the other ordering rules.
+
+For the documentation and SA1202 rules, a library is a project published as a NuGet package that
+other code references, as in "Error handling and logging" item 2. An application and a test project
+are not libraries.
 
 For language features, naming, code structure, and XML documentation examples, see
 `references/conventions.md`.
@@ -288,7 +295,10 @@ The .NET mechanics, narrowest first:
   states the rule. It is the only rung for such a rule. Every other rung either silences the lowest
   build too, which must keep enforcing it, or hides the suppression from the drift rule.
 - **Project-scoped** (e.g. a test project): a `dotnet_diagnostic.<RULE>.severity` entry in that
-  project's own `.editorconfig`, with a comment explaining why.
+  project's own `.editorconfig`, with a comment explaining why. CS1591 is turned off for a project
+  only on this rung, and never for a library. Outside a library, a `NoWarn` for CS1591 in the
+  project's own `.csproj`, with the same comment, may stand in its place. The per-project settings
+  drift in "Central build and package configuration" does not cover it.
 - **Repo-wide**: a `dotnet_diagnostic.<RULE>.severity` entry in the root `.editorconfig`, only
   when the rule is genuinely not applicable to any project. Relaxing a batch of `CA*` rules (or
   `dotnet_analyzer_diagnostic.severity`) to push a brownfield port through the build is exactly

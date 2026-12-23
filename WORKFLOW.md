@@ -539,7 +539,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   ruleset-bound `context:` has one producing workflow. Dependabot PRs are in-repo branches, validated the same
   way. A fork pull request gets a run with a read-only token and no secrets. A fork change that skips the
   smoke build validates normally, with the Codecov upload best-effort. A fork change to a release path meets a
-  smoke build whose Docker Hub login has no credentials, so it needs maintainer action to validate.
+  smoke build whose Docker Hub login has no credentials, so that run cannot validate it. See `GOVERNANCE.md`
+  "PR Review Etiquette" for who opens a pull request.
   *Prevents a dual-producer context race and a false self-test claim for forks.*
 
 ### D7 - Concurrency, permissions, safety

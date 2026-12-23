@@ -97,6 +97,15 @@ condition its answer comment states. An `**Owed action:**` issue is one an accou
 access opened, its body opening with that marker. It waits on the step it names, per `backlog-burndown` "Ranking". A handoff link carrying the `handoff` label is not an issue
 of its own.
 
+## When a Blocker Clears
+
+A `blocked` issue is judged on what its body waits for, not on the label or on whether an issue it
+names is open. The blocker has cleared once that thing is done and this repository can use it. A fix
+is usable once it has landed on the branch or in the release this repository takes it from. A
+decision is usable once an answer other than "not yet" is recorded. The evidence is the thing's own
+state, or a comment from an account with write access recording it. Where neither shows it, the
+blocker stands.
+
 ## The Procedure
 
 1. **Read the open issues** with `gh issue list --repo "<owner>/<repo>" --state open --limit 500
@@ -119,10 +128,11 @@ of its own.
    `git log` reads, since git records no step taken.
    A later comment from an account with write access recording the step done still makes it `OVERTAKEN`. Otherwise it
    is `HELD` on the step it names, whoever's step it is, unless it waits on the maintainer already.
-   For a `blocked` issue, read whether the blocker stands from the state of what its body names,
-   not from the label. While it stands, the issue is `HELD` on it, whoever holds it, unless it
-   waits on the maintainer already. Once it has cleared, classify the issue like any other. Where
-   the read cannot be made, the blocker stands.
+   For a `blocked` issue, read the blocker per "When a Blocker Clears" above. While it stands, the
+   issue is `HELD` on it, whoever holds it, unless a separate open question waits on the maintainer
+   already. A request that the maintainer make the fix is not such a question. Once it has cleared,
+   classify the issue like any other, and say so on its line. The triaging session then removes the
+   `blocked` label and comments the evidence, whatever the line's class.
    The queued `decision` issues get the same check and no classification beyond it.
    The classifier returns one line per issue in the form "Return Lines" below.
    Each batch also carries the `deferred` issues to re-check, which get no classification. The
@@ -192,7 +202,7 @@ of its own.
    `deferred` issues as well, after step 2's lifts, and how many it lifted. Also name each issue held back for any other reason "Needs the
    Maintainer" does not count, under that reason. List each `HELD` owed action that is the
    maintainer's as a step to take. Do the same for each fix handed to the maintainer that a `HELD`
-   `blocked` issue waits on. Beside them, list each owed action whose step is an agent's as a
+   `blocked` issue waits on, per "When a Blocker Clears". Beside them, list each owed action whose step is an agent's as a
    session to start. Name the skill or seat that takes it, such as a `resync-a-repo` session.
    The maintainer dispatches that session once any promotion or release the step waits on has
    landed. It takes the step unless it finds it already done, comments on the issue what it did or
@@ -206,12 +216,15 @@ of its own.
 | classifier | `AUTO #<n>` | an agent can fix it alone |
 | classifier | `ASK #<n> <the question in one sentence>` | the whole issue needs the maintainer |
 | classifier | `SPLIT #<n> <the undecided item in one sentence>` | part needs the maintainer, the rest does not |
-| classifier | `HELD #<n> <reason>`, the reason for an owed action reading `owed action, <whose step>`, and for a `blocked` issue `blocked, <the issue or the maintainer-held fix it waits on>` | waits on something other than a decision, such as a promotion, an attended run for an approved agent-safety edit, or an `**Owed action:**` issue's step |
+| classifier | `HELD #<n> <reason>`, the reason for an owed action reading `owed action, <whose step>`, and for a `blocked` issue `blocked, <the issue, the promotion or release, or the maintainer-held fix it waits on>`, then `, state unread` where the state could not be read | waits on something outside the issue, another issue's decision included. Examples are a promotion, an attended run for an approved agent-safety edit, and an `**Owed action:**` issue's step |
 | classifier | `OVERTAKEN #<n> <what answered or overtook it>` | a later change already settled it, found by the history check |
 | classifier | `LIFT #<n> <open or settled> <the condition and the evidence that it holds>` | a `deferred` issue whose checkable condition now holds |
 | classifier | `KEEP #<n> <the condition it still waits on>` | a `deferred` issue that stays deferred |
 | researcher | per question, a block of `QUESTION #<n>`, `OPTION` lines with the recommended one first, `EVIDENCE`, and `BLOCKS` | the researched question, each option with its reason, and each issue and pull request it blocks |
 | researcher | `OVERTAKEN #<n> <what answered or overtook it>` | a queued question no longer open |
+
+A classifier's line for a `blocked` issue whose blocker has cleared, per "When a Blocker Clears",
+ends with `, blocker cleared: <the evidence>`.
 
 A reply in no form above is not read further. Its issue is classified again in the next batch, or
 reported as unclassified where it fails twice.
@@ -219,7 +232,7 @@ reported as unclassified where it fails twice.
 ## Briefs
 
 Brief on `AGENTS.md` "Context and Delegation Discipline"'s subagent shape. A classifier's brief
-quotes "Needs the Maintainer" whole and states the history check, the owed-action and `blocked` `HELD` rules, and the `deferred` re-check in step 2. It lists its issue
+quotes "Needs the Maintainer" and "When a Blocker Clears" whole and states the history check, the owed-action and `blocked` rules, and the `deferred` re-check in step 2. It lists its issue
 numbers, marking the ones to re-check. It also states how step 6 says a kept-open comment reads. A researcher's brief names each issue in its cluster, its question, and the rule files
 it touches. It quotes the rule-text check in "Needs the Maintainer". Outside the hub, it names the
 path of the hub checkout step 3 prepared, and says the researcher reads the hub's rule text there.

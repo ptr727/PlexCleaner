@@ -12,7 +12,8 @@
   bare `# noqa`) and add a short comment on the same line explaining why. False-positive patterns
   that recur across the codebase belong in `[tool.ruff.lint]` `ignore` or per-file
   `[tool.ruff.lint.per-file-ignores]`, with a comment. Porting an existing codebase is not a
-  license to add `ignore` / `per-file-ignores` blocks to mute newly surfaced lint. Fix it.
+  license to add `ignore` / `per-file-ignores` blocks to mute newly surfaced lint. Fix it. The `D1`
+  exemption for tests and scripts, per "Docstrings" below, is not such a block.
 
 ## Comments
 
@@ -36,6 +37,19 @@
   the contract earns it.
 - Design notes belong in the code (docstrings or inline comments). They do NOT belong in
   `HISTORY.md`, which is end-user release notes, not a design log.
+
+Whether a public API must have a docstring depends on whether the project is published to PyPI:
+
+- **A project published to PyPI documents its public API**, since callers outside the repository
+  read it. Its `[tool.ruff.lint]` `select` includes `D1`, the rules that report a public module,
+  package, class, method, or function with no docstring. `D1` is never turned off for the package
+  under `src/`.
+- **Select `D1`, not the whole `D` family.** The other `D` rules check docstring format, which
+  following PEP 257 already covers.
+- **Tests and scripts in that repository are exempt**, through `per-file-ignores` entries that name
+  their directories, such as `"tests/**" = ["D1"]`.
+- **In any other Python project, docstrings are encouraged and `D1` is optional.** A missing
+  docstring there is not a review finding.
 
 ## Type hints
 
