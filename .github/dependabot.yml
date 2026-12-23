@@ -4,9 +4,6 @@
 version: 2
 updates:
 
-  # The "/" directory covers only .github/workflows and a root action.yml.
-  # The second glob keeps the pins in this repository's composite actions under .github/actions current.
-
   # main
   - package-ecosystem: "nuget"
     target-branch: "main"
@@ -21,6 +18,8 @@ updates:
           - "csharpier"
           - "husky"
           - "dotnet-outdated-tool"
+  # The "/" directory covers only .github/workflows and a root action.yml.
+  # The second glob keeps the pins in this repository's composite actions under .github/actions current.
   - package-ecosystem: "github-actions"
     target-branch: "main"
     directories:
