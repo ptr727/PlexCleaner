@@ -111,7 +111,7 @@ run_py "$hub_fetch_run" .github/actions/repo-gate/repo_gate.py --check eol || ex
 # Docker (the same way the CLIs are run elsewhere).
 # To keep this hook reliable and never a false blocker, it uses only images already present locally.
 # It never pulls, and it skips when Docker or an image is unavailable, since CI enforces these regardless.
-# Pull the two `latest` tags below by hand to warm the images.
+# Pull the `latest` tags below by hand to warm the images.
 # MSYS_NO_PATHCONV keeps the bind mount correct under Git Bash on Windows; it is a no-op on Linux/WSL.
 docs_lint() {
     image="$1"
