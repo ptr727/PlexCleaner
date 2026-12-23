@@ -169,17 +169,17 @@ public partial class FfMpeg
             // Execute command: ffmpeg can exit 0 yet report stream errors on stderr
             // Classify stderr line by line as it streams to keep memory bounded, e.g. non-monotonic-DTS file emits a warning per packet
             VerifyClassifier.Accumulator classifier = new();
-            Metrics.OpStarted();
+            Metrics.OpStarted(Metrics.Operation.Verify);
             if (
                 await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken)
                 is not { } exitCode
             )
             {
                 // Process could not run
-                Metrics.OpAborted();
+                Metrics.OpAborted(Metrics.Operation.Verify);
                 return VerifyResult.ToolError;
             }
-            Metrics.OpCompleted();
+            Metrics.OpCompleted(Metrics.Operation.Verify);
 
             // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
             VerifyResult verifyResult = classifier.Result;
@@ -357,7 +357,7 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            Metrics.OpStarted();
+            Metrics.OpStarted(Metrics.Operation.ReEncode);
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
                 true,
@@ -367,10 +367,10 @@ public partial class FfMpeg
             );
             if (result == null)
             {
-                Metrics.OpAborted();
+                Metrics.OpAborted(Metrics.Operation.ReEncode);
                 return false;
             }
-            Metrics.OpCompleted();
+            Metrics.OpCompleted(Metrics.Operation.ReEncode);
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
@@ -403,7 +403,7 @@ public partial class FfMpeg
                 .Build();
 
             // Execute command
-            Metrics.OpStarted();
+            Metrics.OpStarted(Metrics.Operation.ReEncode);
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
                 true,
@@ -413,10 +413,10 @@ public partial class FfMpeg
             );
             if (result == null)
             {
-                Metrics.OpAborted();
+                Metrics.OpAborted(Metrics.Operation.ReEncode);
                 return false;
             }
-            Metrics.OpCompleted();
+            Metrics.OpCompleted(Metrics.Operation.ReEncode);
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
@@ -609,16 +609,16 @@ public partial class FfMpeg
                 }
                 AddSummaryLine(others, line);
             }
-            Metrics.OpStarted();
+            Metrics.OpStarted(Metrics.Operation.InterlaceScan);
             if (
                 await ExecuteStreamStdErrAsync(command, AddLine, killToken, stopToken)
                 is not { } exitCode
             )
             {
-                Metrics.OpAborted();
+                Metrics.OpAborted(Metrics.Operation.InterlaceScan);
                 return (false, string.Empty, false);
             }
-            Metrics.OpCompleted();
+            Metrics.OpCompleted(Metrics.Operation.InterlaceScan);
             if (EndedBySignal(exitCode))
             {
                 ToolErrorScope.Record();

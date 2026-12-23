@@ -31,8 +31,8 @@ public class MetricsTests
     {
         Metrics.BeginRun(1, 500);
         Metrics.FileStarted(500);
-        Metrics.OpStarted();
-        Metrics.OpCompleted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
+        Metrics.OpCompleted(Metrics.Operation.Verify);
 
         _ = Metrics.ComputeEtaSeconds().Should().Be(0.0);
 
@@ -61,12 +61,12 @@ public class MetricsTests
         listener.RecordObservableInstruments();
         _ = published.Should().BeEmpty();
 
-        Metrics.OpStarted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
         listener.RecordObservableInstruments();
         _ = published.Should().Equal("plexcleaner.progress.ratio");
 
         published.Clear();
-        Metrics.OpCompleted();
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         listener.RecordObservableInstruments();
         _ = published
             .Should()
@@ -81,9 +81,9 @@ public class MetricsTests
         // Discover two operations and finish one, so progress is partial and ETA is finite
         Metrics.BeginRun(2, 1000);
         Metrics.FileStarted(500);
-        Metrics.OpStarted();
-        Metrics.OpCompleted();
-        Metrics.OpStarted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
+        Metrics.OpCompleted(Metrics.Operation.Verify);
+        Metrics.OpStarted(Metrics.Operation.Verify);
 
         double? eta = Metrics.ComputeEtaSeconds();
 
@@ -91,7 +91,7 @@ public class MetricsTests
         _ = double.IsFinite(eta.Value).Should().BeTrue();
         _ = eta.Value.Should().BeGreaterThanOrEqualTo(0.0);
 
-        Metrics.OpCompleted();
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         Metrics.FileInflightDone();
     }
 
@@ -144,13 +144,13 @@ public class MetricsTests
         // File 1 runs and completes one op, file 2 starts an op and stays in flight, so operation-weighted progress is 400 of 1000 bytes
         Metrics.BeginRun(2, 1000);
         Metrics.FileStarted(400);
-        Metrics.OpStarted();
-        Metrics.OpCompleted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         Metrics.FileInflightDone();
         Metrics.FileCompleted(TimeSpan.Zero);
         Metrics.RecordStates(SidecarFile.StatesType.ReMuxed | SidecarFile.StatesType.Verified);
         Metrics.FileStarted(600);
-        Metrics.OpStarted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
         listener.RecordObservableInstruments();
 
         // The counter fired one measurement per set flag with the state tag
@@ -175,8 +175,66 @@ public class MetricsTests
             .BeApproximately(0.4, 1e-9);
 
         // Clear the in-flight file
-        Metrics.OpCompleted();
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         Metrics.FileInflightDone();
+    }
+
+    internal static List<(string? Operation, long Value)> ReadGauge(string name)
+    {
+        List<(string? Operation, long Value)> values = [];
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Name == name)
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>(
+            (_, value, tags, _) => values.Add((tags[0].Value?.ToString(), value))
+        );
+        listener.SetMeasurementEventCallback<int>((_, value, _, _) => values.Add((null, value)));
+        listener.Start();
+        listener.RecordObservableInstruments();
+        return values;
+    }
+
+    [Fact]
+    public void OperationsGauge_CountsRunningOperationsByKind()
+    {
+        const string Gauge = "plexcleaner.operations.inflight";
+        Metrics.BeginRun(3, 1000);
+        Metrics.OpStarted(Metrics.Operation.CaptionScan);
+        Metrics.OpStarted(Metrics.Operation.CaptionScan);
+        Metrics.OpStarted(Metrics.Operation.Verify);
+
+        List<(string? Operation, long Value)> running = ReadGauge(Gauge);
+        _ = running
+            .Select(item => item.Operation)
+            .Should()
+            .BeEquivalentTo(Enum.GetNames<Metrics.Operation>());
+        _ = running
+            .Where(item => item.Value != 0)
+            .Should()
+            .BeEquivalentTo([("CaptionScan", 2L), ("Verify", 1L)]);
+
+        Metrics.OpCompleted(Metrics.Operation.CaptionScan);
+        Metrics.OpAborted(Metrics.Operation.CaptionScan);
+        Metrics.OpCompleted(Metrics.Operation.Verify);
+        _ = ReadGauge(Gauge).Should().OnlyContain(item => item.Value == 0);
+    }
+
+    [Fact]
+    public void PendingFoldersGauge_PublishesOnlyWhileMonitoring()
+    {
+        const string Gauge = "plexcleaner.monitor.folders.pending";
+        _ = ReadGauge(Gauge).Should().BeEmpty();
+
+        Metrics.MonitorStarted(() => 3);
+        _ = ReadGauge(Gauge).Should().Equal((null, 3L));
+
+        Metrics.MonitorStopped();
+        _ = ReadGauge(Gauge).Should().BeEmpty();
     }
 
     [Fact]
@@ -190,18 +248,18 @@ public class MetricsTests
         _ = Metrics.ComputeProgress().Should().BeNull();
 
         // First op started but not done, counted in the total only
-        Metrics.OpStarted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().Be(0.0);
 
         // First op done, all discovered work is complete
-        Metrics.OpCompleted();
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().Be(1.0);
 
         // A second op is discovered, the total grows and the ratio dips
-        Metrics.OpStarted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().BeApproximately(0.5, 1e-9);
 
-        Metrics.OpCompleted();
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().Be(1.0);
 
         Metrics.FileInflightDone();
@@ -214,14 +272,14 @@ public class MetricsTests
         Metrics.BeginRun(1, 1000);
         Metrics.FileStarted(400);
 
-        Metrics.OpStarted();
-        Metrics.OpCompleted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().Be(1.0);
 
         // A second operation starts then aborts, the total returns to the completed work
-        Metrics.OpStarted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().BeApproximately(0.5, 1e-9);
-        Metrics.OpAborted();
+        Metrics.OpAborted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().Be(1.0);
 
         Metrics.FileInflightDone();
@@ -235,8 +293,8 @@ public class MetricsTests
         Metrics.FileStarted(400);
         Metrics.FileInflightDone();
 
-        Metrics.OpStarted();
-        Metrics.OpCompleted();
+        Metrics.OpStarted(Metrics.Operation.Verify);
+        Metrics.OpCompleted(Metrics.Operation.Verify);
         _ = Metrics.ComputeProgress().Should().BeNull();
     }
 }

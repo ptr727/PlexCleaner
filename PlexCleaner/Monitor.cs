@@ -34,12 +34,14 @@ public class Monitor
         CancellationToken stopToken
     )
     {
+        Metrics.MonitorStarted(GetPendingCount);
         try
         {
             return await WatchFoldersAsync(folders, killToken, stopToken);
         }
         finally
         {
+            Metrics.MonitorStopped();
             _watcher.ForEach(item =>
             {
                 item.EnableRaisingEvents = false;
@@ -319,6 +321,14 @@ public class Monitor
             )
             .Where(folder => HasParentFolder(folder, _rootFolders.Contains))
             .Distinct();
+
+    private int GetPendingCount()
+    {
+        lock (_watchLock)
+        {
+            return _watchFolders.Count;
+        }
+    }
 
     private bool IsQueued(string folder)
     {
