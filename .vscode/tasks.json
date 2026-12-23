@@ -202,6 +202,83 @@
                 "clear": false
             }
         },
+        // Python language group, for the lint-only RegressionTests/ tree.
+        {
+            "label": "ruff format",
+            "type": "process",
+            "command": "uvx",
+            "args": [
+                "ruff@latest",
+                "format",
+                "--extend-exclude",
+                "./hub_fetch_run.py",
+                "--force-exclude",
+                "."
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/RegressionTests"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "showReuseMessage": false,
+                "clear": false
+            }
+        },
+        {
+            "label": "ruff check",
+            "type": "process",
+            "command": "uvx",
+            "args": [
+                "ruff@latest",
+                "check",
+                "--extend-exclude",
+                "./hub_fetch_run.py",
+                "--force-exclude",
+                "."
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/RegressionTests"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "showReuseMessage": false,
+                "clear": false
+            }
+        },
+        {
+            "label": "Python Types",
+            "type": "process",
+            "command": "uvx",
+            "args": [
+                "mypy@latest",
+                "."
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/RegressionTests"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "showReuseMessage": false,
+                "clear": false
+            }
+        },
+        {
+            "label": "Python Format",
+            "dependsOrder": "sequence",
+            "dependsOn": [
+                "ruff format",
+                "ruff check",
+                "Python Types"
+            ],
+            "problemMatcher": []
+        },
+        // Lint group, run on demand.
+        // The EditorConfig, Workflows, Markdown, Spelling, ShellCheck, and shfmt tasks go through the hub's scripts/docker_lint.py, fetched by hub_fetch_run.py.
+        // Each container therefore sees a read-only snapshot of the tracked and unignored files, with no network.
+        // Broad live spell-checking is the cspell extension's job.
+        // A pre-commit hook that carries the doc gates already runs the prose gate diff-scoped and the EOL configuration check.
+        // Lint: Prose below adds the prose gate in whole-repo mode, and Lint: EOL runs the EOL configuration check on demand.
+        // Lint: All (CI parity) leaves out Lint: Prose, since CI reads only the lines a pull request changes.
         {
             "label": "Lint: CSharpier",
             "type": "process",
@@ -241,23 +318,16 @@
         {
             "label": "Lint: EditorConfig",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 "scripts/docker_lint.py",
                 "--linter",
                 "editorconfig-checker"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    "scripts/docker_lint.py",
-                    "--linter",
-                    "editorconfig-checker"
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,
@@ -267,23 +337,16 @@
         {
             "label": "Lint: Workflows",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 "scripts/docker_lint.py",
                 "--linter",
                 "actionlint"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    "scripts/docker_lint.py",
-                    "--linter",
-                    "actionlint"
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,
@@ -293,23 +356,16 @@
         {
             "label": "Lint: Markdown",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 "scripts/docker_lint.py",
                 "--linter",
                 "markdownlint"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    "scripts/docker_lint.py",
-                    "--linter",
-                    "markdownlint"
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,
@@ -319,23 +375,16 @@
         {
             "label": "Lint: Spelling",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 "scripts/docker_lint.py",
                 "--linter",
                 "cspell"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    "scripts/docker_lint.py",
-                    "--linter",
-                    "cspell"
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,
@@ -345,23 +394,16 @@
         {
             "label": "Lint: ShellCheck",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 "scripts/docker_lint.py",
                 "--linter",
                 "shellcheck"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    "scripts/docker_lint.py",
-                    "--linter",
-                    "shellcheck"
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,
@@ -371,23 +413,16 @@
         {
             "label": "Lint: shfmt",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 "scripts/docker_lint.py",
                 "--linter",
                 "shfmt"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    "scripts/docker_lint.py",
-                    "--linter",
-                    "shfmt"
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,
@@ -397,23 +432,16 @@
         {
             "label": "Lint: EOL",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 ".github/actions/repo-gate/repo_gate.py",
                 "--check",
                 "eol"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    ".github/actions/repo-gate/repo_gate.py",
-                    "--check",
-                    "eol"
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,
@@ -423,21 +451,15 @@
         {
             "label": "Lint: Prose",
             "type": "process",
-            "command": "python3",
+            "command": "uv",
             "args": [
+                "run",
+                "--no-project",
+                "python",
                 "${workspaceFolder}/hub_fetch_run.py",
                 ".github/actions/prose-gate/prose_lint.py",
                 "."
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/hub_fetch_run.py",
-                    ".github/actions/prose-gate/prose_lint.py",
-                    "."
-                ]
-            },
             "problemMatcher": [],
             "presentation": {
                 "showReuseMessage": false,

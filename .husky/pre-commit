@@ -108,9 +108,10 @@ run_py "$hub_fetch_run" .github/actions/repo-gate/repo_gate.py --check eol || ex
 # Markdown and spelling lint parity with CI, only when Markdown files are staged. The editor
 # extensions only warn, so this hook is what actually gates a commit on lint errors. markdownlint and
 # cspell are Node tools that do not run reliably across Windows, WSL, and Linux, so run them through
-# Docker (the same way the CLIs are run elsewhere). To keep this hook reliable and never a false
-# blocker, only use images that are already present locally (never pull) and skip when Docker or the
-# image is unavailable; CI enforces these regardless. Warm the images with the VS Code "Lint" tasks.
+# Docker (the same way the CLIs are run elsewhere).
+# To keep this hook reliable and never a false blocker, it uses only images already present locally.
+# It never pulls, and it skips when Docker or an image is unavailable, since CI enforces these regardless.
+# Pull the two `latest` tags below by hand to warm the images.
 # MSYS_NO_PATHCONV keeps the bind mount correct under Git Bash on Windows; it is a no-op on Linux/WSL.
 docs_lint() {
     image="$1"
