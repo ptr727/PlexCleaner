@@ -849,7 +849,7 @@ flowchart TD
   V7 -->|"ToolError, FfMpeg did not launch, was cancelled, or threw"| TE["Verify fails, the media unchecked"]
   PASS --> P1{"Verified already set, or a tool error ended the bitrate analysis?"}
   P1 -->|yes| OK(["Continue"])
-  P1 -->|no| P2["Set Verified, clear VerifyFailed and PostDecodeTimestamps, save state"]
+  P1 -->|no| P2["Set Verified, clear VerifyFailed, PostDecodeTimestamps and ProcessFailed, save state"]
   P2 --> OK
   REP --> C0{"Cancelled?"}
   C0 -->|yes| FAIL(["Fail, state unchanged"])
@@ -894,7 +894,7 @@ flowchart TD
   R6 -->|"TimestampOnly path"| RS
   R6 -->|"DecodeError path"| RC{"Cancelled?"}
   RC -->|"yes, the next run verifies the replaced media again"| FAIL
-  RC -->|no| RS["SetRepairedStateAsync(): set Repaired, and Verified unless the interlace scan was skipped, clear VerifyFailed, RepairFailed and PostDecodeTimestamps, RefreshAsync()"]
+  RC -->|no| RS["SetRepairedStateAsync(): set Repaired, and Verified unless the interlace scan was skipped, clear VerifyFailed, RepairFailed, PostDecodeTimestamps and ProcessFailed, RefreshAsync()"]
   RS --> RB["VerifyBitrateAsync() again after a re-encode, clear Verified when a tool error ended the bitrate analysis, save state"]
   RB --> OK
   RF{"Cancelled, a tool run during the repair failed to launch, threw, or was ended by a signal, or a signal ended a verify?"} -->|yes| FAIL
@@ -952,7 +952,7 @@ The table lists the `StatesType` flags each step sets, and the flags it clears. 
 | `RemoveUnwantedLanguageTracks()`, `RemoveDuplicateTracks()` | `ReMuxed` | |
 | `RepairDefaultFlags()` | `ClearedDefaultFlags` | |
 | `ReEncode()` | `ReEncoded`, `ReMuxed` | `SidecarFile.VerifyStates` |
-| `VerifyAndRepair()` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded` |
+| `VerifyAndRepair()` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded` | `Verified`, `VerifyFailed`, `Repaired`, `RepairFailed`, `PostDecodeTimestamps`, `BitrateExceeded`, `ProcessFailed` |
 | `SidecarFile.UpdateAsync()` | `FileModified` when it refuses to save the state of replaced media | every other flag when it refuses |
 | `SidecarFile.Read()` | `FileModified` when the media changed | every other flag when the media changed. On a tool change with `SidecarUpdateOnToolChange` on, a failed file's failure and scan flags |
 
