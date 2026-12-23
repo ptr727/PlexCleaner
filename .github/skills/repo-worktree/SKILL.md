@@ -250,14 +250,66 @@ since git then runs whatever that directory holds, and nothing where it holds no
 - `git worktree list`, run in any checkout of a repo, names that repo's base clone and every
   worktree with its branch. On the convention layout, one `ls ~/repos/worktrees/` reads what is
   in flight across the whole fleet.
-- **Cleanup after merge is the default terminal step.** Run it after a squash merge into `develop`. Run it again after a merge-commit promotion into `main`, unless the user explicitly says to retain a checkout or branch. A merge or release handoff is incomplete while finished task, conflict-resolution, installer, or release worktrees remain registered.
+- **Cleanup after merge is the default terminal step.** Run it after a squash merge into `develop`. Run it again after a merge-commit promotion into `main`, unless the user explicitly says to retain a checkout or branch. A merge or release handoff is incomplete while finished task, conflict-resolution, installer, or release worktrees remain registered. A tree handed off, by a refusal reported as it stands or under the leave-first bullet below, is the exception.
 - **Verify before removing.** A worktree or branch is removed only once live state proves it
   finished. For a pull request, that proof is its merged state and head SHA read from GitHub. That proof also requires the worktree to be clean and the local branch to be at that head or behind it. `cleanup` below checks that in code. A dirty worktree stops cleanup because force-removing it would discard work. A worktree holding only git-ignored files counts as clean, and removing it deletes them without asking, since `git status --porcelain` never lists them. So `cleanup` names each ignored entry before the removal that deletes it, and the sweep's report names them before `--apply`. A detached
   helper worktree needs no pull request, but its commit must be contained in the branch whose
   completed operation created it.
+- **Leave a tree before removing it, or hand the removal off.** Claude Code's built-in removal
+  check refuses to delete the shell's current directory, one of the session's working
+  directories, or any directory above one. It also holds a target it cannot resolve statically,
+  such as one that starts with a variable, for an explicit approval. Auto mode and a dispatched
+  worker cannot give that approval. No permission or auto-mode rule lifts either, so never reach the delete through
+  another tool. `cleanup` below deletes from a process of its own, which the check never sees. On
+  Linux `cleanup` refuses a tree some live process has as its working directory, and names the
+  process. That refusal is a backstop. It does not see a process whose directory this user may not
+  read. It sees a Claude Code seat only where its session was launched
+  in the tree or is running a command there. An idle seat that reached the tree any other way keeps
+  no process in it, a dispatched worker between its calls included. `cleanup` deletes the tree
+  under such a seat. On any other platform `cleanup` checks only its own directory. On Windows a
+  tree another process stands in then fails to remove after the remote branch is already gone. So this bullet binds before
+  `cleanup` runs as much as before a hand removal. Never end a process `cleanup` names unless this
+  task started it. Report the refusal with the process it names, so that whoever receives
+  it runs `cleanup` once that process has left. Which case applies depends on where each seat sits:
+  - **A main session whose shell moved into the tree with `cd`.** Read `pwd`. Where it is the tree
+    or inside it, change to a directory outside it in a call of its own. On Claude Code a main
+    session's `cd` under a working directory carries to the next call.
+  - **A session attached to the tree with Claude Code's `EnterWorktree`.** Only `ExitWorktree`
+    with `action: "keep"` returns it to its original directory, and that tool runs only when the
+    user asks. So an attended session asks the maintainer in a prompt whose option is to leave the
+    worktree with `ExitWorktree` and `action: "keep"`. That answer is the request the tool
+    requires. Where no maintainer answers, or the maintainer declines, the session hands the
+    removal off as the next case does.
+  - **A seat that cannot leave.** That is a session launched in the tree or below it, or one
+    holding an additional working directory there. It is also a dispatched worker whose working
+    directory resets there on every call, since its `cd` does not carry to its next call. Such a seat attempts no
+    removal and runs no `cleanup` that would make one. It hands the removal off, naming the exact
+    path and the command that removes it. A worker hands it to its dispatcher in its report, and a
+    session to the maintainer.
+  - **A dispatcher of work that ends in removing a tree that already exists.** The removal
+    check guards only the seat that runs the delete, so a worker's `cleanup` can delete its
+    dispatcher's directory. A dispatcher sitting in the tree therefore leaves it, or
+    hands its removal off, before dispatching that work. It stays outside the tree until the
+    worker returns. Every such brief states that the dispatcher is outside the tree, since a
+    worker reading no such line hands the removal back. A tree the worker adds itself, such as a
+    comparison baseline, needs no such line.
+  - **A seat isolated in a tree of its own removing a different tree of the same repository.**
+    It stays where it is and names its own tree as `<checkout>` in the hand-removal bullet
+    below. Where the worktree-isolation layer still blocks the command,
+    it hands the removal off as above.
+
+  A dispatcher reports a tree a
+  worker handed it unless it removes the tree itself. A tree
+  handed off is named as left for the maintainer, in the handoff or else in the session's closing
+  message. That naming carries every step the removal leaves, at each relay. Those are the exact
+  path, the command that removes it, and the base clone's return to `develop` for a
+  `develop`-headed tree. For a tree added over a standalone clone, they are also that clone's exact
+  path, since the clone stays until the tree is gone. The clone's deletion is a step only where the
+  clone itself is finished. The terminal step and its proof allow it to remain.
 - **A pull request merged into `develop` is cleaned up by one command.** Run
   `uv run --no-project --script scripts/pr_review.py cleanup "<number>" --repo "<owner>/<repo>" --checkout ~/repos/"<Repo>"`
-  from a hub checkout outside the worktree it removes, `~/repos/<Repo>` being the repository's
+  from a hub checkout outside the worktree it removes, after the
+  leave-first bullet above. `~/repos/<Repo>` is the repository's
   primary clone. That path is the convention layout, and a machine not yet migrated passes its actual primary clone instead. It reads the branch from the pull request and deletes the remote branch. It then
   removes every worktree holding the branch without force, deletes the local branch, and
   fast-forwards the base clone's `develop`. Its local refusals are decided before the remote delete. So a dirty worktree, an operation in progress, or a local tip the merge did not carry
@@ -269,8 +321,8 @@ since git then runs whatever that directory holds, and nothing where it holds no
   pull request into `main`.
 - **What no pull request `cleanup` takes covers is removed by hand.** That is a `develop`-headed
   promotion's worktree, a detached helper worktree, and a temporary standalone clone. Read
-  `git -C "<exact-path>" status --porcelain --ignored --untracked-files=normal`. Any line not starting `!!` means the tree is not clean, so stop. Each `!!` line names an ignored file the removal deletes. Then remove the exact path with `git worktree remove "<exact-path>"`. Claude Code's agent-safety auto-mode rule allows that command without `--force` or `-f`. It covers a tree the session or its dispatching run added, and never one `cleanup` refused. Build a comparison baseline or head tree as `git worktree add` over the clone the task already has. Prefer that to a second full clone. Remove it by this same read and command. A temporary standalone clone is instead deleted as the exact
-  `<temporary-root>/<Repo>-<task-slug>` directory. A named branch such a tree held is left for the
+  `git -C "<exact-path>" status --porcelain --ignored --untracked-files=normal`. Any line not starting `!!` means the tree is not clean, so stop. Each `!!` line names an ignored file the removal deletes. Before removing the tree, leave it or hand its removal off per the leave-first bullet above. Then remove the exact path with `git -C "<checkout>" worktree remove "<exact-path>"`. `<checkout>` is another checkout of the repository the tree was added from. That is the seat's own tree where it is isolated in one of that repository, and otherwise the base clone or one of its worktrees. For a comparison tree added over a standalone clone it is that clone. There the base clone belongs to another repository, where the command fails with "is not a working tree". Claude Code's agent-safety auto-mode rule allows that command without `--force` or `-f`. It covers a tree the session or its dispatching run added, and never one `cleanup` refused. Build a comparison baseline or head tree as `git worktree add` over the clone the task already has. Prefer that to a second full clone. Before the status read above, delete each `??` path a comparison tree's NUL-delimited status lists, as `<exact-path>/<path>`, since the task created every one. That is `git -C "<exact-path>" status --porcelain --no-renames -z --untracked-files=all | while IFS= read -r -d '' entry; do case $entry in '?? '*) rm -- "<exact-path>/${entry#'?? '}" ;; esac; done`. An untracked file fails the status read. Then remove the comparison tree by that read and command. Where one old file is enough, add no tree. Read the file with `git show "$(git merge-base HEAD "refs/remotes/origin/<base>"):<path>"`, `<base>` being the task's base branch. A temporary standalone clone is instead deleted as the exact
+  `<temporary-root>/<Repo>-<task-slug>` directory. First read `git -C "<exact-path>" worktree list`, since a tree added over the clone keeps its Git metadata there and `git worktree remove` cannot run once the clone is gone. Remove every other tree it names by the read and command above. An entry marked `prunable` is no such tree, since git no longer finds a checkout there. Where any other tree stays, keep the clone, and hand its deletion off with that tree's removal per the leave-first bullet above. Delete the clone in a command of its own, as `rm -rf -- "<exact-path>"` in a POSIX shell or `Remove-Item -LiteralPath "<exact-path>" -Recurse -Force` in PowerShell. Spell the path out from the filesystem root, `/` or a Windows drive letter, never from `~` or a variable. Confirm the directory is gone afterwards. Wherever the check still refuses it after leaving, hand it off per the leave-first bullet above. A named branch a hand-removed tree held is left for the
   sweep below. The sweep reads it as finished once `origin/main` or `origin/develop` contains it. `git branch -d` is no substitute, since it judges a branch with no upstream against `HEAD`. So it refuses one merged only into
   `main` while the base clone is on `develop`. Where that branch was pushed, its remote branch is
   reported to the maintainer for deletion, since no pull request `cleanup` takes covers it. Never delete `develop` after a promotion, since it is the permanent integration
@@ -280,7 +332,10 @@ since git then runs whatever that directory holds, and nothing where it holds no
   branch that it cannot switch is one of its refusals. One on another branch, or on `develop` with
   tracked changes or no fast-forward, exits `0` with `base=kept` on its `status=CLEANED` line.
   That line, and every hand removal, leaves this step to run. The step fetches and prunes `origin` and confirms the base clone is clean by the hand-removal read above.
-  It then switches the base clone to `develop` when needed, and fast-forwards it with `git merge --ff-only origin/develop`. A completed promotion or
+  It then switches the base clone to `develop` when needed, and fast-forwards it with `git merge --ff-only origin/develop`. Where a `develop`-headed
+  tree's removal was handed off, `develop` stays checked out there, and git refuses the switch.
+  Leave the base clone on its branch then, as `merge-and-release` step 8 does. Report that
+  whoever received the handed-off removal returns it to `develop` after removing that tree. Apart from that case, a completed promotion or
   release does not leave the base clone on `main`. Stop and report a dirty base clone or a
   non-fast-forward instead of switching or reconciling it.
 - **What an interrupted or abandoned session left behind is swept.** Run
@@ -288,8 +343,10 @@ since git then runs whatever that directory holds, and nothing where it holds no
   from a hub checkout. That path is the convention layout, and a machine not yet migrated passes its actual primary clone instead. It fetches and prunes `origin` and writes nothing else. It reports each worktree and branch that is clean, idle past `--min-age-hours` (default 24), and provably
   finished. Adding `--apply` removes what the report lists through the same checks, the remote
   branch of a merged `develop` pull request included. The report reaches other sessions' finished
-  work as well as this task's, so `--apply` runs on the maintainer's go-ahead.
-- **Prove the cleanup.** Finish with `git status --short --branch --untracked-files=normal` in the base clone and `git worktree list`. The expected result is a clean base clone at `origin/develop` and no worktree belonging only to the completed task.
-- A worktree that refuses removal is dirty or holds a submodule's repository, and force is not the fix. Look at what is
+  work as well as this task's, so `--apply` runs on the maintainer's go-ahead. Its delete is
+  unseen by the removal check. The report keeps a tree a live process stands in as `cwd-inside`,
+  within the limits the leave-first bullet states. So a listed tree can still hold a live session. The request for that go-ahead says so, and names each tree this session handed off.
+- **Prove the cleanup.** Finish with `git status --short --branch --untracked-files=normal` in the base clone and `git worktree list`. The expected result is a clean base clone at `origin/develop` and no worktree belonging only to the completed task. One handed off is the exception, and so is a base clone such a tree keeps off `develop`.
+- A worktree that refuses removal is dirty, holds a submodule's repository, or has a live process standing in it, and force is not the fix. The leave-first bullet above covers the last. For the others, look at what is
   uncommitted in it first, by the hand-removal read above. Discarding uncommitted work runs only on explicit instruction,
   per the `git-commit-conventions` skill. Where it holds a submodule's repository, `cleanup` for the pull request that merged it names the submodule and what holds it. `cleanup --sweep` only lists such a worktree as `keep submodules`. So run that `cleanup` where a pull request merged the worktree's branch, and report the worktree to the maintainer otherwise. One refusal can be this task's own to clear: uncommitted changes in a submodule's tree. Commit that work on a new branch of the submodule's and push that branch only where the work is this task's. Its remote must also be under this repository's owner, and otherwise the refusal goes to the maintainer. The merged pull request still pins the submodule's old commit, so report the pushed branch and its repository to the maintainer as well. Never push to a permanent branch such as `develop` or `main`, or to a branch already merged upstream. Then return every submodule to the commit the worktree records, with `git -C "<worktree>" submodule update --checkout --recursive` run at the worktree's root, and run `cleanup` again. Report every other refusal to the maintainer with what it names. That covers a commit reached from a branch, from `HEAD`, or only from its reflog, and a tag. A branch's commit is often one a squash merge already landed upstream. It also covers a shallow submodule, a stash, a paused operation, and an embedded repository. It also covers a git directory named in place of a tree path, and the hand step a failed clear prints for the maintainer.

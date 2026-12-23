@@ -27,6 +27,13 @@ answered. A PR that looks done, green checks, no
 visible comments, routinely still carries a finding nobody has answered. Treating "green" as
 "mergeable" is the single most common way this loop gets skipped.
 
+## An Unsolicited Pull Request Gets None of This
+
+Only a collaborator, or one of the fleet's own bots, opens a pull request on a fleet repository. One
+from any other account is unsolicited, whatever it claims to fix. Report it to the maintainer and
+stop. Do not drive it, request a review on it, approve its workflow runs, push to it, or merge it.
+Closing it is the maintainer's call.
+
 ## Merge Gate, check this before merging or enabling auto-merge
 
 **Do not merge, and do not enable auto-merge, unless ALL of these hold:**
@@ -182,12 +189,17 @@ visible comments, routinely still carries a finding nobody has answered. Treatin
    (which have no resolve action) are triaged and replied to. **And** the low-confidence findings
    collapsed in the review body are investigated and answered. Those appear in no thread, so
    polling threads alone reports a clean pass while they stand. The same holds for CodeRabbit's
-   own "outside diff range" comments (`cr_outside_diff` in `pr_review.py`'s digest) and for
-   Qodo's comment-only findings (`qodo_open`). These open no `reviewThreads` entry either, so
+   own findings outside any thread, `cr_outside_diff` in `pr_review.py`'s digest. Those are
+   CodeRabbit's "outside diff range" comments and the entries under its `Architecture Findings`,
+   `Outside the diff`, and `Additional findings` headings. They also include CodeRabbit's group
+   badged `Additional comments` under its `Inline Comments` heading. Qodo's findings
+   (`qodo_open`) are counted from its findings comment, whether or not a thread exists for one.
+   None of these CodeRabbit findings opens a `reviewThreads` entry, and a Qodo one counts until
+   Qodo badges it. So
    give each one the same triage the low-confidence findings above already get. Copilot's own
    section for findings against code the pull request did not change is a fourth such class and
    takes that same triage. It is `Previously missed` in the review body and `previously_missed`
-   in the digest. It raises no thread for the same reason the others do not. A finding it holds
+   in the digest. Like the CodeRabbit findings above, it raises no thread. A finding it holds
    is raised outright rather than withheld. So "the branch did not touch that code" is a reason
    to decline one with evidence rather than a reason to leave it unanswered. Qodo's own
    `Resolved`/`Dismissed` self-tracked badge is a fast pre-triage signal, not a substitute for
@@ -278,7 +290,11 @@ visible comments, routinely still carries a finding nobody has answered. Treatin
    A part on an earlier round prints under `REVIEWER OUTPUT NOTED` and decides no exit code. So
    does a label nested in a list, a quote, or a placed part. Read that block rather than the
    `shapes=` field, which names a head hold first. Read each such part by hand, and give any
-   finding in it item 3's outcome. Post it with `--ack` by the key beside it. A reviewer login
+   finding in it item 3's outcome. Post it with `--ack` by the key beside it. A note on a
+   skipped-files list cut short holds no part. Find the files it leaves out among the pull
+   request's changed files, and read any that needed review. Give anything the read finds item
+   3's outcome, and answer the note's key with that outcome. Where the read finds nothing, answer
+   it as `declined`, naming the files read. A reviewer login
    drift prints no key, and `merge` refuses it as `REVIEWER_LOGIN_DRIFT` for the maintainer. Only a
    login change in the hub's `scripts/reviewers/copilot.json` clears it. A part from a round
    whose own head hold was acknowledged reads as answered already. A push is what turned that
@@ -410,7 +426,7 @@ is not a stopping condition here, and neither is patience running out. Reporting
 PR was opened is an early exit unless the maintainer explicitly instructed the agent not to
 monitor or drive its review.
 
-After an authorized merge, run the `repo-worktree` post-merge cleanup procedure unless the user explicitly asks to retain the checkout or branch. For a merge into `develop` that procedure is `uv run --no-project --script scripts/pr_review.py cleanup "<number>" --repo "<owner>/<repo>" --checkout ~/repos/"<Repo>"`, run from a hub checkout. In that command `~/repos/<Repo>` is the convention layout, and a machine not yet migrated passes its actual primary clone instead. The pull request loop is incomplete while its finished worktree or local task branch remains. A conflicted promotion's branch merged into `main` takes the same command, run on the promotion pull request. The loop is also incomplete until the base clone returns to fetched and fast-forwarded `develop`.
+After an authorized merge, run the `repo-worktree` post-merge cleanup procedure unless the user explicitly asks to retain the checkout or branch. For a merge into `develop` that procedure is `uv run --no-project --script scripts/pr_review.py cleanup "<number>" --repo "<owner>/<repo>" --checkout ~/repos/"<Repo>"`, run from a hub checkout. In that command `~/repos/<Repo>` is the convention layout, and a machine not yet migrated passes its actual primary clone instead. The pull request loop is incomplete while its finished worktree or local task branch remains. Where that cleanup was handed off per the leave-first bullet in `repo-worktree` "Listing and Cleanup", what it would remove is the exception. The report handing it off carries what that bullet names. A conflicted promotion's branch merged into `main` takes the same command, run on the promotion pull request. The loop is also incomplete until the base clone returns to fetched and fast-forwarded `develop`. A handed-off cleanup leaves that step to whoever received it.
 
 ## Every finding ends in a listed outcome
 
@@ -480,7 +496,10 @@ bullet calls identifying data.
      that one too. The pull request holding the record takes the `history-data` label, and so
      does the one whose review raised it. Where the repository lacks that label, the maintainer is
      told. A thread raising a recorded finding is answered with a pointer to its body line and
-     resolved. Every observed secret also goes to the maintainer for revocation, whatever else its
+     resolved. Where a live read shows a carrying repository private, data escalated from its copy
+     of hub-authored text is recorded the same way. Its line names the kind of data and that it sits
+     in hub-authored text in place of a location. Its thread stays open, since it is escalated.
+     Every observed secret also goes to the maintainer for revocation, whatever else its
      case requires, naming only the repository and the kind of data. A seat that cannot reach the
      maintainer hands that notice to whoever dispatched it. The notice is not an escalation, so it
      stops nothing, and its case's own route continues. A seat with no dispatcher lists it in its
@@ -499,6 +518,16 @@ bullet calls identifying data.
      to the hub.
    - A `pre-existing` finding on a canonical Markdown unit keeps the per-unit tracker
      `pr-review-conduct` "Merge Gate" item 3 describes, since that already costs one link per unit.
+   - A question for the maintainer, or a fix that belongs to another repository, is not recorded
+     by the test below. The question takes outcome 3 or "Escalate to the maintainer when",
+     whichever fits. The fix declines under outcome 2. It is filed there where `GOVERNANCE.md`
+     "Repository Boundaries and Write Safety" and the session's own scope both allow that write.
+     It goes to the maintainer otherwise. Where work here waits on that fix, it also takes the
+     local record `GOVERNANCE.md` "Durable Knowledge and Self-Improvement" requires. Where the
+     fix went to the maintainer and no upstream issue exists, that record names the other
+     repository and the fix. It is edited to name the upstream issue once one is filed. A deferral noted
+     only in a thread is lost the moment the PR merges, so each of these leaves its record where
+     its outcome says.
    - Every other finding is recorded by one test. **Can you name an input or a state, and the
      wrong result it produces today?** Yes means it breaks, and it is filed once as an issue of
      its own. No means it works today and could be better, and it takes one line on the
@@ -547,15 +576,6 @@ bullet calls identifying data.
      is promoted to an issue of its own that the line links, once it breaks something or needs a
      decision. An issue found to describe only an improvement becomes a ledger line and closes
      with a pointer to it.
-   - Nothing else is recorded this way. A question for the maintainer takes outcome 3 or
-     "Escalate to the maintainer when", whichever fits. A fix that belongs to another repository
-     declines under outcome 2. It is filed there where `GOVERNANCE.md` "Repository Boundaries and
-     Write Safety" and the session's own scope both allow that write. It goes to the maintainer
-     otherwise. Where work here waits
-     on that fix, it also
-     takes the local record `GOVERNANCE.md` "Durable Knowledge and Self-Improvement" requires of
-     a blocker filed elsewhere. A deferral noted only in a thread is lost the
-     moment the PR merges, so each of these leaves its record where its outcome says.
 
    The seat disposing of a finding records it before the merge. That seat is a local pass's
    driver, `drive-pr`, or a dispatched worker. The body names each recorded finding under
@@ -563,7 +583,9 @@ bullet calls identifying data.
    ledger line links its own comment by URL. A findings heading is any heading whose text holds `findings`
    or opens with `Out of scope` or `Held for the maintainer`. One opening with `Fixed`, `Declined`,
    `Resolved`, or `Disproven` is not, since those end states need no record. Such a subheading
-   inside a findings section ends that part of it. A paragraph reading `None` is not an entry. A ledger line's own
+   inside a findings section ends that part of it. A paragraph reading `None` is not an entry. Nor is the line
+   `🤖 Generated with [Claude Code](https://claude.com/claude-code)` alone as the body's last non-blank
+   line, not counting a CodeRabbit release-notes block that ends the body. A ledger line's own
    `From #<PR>` naming this pull request is not its link. Every entry under one links an
    issue, and "Merge Gate" item 3 holds one that does not. A thread raising a recorded finding is
    answered with that link and resolved. A reviewer's suppressed finding has no thread, so its
@@ -572,9 +594,10 @@ bullet calls identifying data.
    sweep leaves unfixed takes the bullet a `pre-existing` finding would take. An issue or a
    ledger line goes in the repository where the fix has to land. For a finding against carried
    content, that is the repository authoring the content rather than the one carrying it. A
-   record filed where nobody may make the fix is a deferral nobody can close. A final report or
-   a handoff cites the issue or the ledger line holding each finding and each deferred item it
-   names. An item it cannot cite is a defect in the report. The ledger exists because filing
+   record filed where nobody may make the fix is a deferral nobody can close. Where a final report
+   or a handoff names a finding this outcome records in an issue or a ledger line, it cites that
+   record. The issue the cross-repository bullet above files, and the local blocker record it
+   requires, are such records. Naming one without that citation is a defect in the report. The ledger exists because filing
    every finding as an issue of its own is the expensive path. From 2026-10-16 to 2026-10-23, 108
    of 329 non-handoff issues filed across four fleet repositories carried `pre-existing`. Each
    one costs a lane, a pull request, and a review once worked. A fix inside a pull request
@@ -607,7 +630,7 @@ never against its confidence label. Classify before responding:
   opinion. Fix it, extending the existing helper where this repository holds it, and move the
   class's sites in the touched files onto it. The other sites take outcome 1's class sweep, as
   any sibling does. An extension a helper in another
-  repository needs takes outcome 4's last bullet.
+  repository needs takes outcome 4's bullet for a fix that belongs to another repository.
 - **Style or convention**. If the cited rule matches the existing tree, fix the code. If the rule
   contradicts the tree or industry norm, **fix the rule, not the code**. Take such a rule to the
   maintainer (outcome 5) rather than bouncing the same code across rounds.

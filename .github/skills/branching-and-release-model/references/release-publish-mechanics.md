@@ -147,8 +147,8 @@ an image plus a companion tool). The build reads each component by key, and the 
 title/body name only the keys that actually moved. Call it from a scheduled
 entry-point workflow and matrix only the branches that ship the version (a CI-only version uses
 `["develop"]`). A merged bump ships on the **next publish**. Where the publisher's `on.push.paths` name the
-state file, as the `scheduled-upstream-pin` publishing model requires, a `main` pin bump is that
-publish. Otherwise it waits for the next scheduled or dispatched publish. A tracker whose bump needs a human decision instead of auto-merge sets
+state file, as the `scheduled-upstream-pin` publishing model requires, a merge-bot merge of a `main` pin bump
+is that publish. Otherwise it waits for the next scheduled or dispatched publish. A tracker whose bump needs a human decision instead of auto-merge sets
 `auto-merge: false`. That prefixes the head so no merge-bot rule matches it. An example is a
 tracker that snapshots a package list to review rather than a version to adopt outright. A second
 tracker in a repository already running one passes its own `state-file` and `bump-branch-prefix`.

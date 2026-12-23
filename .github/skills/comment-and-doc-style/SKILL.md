@@ -193,7 +193,12 @@ comment worth writing. A trailing comment is out of scope. That is because which
 opens a comment differs by language in ways a gate cannot settle from the marker alone. A line
 holding code after a block comment's closer is out of scope too, since deleting it deletes that
 code. A docstring is not a comment line, an instruction to a tool is not a comment the rule reads,
-and Markdown is out of scope.
+and Markdown is out of scope. So is a carried file the gate's `hub_canonical` data names,
+such as a root `hub_fetch_run.py`, while it holds the hub's canonical byte for byte. The hub's own
+gate reads those comments where the hub writes them, and a copy differing by one byte is checked.
+The gate's `hub_same_path` data names each non-Markdown file carried whole at the hub's own path,
+such as `.markdownlint-cli2.jsonc`. One is out of scope too while it holds the hub `main` copy byte
+for byte. The gate reads that copy live, and a read that fails skips nothing.
 
 Deleting the comment is the ordinary answer, since the bullets above already say what one has to
 earn. Where a comment is genuinely owed, and a rule requiring one is the clearest case of that, the
@@ -400,7 +405,9 @@ procedure the reader runs from a hub checkout.
   by, for, from, with, as, via, into, over, per. A hyphenated
   compound capitalizes both parts unless the second is a short preposition (*Built-in*,
   *EPA-Corrected*, *24-Hour*). An identifier, a package name, a target framework, or a repository
-  slug keeps its own casing, as the examples below show.
+  slug keeps its own casing, as the examples below show. A name written with a capitalized bind
+  word, such as `The Things Network`, goes in a code span. No pattern tells it from a word
+  needing lower case.
 
 ```text
 Add Structured Logging Extensions to Library

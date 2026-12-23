@@ -89,9 +89,17 @@ rather than guessing from the repo's contents.
   text misses this. So check a promotion PR mechanically after opening it and after each body
   amendment. Check it again when reporting it ready and before merging it, since a merge into
   `develop` moves the range.
-  Compare the set
-  `gh pr view "<number>" --repo "<owner>/<repo>" --json closingIssuesReferences --jq '[.closingIssuesReferences[].number]'`
-  prints with the intended set. Then scan the range's commit messages, since a keyword there closes
+  Compare the `refs`
+  `gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){closingIssuesReferences(first:100){totalCount nodes{number repository{nameWithOwner}}}}}}' -f o="<owner>" -f r="<repo>" -F n="<number>" --jq '.data.repository.pullRequest.closingIssuesReferences | {total: .totalCount, refs: [.nodes[] | "\(.repository.nameWithOwner)#\(.number)"]}'`
+  prints with the intended set, each written `<owner>/<repo>#N`. A reference to another
+  repository's issue is a closure too. A `total` other than the count of `refs` means the set was not
+  read whole, so stop and report it rather than clearing the promotion. The `closingIssuesReferences`
+  field `gh pr view` reads prints no total, so a short list from it reads as a whole one. GitHub
+  also fills the set over the first moments after the pull request opens or its body changes. So a
+  read then can come back short with a `total` that matches it, missing an intended closure or an
+  unintended one. So after an open or a body change, read again 30 seconds apart until two reads in a
+  row agree, at most five more times. Compare the set they agree on. Reads still disagreeing
+  then are reported rather than cleared. Then scan the range's commit messages, since a keyword there closes
   its issue at the promotion merge too:
   `log="$(git log --format=%B origin/main..origin/develop)" && printf '%s\n' "$log" | grep -n -i -E '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+[[:alnum:]_./:-]*(#|/issues/)[0-9]'`,
   run after `git fetch origin`. Each line it prints is a closure the promotion merge makes

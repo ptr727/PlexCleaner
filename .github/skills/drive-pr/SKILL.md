@@ -150,9 +150,19 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    its merge report. Where a promotion to `main` follows, a break it lets through still fails that
    promotion's checks before it reaches `main`. An operational repository's live `develop` has no
    such backstop.
-   Merge the feature PR into
-   develop with `uv run --no-project --script scripts/pr_review.py merge "<number>" --repo "<owner>/<repo>" --cleanup --checkout ~/repos/"<Repo>"`,
-   run from a hub checkout outside the task's worktree, `~/repos/<Repo>` being the repository's
+   Before that merge, and before any `cleanup` this drive runs, this seat leaves the task's
+   worktree or finds it cannot. The leave-first bullet in `repo-worktree` "Listing and Cleanup"
+   says how. That leave gate binds every `cleanup` this drive runs, for the reason the
+   `--cleanup` paragraph below gives. That covers `--cleanup`, a `next=` route below, and step
+   3's post-merge path after a peer merge, which runs no merge. A dispatched drive also needs its brief to say its dispatcher is
+   outside the worktree, unless the drive created that worktree itself. Where this seat cannot
+   leave, or that line is owed and missing, it merges without `--cleanup` or `--checkout`. It
+   then runs no `cleanup` at all. It reports the `cleanup` command below, with the pull request
+   number and `--repo`, to whoever dispatched the drive. Where nothing dispatched it, the report
+   goes to the maintainer.
+   Where the leave gate holds, merge the feature PR into develop with
+   `uv run --no-project --script scripts/pr_review.py merge "<number>" --repo "<owner>/<repo>" --cleanup --checkout ~/repos/"<Repo>"`.
+   Run it from a hub checkout outside the task's worktree, `~/repos/<Repo>` being the repository's
    primary clone. That path is the convention layout, and a machine not yet migrated passes its actual primary clone instead. Spell every `scripts/pr_review.py` call this skill prints as `pr-review-conduct`
    "Expected review loop" says. `merge` reads the Merge Gate's mechanically readable items in code, through `wait`'s
    own decision and a fresh read after it. It merges nothing while one reads unmet. The items no
@@ -173,11 +183,11 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
 
    - `next=done` is merged and cleaned up.
    - `next=cleanup` is a merge that landed with its cleanup still owed. Give its open findings the
-     outcome step 3 owes after a peer merge, then run the `cleanup` command below. Report a pull
+     outcome step 3 owes after a peer merge, then run the `cleanup` command below where the leave gate above allows. Report a pull
      request another hand merged as a merge this run cannot vouch for. The head that merged may be
      one the gate never read.
    - `next=readback` is a merge that may have landed. Read it back with `gh pr view "<number>" --repo
-     "<owner>/<repo>" --json state`. `MERGED` means run `cleanup`, and `OPEN` means treat it as
+     "<owner>/<repo>" --json state`. `MERGED` means treat it as `next=cleanup`, and `OPEN` means treat it as
      `redrive`. Only a read that still cannot answer is reported, saying the merge may have landed.
    - `next=redrive` is a refusal that merged nothing and that this seat can clear. Do what its
      `status=` lines name, per step 3 and pr-review-conduct, giving each finding they count an
@@ -212,6 +222,11 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    confirmed, `--cleanup` runs repo-worktree's post-merge cleanup,
    `uv run --no-project --script scripts/pr_review.py cleanup "<number>" --repo "<owner>/<repo>" --checkout ~/repos/"<Repo>"`,
    and its exit is the command's. That path is the convention layout, and a machine not yet migrated passes its actual primary clone instead. It deletes the remote branch, then removes the task's worktree and local branch.
+   That delete runs in a process of its own, which Claude Code's removal check never sees. On
+   Linux it refuses a worktree a live process stands in, but it can miss one, as `repo-worktree`
+   "Listing and Cleanup" says. It then deletes that seat's directory. On
+   Windows the removal fails instead where another process stands there, after the remote branch is already gone. That is why the
+   leave gate above runs before any `cleanup`, the one `--cleanup` makes included.
    It decides its local refusals before the remote delete. `repo-worktree` "Listing and
    Cleanup" says what a refusal after the remote delete and a `base=kept` line each leave to do.
    It takes the pull request rather than a branch name and does the verify-then-delete in
@@ -226,8 +241,9 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    checkout's own `origin`, or that `origin` unreadable. A registry refusal is a `1`.
    `cleanup` also refuses while another open pull request in the repository has the branch as its head or base.
    It names each, since the delete would close or retarget it.
-   Where this seat cannot run `cleanup`, report the delete to the maintainer instead of deleting by hand.
-   Name the pull request number and `--repo` so the maintainer runs the same command.
+   Where this seat cannot run `cleanup`, it reports the delete instead of deleting by hand.
+   That report goes to whoever dispatched the drive, or to the maintainer where nothing dispatched it.
+   Name the pull request number and `--repo` so that recipient runs the same command.
    No direct `git push origin --delete`, ref API delete, `git worktree remove`, or `git branch -D` runs here, since `cleanup` holds the checks.
    A pull request opened from a fork follows `upstream-contribution-workflow` instead, and `cleanup` refuses it.
    The
@@ -335,7 +351,10 @@ bullet calls identifying data.
      that one too. The pull request holding the record takes the `history-data` label, and so
      does the one whose review raised it. Where the repository lacks that label, the maintainer is
      told. A thread raising a recorded finding is answered with a pointer to its body line and
-     resolved. Every observed secret also goes to the maintainer for revocation, whatever else its
+     resolved. Where a live read shows a carrying repository private, data escalated from its copy
+     of hub-authored text is recorded the same way. Its line names the kind of data and that it sits
+     in hub-authored text in place of a location. Its thread stays open, since it is escalated.
+     Every observed secret also goes to the maintainer for revocation, whatever else its
      case requires, naming only the repository and the kind of data. A seat that cannot reach the
      maintainer hands that notice to whoever dispatched it. The notice is not an escalation, so it
      stops nothing, and its case's own route continues. A seat with no dispatcher lists it in its
@@ -354,6 +373,16 @@ bullet calls identifying data.
      to the hub.
    - A `pre-existing` finding on a canonical Markdown unit keeps the per-unit tracker
      `pr-review-conduct` "Merge Gate" item 3 describes, since that already costs one link per unit.
+   - A question for the maintainer, or a fix that belongs to another repository, is not recorded
+     by the test below. The question takes outcome 3 or "Escalate to the maintainer when",
+     whichever fits. The fix declines under outcome 2. It is filed there where `GOVERNANCE.md`
+     "Repository Boundaries and Write Safety" and the session's own scope both allow that write.
+     It goes to the maintainer otherwise. Where work here waits on that fix, it also takes the
+     local record `GOVERNANCE.md` "Durable Knowledge and Self-Improvement" requires. Where the
+     fix went to the maintainer and no upstream issue exists, that record names the other
+     repository and the fix. It is edited to name the upstream issue once one is filed. A deferral noted
+     only in a thread is lost the moment the PR merges, so each of these leaves its record where
+     its outcome says.
    - Every other finding is recorded by one test. **Can you name an input or a state, and the
      wrong result it produces today?** Yes means it breaks, and it is filed once as an issue of
      its own. No means it works today and could be better, and it takes one line on the
@@ -402,15 +431,6 @@ bullet calls identifying data.
      is promoted to an issue of its own that the line links, once it breaks something or needs a
      decision. An issue found to describe only an improvement becomes a ledger line and closes
      with a pointer to it.
-   - Nothing else is recorded this way. A question for the maintainer takes outcome 3 or
-     "Escalate to the maintainer when", whichever fits. A fix that belongs to another repository
-     declines under outcome 2. It is filed there where `GOVERNANCE.md` "Repository Boundaries and
-     Write Safety" and the session's own scope both allow that write. It goes to the maintainer
-     otherwise. Where work here waits
-     on that fix, it also
-     takes the local record `GOVERNANCE.md` "Durable Knowledge and Self-Improvement" requires of
-     a blocker filed elsewhere. A deferral noted only in a thread is lost the
-     moment the PR merges, so each of these leaves its record where its outcome says.
 
    The seat disposing of a finding records it before the merge. That seat is a local pass's
    driver, `drive-pr`, or a dispatched worker. The body names each recorded finding under
@@ -418,7 +438,9 @@ bullet calls identifying data.
    ledger line links its own comment by URL. A findings heading is any heading whose text holds `findings`
    or opens with `Out of scope` or `Held for the maintainer`. One opening with `Fixed`, `Declined`,
    `Resolved`, or `Disproven` is not, since those end states need no record. Such a subheading
-   inside a findings section ends that part of it. A paragraph reading `None` is not an entry. A ledger line's own
+   inside a findings section ends that part of it. A paragraph reading `None` is not an entry. Nor is the line
+   `🤖 Generated with [Claude Code](https://claude.com/claude-code)` alone as the body's last non-blank
+   line, not counting a CodeRabbit release-notes block that ends the body. A ledger line's own
    `From #<PR>` naming this pull request is not its link. Every entry under one links an
    issue, and "Merge Gate" item 3 holds one that does not. A thread raising a recorded finding is
    answered with that link and resolved. A reviewer's suppressed finding has no thread, so its
@@ -427,9 +449,10 @@ bullet calls identifying data.
    sweep leaves unfixed takes the bullet a `pre-existing` finding would take. An issue or a
    ledger line goes in the repository where the fix has to land. For a finding against carried
    content, that is the repository authoring the content rather than the one carrying it. A
-   record filed where nobody may make the fix is a deferral nobody can close. A final report or
-   a handoff cites the issue or the ledger line holding each finding and each deferred item it
-   names. An item it cannot cite is a defect in the report. The ledger exists because filing
+   record filed where nobody may make the fix is a deferral nobody can close. Where a final report
+   or a handoff names a finding this outcome records in an issue or a ledger line, it cites that
+   record. The issue the cross-repository bullet above files, and the local blocker record it
+   requires, are such records. Naming one without that citation is a defect in the report. The ledger exists because filing
    every finding as an issue of its own is the expensive path. From 2026-10-16 to 2026-10-23, 108
    of 329 non-handoff issues filed across four fleet repositories carried `pre-existing`. Each
    one costs a lane, a pull request, and a review once worked. A fix inside a pull request

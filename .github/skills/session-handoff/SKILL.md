@@ -157,9 +157,8 @@ per-section rule broke several sections earlier. Neither is the rule.
 9. **The metadata block**, which `scripts/handoff.py` writes and no author types.
 
 Sections 7 and 8 are what the chain exists for, and they are also the most likely to be padded.
-Every finding or deferred item the body names cites the issue or the findings ledger line holding
-it, per `pr-review-conduct` outcome 4. One that nothing holds yet is recorded before the handoff
-names it.
+Every finding the body names that `pr-review-conduct` outcome 4 records in an issue or a findings
+ledger line cites that record. One not yet recorded there is recorded before the handoff names it.
 
 A handoff issue outlives the session that wrote it, and is readable by everyone who can read the
 repository. On a public one that is everyone. So it quotes no identifying data observed in the maintainer's
@@ -224,7 +223,10 @@ the whole procedure below. Run every step without being reminded of any of them.
    ```
 
    That clone is the hub checkout "Running the Chain" sets `$handoff` from, so every later step
-   runs the chain's script there. Bring it up to date with
+   runs the chain's script there. Name the clone by its absolute path where a command allows it,
+   as `git -C` does. A command run from inside it, such as `pr_review.py` per `pr-review-conduct`,
+   leaves the shell there. On Claude Code a `cd` under a working directory carries to the next
+   call, so "Closing a Session" step 4 leaves the clone before deleting it. Bring it up to date with
    `git -C ~/repos/worktrees/ProjectTemplate-hub-"<unique>" pull --ff-only` before
    step 6 writes, since a clone is whatever it last fetched. Wherever this skill was loaded from is
    never this session's hub checkout, whatever checkout or snapshot holds it. So no step reads that
@@ -303,9 +305,25 @@ it.
    above still needs `$handoff`. No other step or sweep reaches that clone. From outside it, read
    `git -C ~/repos/worktrees/ProjectTemplate-hub-"<unique>" status --porcelain --ignored --untracked-files=normal`.
    Any line not starting `!!` is uncommitted work, so the clone is left in place and named in the session's closing
-   message. Otherwise name each `!!` entry in that message, since the removal deletes them, and
-   delete that exact directory. `--porcelain` alone never lists ignored entries. The explicit
+   message. Then read `git -C ~/repos/worktrees/ProjectTemplate-hub-"<unique>" worktree list`. Git cannot
+   remove a worktree added over the clone once the clone is gone. `merge-and-release` step 7 adds
+   one. Where the list names another tree not marked `prunable`, clear that tree or hand both off.
+   The hand-removal bullet of `repo-worktree` "Listing and Cleanup" says how, for a standalone clone.
+   Once the clone is clean and no other such tree is left, name each `!!` entry in that message, since the removal deletes them.
+   Then delete that exact directory. `--porcelain` alone never lists ignored entries. The explicit
    untracked mode keeps a `status.showUntrackedFiles=no` setting from hiding untracked ones too.
+   Read `pwd` before the delete. Where the shell's directory is the clone or inside it, leave it
+   first. Change to a directory outside it, such as the session's own checkout, in a call of its
+   own. Then delete it in a command of its own, as `rm -rf -- "<path>"` in a POSIX shell or
+   `Remove-Item -LiteralPath "<path>" -Recurse -Force` in PowerShell. `<path>` is the clone's
+   absolute path spelled out from the filesystem root, `/` or a Windows drive letter. It never
+   starts from `~`, which does not expand inside quotes, or from a variable. Confirm the directory is gone afterwards, since `rm -f` exits `0` on a
+   path that does not exist. Claude Code's built-in removal check refuses to delete the shell's
+   current directory, or one of the session's working directories or any directory above one. It
+   also holds a target it cannot resolve statically, such as one that starts with a variable, for an
+   explicit approval. Auto mode and a dispatched worker cannot give that approval. No permission or auto-mode rule
+   lifts either, so leave the directory rather than reach the delete through another tool.
+   Hand the delete to the maintainer only where the check still refuses it after that.
 5. **Save memories last.** Where the host keeps a per-user memory, what goes there is the
    environment-specific nuance "Durable Knowledge and Self-Improvement" leaves to memory. A quirk of
    this machine or this account is one such nuance. What goes there is saved as the session's final
@@ -339,7 +357,7 @@ The numbered list also serves a turn asking for a command run at the session's i
 - **The irreversible step (merging, publishing, releasing, force-pushing, deleting, changing branch protection) stays the maintainer's.** **A grant given in a past session or for a different task authorizes nothing now.** Whether a credential's reach or a tool that happens to work authorizes anything is answered by `GOVERNANCE.md` "Repository Boundaries and Write Safety" rather than here.
 - **Ask every question through the interface's prompt, never in prose.** When you need the user to decide, answer, or approve anything, put it to them through the interface's own prompt mechanism. Do so whether or not work is blocked on it. An offer to do more work ("want me to file that?") is a question like any other. A question written into a message is lost in the report around it, however short it is. One closing a long report sits where the reader is least likely to reach it. **Each question reads whole from its own text.** It states the problem, why it is being asked, and what each option does, in plain words. It may cite an issue or a pull request by number. The question and its options still read fully without opening it. A question leaning on an issue for its meaning is often answered without reading that issue, so the answer misses its point. Where no prompt mechanism is available, the questions go as a numbered list opening the message rather than closing it. The user can then reply per number. A turn asking for a command the user runs at this session's input line is an exception, per the command bullet above. It puts every question it owes in that message, since a prompt open beside the command would block the place it runs. This bullet settles how a question is put once it is asked. Whether a question is asked now or recorded for later is the parking bullet's to settle. That is the one opening "A question filed as an issue is parked rather than asked".
 - **Raise work blocked on the user as a direct interactive prompt.** When progress needs a decision, an authorization, or an answer only the user can give, ask for it at the point the work stops. Ask through the interface's own prompt mechanism. Never leave it as prose in a summary. A handoff buried in a paragraph is a handoff that did not happen. That is because a summary reads as a report of finished work. It is also because the one line still waiting on the user is the easiest in a summary to skim past. The blocked item is the message, not a closing remark on a message about something else. **The options offered are the actions themselves.** The one that unblocks the work names the action it authorizes ("squash and merge it"). Selecting it is then the go-ahead rather than a note to act on later. Offering only ways to wait is the same failure in interactive clothing. That is because a prompt whose every choice is inaction reports the block rather than clearing it. Where the agent may not perform the authorized action itself, the option says who does it. Where no interactive prompt is available, the numbered list the bullet above names is the fallback. In a turn asking for a command the user runs at this session's input line, the command bullet above replaces the interactive prompt.
-- **Lead every choice with a recommendation and its reason.** Wherever the user is asked to choose, in a prompt or in a numbered list, the option the agent recommends comes first. It is marked as the recommendation, and every option states the reason for it. A user who takes the recommendation then reads one line, and one who does not sees what the other options trade away. A question with no defensible recommendation says so rather than inventing one. Where an open question has no options and the agent does have an answer, that answer and its reason go in the question's text. They never go in as an invented option.
+- **Lead every choice with a recommendation and its reason.** Wherever the user is asked to choose, in a prompt or in a numbered list, the option the agent recommends comes first. It is marked as the recommendation, and every option states the reason for it. A user who takes the recommendation then reads one line, and one who does not sees what the other options trade away. So each option is first checked against every committed rule it touches, wherever the repository states it. Those rules are read from a fresh fetch of the branch the work targets. Outside the hub they include the hub's own, read per `AGENTS.md` "Fleet Bootstrap". An option a rule already rules out is dropped, or offered naming the rule it would reverse. A question with no defensible recommendation says so rather than inventing one. Where an open question has no options and the agent does have an answer, that answer and its reason go in the question's text. They never go in as an invented option.
 - **A question filed as an issue is parked rather than asked, and it stays owed.** Where the work cannot continue without the answer, the interactive-prompt bullet governs and the question is asked at the point the work stops. Wherever the question is recorded rather than asked, recording it is the right thing to do, and recording it is still not asking it. That holds whether the work can continue without the answer or the question was asked once and deferred. So the issue carries the fleet's `decision` label. When the filing session knows the choices the question is between, the issue states them. The label and the stated choices are what let a later session, one that was not there when the issue was filed, find the question. That session can then put the question to the user without inventing its answers. **The parked queue is the failure, not the parking.** An issue holding a question the user has never seen reads to every later session as tracked work rather than as a block. So each session files correctly and moves on. Presenting the accumulation is the step nobody owns.
 - **The session that writes a handoff presents the parked queue in the same act.** This binds at the moment the session writes the handoff that `AGENTS.md` "Session Scope" defines, rather than at the moment the session ends. That is because a session also ends by interruption, where no agent acts at all and no rule reaches it. The session enumerates this repository's open issues carrying that label, and states how many issues the queue holds. It puts the highest-ranked of them to the user as questions, **one question per parked decision, carrying that decision's own answers as its options**. That is the interactive-prompt bullet's own shape applied per decision, rather than a single prompt whose options are topics. An issue that states no choices is put as the open question it is, never as invented options. That is because the label marks every decision waiting on the user, rather than only the ones filed under this rule. It is also because the issues that already carry the label predate the rule. Rank them longest-waited first. Every issue records how long it has waited, so any session can reproduce that order. Promote one ahead of that order where it blocks work in flight, and say in the handoff that it was promoted. That is because two sessions order the same queue differently where the key is subjective and nobody records it. Where more are parked than one round of questions can carry, the stated count still covers every one of them. The handoff names the remainder by issue number in that order, a list of numbers rather than of questions. That is what keeps the handoff inside the size rule that `AGENTS.md` "Session Scope" sets for it. **A count nobody states is a queue nobody can see**, which is how a backlog reported as healthy hides the questions inside it. Where a user is present but no prompt mechanism is available, the questions go as a numbered list. That is the fallback the interactive-prompt bullet already names, and it reaches a reader who is there to read it. They go as a numbered list too in a turn asking for a command the user runs at this session's input line. Where no user is present at all, the session asks nothing and names the whole queue by issue number in the handoff. It leaves the asking to the next session that has one. An item leaves the queue when the user answers it, and also at triage where a later change has already answered or overtaken its decision. Either way it leaves by losing the label, with the answer or the reason recorded on the issue. The issue itself closes only where it held nothing but the question. That is because the queue holds issues that outlive their decision. It is also because closing such an issue just to clear the queue discards the other work that issue tracks.
 
@@ -381,17 +399,17 @@ chain, since `new` then archives and rewrites whatever `default` holds, and `clo
 
 `<hub-checkout>` below is a hub checkout of the session's own, never the maintainer's. In an
 attended session it is the clone "The Attended Session" step 0 makes, in the hub itself as in any
-other repository.
+other repository. Write it as that clone's absolute path from the filesystem root, never `~` or
+`.`, since `~` does not expand inside the quotes below. A shell variable does not carry from one tool call to the next. So each line below sets
+`handoff` itself, and runs as a tool call of its own.
 
 ```sh
-handoff="<hub-checkout>/scripts/handoff.py"   # a hub checkout of the session's own
-python3 "$handoff" current --repo OWNER/NAME --track "<slug>"
-python3 "$handoff" resume  --repo OWNER/NAME --track "<slug>" --history 5
-python3 "$handoff" chain   --repo OWNER/NAME --track "<slug>" --grep "an escaped regex"
-python3 "$handoff" new     --repo OWNER/NAME --track "<slug>" --title "<subject>" \
-  --body-file "<path>" --dry-run
-python3 "$handoff" close   --repo OWNER/NAME --track "<slug>" --body-file "<path>" --dry-run
-python3 "$handoff" tracks  --repo OWNER/NAME  # add --json for JSON output
+handoff="<hub-checkout>/scripts/handoff.py" && python3 "$handoff" current --repo OWNER/NAME --track "<slug>"
+handoff="<hub-checkout>/scripts/handoff.py" && python3 "$handoff" resume  --repo OWNER/NAME --track "<slug>" --history 5
+handoff="<hub-checkout>/scripts/handoff.py" && python3 "$handoff" chain   --repo OWNER/NAME --track "<slug>" --grep "an escaped regex"
+handoff="<hub-checkout>/scripts/handoff.py" && python3 "$handoff" new     --repo OWNER/NAME --track "<slug>" --title "<subject>" --body-file "<path>" --dry-run
+handoff="<hub-checkout>/scripts/handoff.py" && python3 "$handoff" close   --repo OWNER/NAME --track "<slug>" --body-file "<path>" --dry-run
+handoff="<hub-checkout>/scripts/handoff.py" && python3 "$handoff" tracks  --repo OWNER/NAME  # add --json for JSON output
 ```
 
 Read `--dry-run` output before the first real `new` of a session, since the run replaces a body. It

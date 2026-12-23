@@ -105,8 +105,8 @@ event with an actor that isn't the same bot. When it happens, the merge-bot's
 `disable-auto-merge-on-maintainer-push` job fires and calls `gh pr merge --disable-auto`. The
 maintainer's commits stay in the PR but won't auto-merge with the bot's content. Where the base
 requires status checks, re-enable auto-merge manually when ready, in the GitHub UI or with
-`gh pr merge --auto "<method>" "<PR>" --repo "<owner>/<repo>"`. The `<method>` is `--squash` into
-`develop` and `--merge` into `main`. Where the base requires none, that command merges at once with
+`gh pr merge --squash --auto "<PR>" --repo "<owner>/<repo>"` (substitute `--merge` for `--squash`
+into `main`). Where the base requires none, that command merges at once with
 checks still pending. So recover there as the next paragraph states.
 
 **A failed wait on a base requiring no status checks is recovered by hand.** A moved head, a failed
