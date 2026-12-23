@@ -29,14 +29,14 @@ review. The axes that commonly vary:
 A directory's Python is one of two shapes, declared as the `build` or `lint-only` profile and
 validated against that directory's structural shape. Most of the `SKILL.md` rules (src layout,
 pytest coverage) describe the Project shape (the `build` profile). Its uv project, `uv.lock`, and
-`uv run` rules describe that shape's uv form. The two differ by trait, whether the Python has
-third-party runtime dependencies or is a deliverable. The fleet's audit reads the shape
-that trait leaves rather than inspecting imports. A `[project]` or `[build-system]` table in
+`uv run` rules describe that shape's uv form. The two differ by trait, whether the directory
+declares a project to install or build, or a dependency set of its own. A third-party import alone
+does not decide it, since a script can declare its libraries inline (PEP 723). The fleet's audit
+reads the shape that trait leaves rather than inspecting imports. A `[project]` or `[build-system]` table in
 `pyproject.toml`, a committed `uv.lock`, or a `requirements*.txt` beside it marks the build profile.
 Tool configuration alone marks the lint-only one:
 
-- **Project** (the `build` profile): the Python has third-party runtime dependencies, or is a
-  deliverable. It takes one of these forms. The uv form is a PEP 621 project: `[project]`
+- **Project** (the `build` profile): one of these forms. The uv form is a PEP 621 project: `[project]`
   with `dependencies`, a `[build-system]`, and a committed `uv.lock`. Its dev tools sit in
   `[dependency-groups]`, per the dependency-declaration axis above. The `uv.lock` is pinned LF, per
   GOVERNANCE.md's "Line Endings" section. CI runs `uv sync --all-groups --frozen` +
@@ -50,8 +50,8 @@ Tool configuration alone marks the lint-only one:
   installs them. It otherwise runs them through `uvx`, with the checker pointed at that
   environment. The undeclared default root runs ruff through `uvx` at the pinned version the
   lint-only profile below names, and a bare `uvx "<checker>@latest"`, with nothing installed.
-- **Scripts** (the `lint-only` profile): stdlib-only utility scripts (e.g. a
-  Python tooling subtree of a `csharp` app). Run the tools with `uvx` (no project install,
+- **Scripts** (the `lint-only` profile): utility scripts with no project to install or build
+  (e.g. a Python tooling subtree of a `csharp` app). Run the tools with `uvx` (no project install,
   no lockfile). The `pyproject.toml` carries only tool config (`[tool.ruff]`, `[tool.mypy]`, and
   an optional `[tool.pyright]` editor block). There is no `[project]`, no `[build-system]`, and no
   `uv.lock` (that metadata would misrepresent it as a shippable package). mypy is the type-check
@@ -98,12 +98,12 @@ its own, with its own `uv.lock` or `requirements*.txt`. A uv workspace is the ex
 declared once, by its root, and its members share the root's lock. Lint-only Python may sit beside
 the component it serves. Only a split by purpose alone, within one place, is forbidden. One place
 means directories serving the same component, or serving none. Within one directory the file name
-carries the purpose instead, as the Scripts bullet's `_gate` and `_lint` suffixes do. A stdlib-only
-`tools/` beside a `render/` that imports a third-party imaging library is a legitimate split by
-profile trait. Merging them would put every stdlib gate behind that library's install. Two
+carries the purpose instead, as the Scripts bullet's `_gate` and `_lint` suffixes do. A lint-only
+`tools/` beside a `render/` whose `requirements.txt` names an imaging library is a legitimate split
+by profile trait. Merging them would put every `tools/` gate behind that library's install. Two
 deliverables, `render/` and `publish/`, each keep a build-profile directory of their own. Lint-only
 Python serving an `infra/` component may sit in an `infra-checks/` directory beside it, declared
-apart from `tools/`. Two stdlib-only root directories, `tools/` and `audits/`, serve no component of
+apart from `tools/`. Two lint-only root directories, `tools/` and `audits/`, serve no component of
 their own and differ only by purpose, so they merge.
 
 ## Versioning

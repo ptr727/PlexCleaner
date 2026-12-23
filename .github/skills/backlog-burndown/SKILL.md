@@ -58,8 +58,10 @@ Working them is out of this skill's scope, and a fleet-wide backlog sweep is a d
   per `decision-triage` "Needs the Maintainer". A worker brief for such a group states that the
   worker drives the pull request to the gate and does not merge it. The group then ends as stopped
   on a maintainer-only question, and "Raising a Blocked Question" puts the merge go-ahead to the
-  maintainer. Once the maintainer gives it, the resumed worker's brief carries that go-ahead for
-  that pull request in place of the no-merge line.
+  maintainer. The go-ahead covers the head SHA the maintainer read. Once the maintainer gives it,
+  the resumed worker's brief carries that go-ahead and that SHA in place of the no-merge line.
+  The go-ahead holds only in the session it was given in. A resume in a later session asks the
+  maintainer again, naming the full head SHA.
 - **The grant is bounded by the session it was named in.** A run interrupted and resumed in a new
   session needs the skill named again. Naming it again costs one sentence, and it is the
   difference between a grant and a mode. A grant read back from a note is one nobody gave.
@@ -87,9 +89,12 @@ A round is the unit. Each one runs these steps, step 6 repeating as each worker 
 4. **Dispatch** one worker per group, within the dispatch limits in "Grouping and File Claims", per
    "Dispatching a Worker". The scratchpad check in step 6 applies to each dispatch.
 5. **Collect** each worker's outcome: merged to develop, stopped on a maintainer-only question,
-   parked behind another group's file claim, handed back for review, or abandoned.
+   parked behind another group's file claim, handed back, or abandoned. A hand-back is for review,
+   ready to merge, or merge refused.
    The adjudication in "Grouping and File Claims" and a confirmed-gone worker each produce that outcome. Bound this wait per "Bounding the Wait on a Worker".
-   The orchestrator records a handed-back pass and continues the same worker.
+   The orchestrator records a handed-back pass and continues the same worker. It continues a
+   worker ready to merge with a merge turn, and one whose merge was refused into the `drive-pr`
+   loop, per "Dispatching a Worker".
    **Each owed action a merged group reports is held by an issue before the round promotes
    or ends**, per "Dispatching a Worker". Only an `**Owed action:**` issue that names the action
    and the pull request owing it holds it. A later pull request owing the same step gets an issue of its own. "Needs the Maintainer" under "Away Mode" defines such an issue.
@@ -98,8 +103,11 @@ A round is the unit. Each one runs these steps, step 6 repeating as each worker 
    Attended, where the step is the maintainer's, the orchestrator also offers the maintainer a walk-through. It gives one step at a time,
    each confirmed done before the next. An action that needs a promotion or a release first gets no offer.
    Where the maintainer confirmed the step done, in a walk-through or otherwise, a comment on the issue says so and it is closed.
-   Any other issue stays open with no done comment, so the maintainer confirms the step there. That includes an action the run only
-   believes done, and a declined or unfinished walk-through.
+   Any other issue stays open with no done comment. That includes an action the run only
+   believes done, and a declined or unfinished walk-through. Where the step is the maintainer's,
+   the maintainer confirms it there. Where it is an agent's, the maintainer starts a session for
+   it from `decision-triage` step 8's list. That session takes the step unless it finds it
+   already done, comments what it did or found, and closes the issue.
 6. **Clean up and refill as each worker ends**, rather than once the round's last worker has.
    Clean up the worktree, local branch, and remote branch of a group that merged or was abandoned, per
    "Dispatching a Worker". A group's scratch is part of that cleanup. Once the worktree or fallback
@@ -197,7 +205,8 @@ maintainer already as "Needs the Maintainer" states.
 An issue that asks a question rather than states a defect is not ranked and is never guessed at.
 It has no group, no worker, and no claim, so nothing in "Raising a Blocked Question" applies to it
 except how the question travels. It goes to the maintainer at the end of the first ranking that meets it, per
-`GOVERNANCE.md` "Communicating with the User". It does not wait for a stop that may not come. It is
+`GOVERNANCE.md` "Communicating with the User". Its options are first checked against the rule
+text, per "Needs the Maintainer" under "Away Mode". It does not wait for a stop that may not come. It is
 batched with any other question the run is sending at that moment, and goes in a prompt of its own
 otherwise. It stays unranked until answered. An issue carrying `decision` is such a question already
 filed, and is held back the same way. An away-mode run asks neither, per "Away Mode".
@@ -238,9 +247,15 @@ An issue already fixed on develop is counted and not ranked until a promotion cl
 merged feature pull request leaves its issue open, per "Grouping and File Claims" on closing
 keywords. So ranking it again dispatches a second fix for finished work. Read the fixed set the way
 "The Promotion Boundary" and "Assembling the Promotion Body" read it, over
-`origin/main..origin/develop`, freshly fetched. A read that fails there stops the ranking and is
-reported, as it stops the assembly.
-The round's report names each such issue as awaiting promotion.
+`origin/main..origin/develop`, freshly fetched. The set also takes each issue a closing keyword in
+the range's commit messages names, whatever pull request or direct push carried it. That keyword
+closes the issue at the promotion merge, since a squash merge can copy a pull request body into its
+commit. Read those keywords with the commit-message scan `branching-and-release-model` gives in its
+negated-keyword bullet. Count only a reference to this repository's own issue that follows the
+keyword with at most a colon between them. The scan's exit 1 is an empty set rather than a failed read. A read that fails there
+stops the ranking and is reported, as it stops the assembly. Then leave out each issue that
+"Assembling the Promotion Body" leaves out for a `Reopens on promotion:` line.
+The round's report names each issue left in that set as awaiting promotion.
 
 The repository's findings ledger, which `pr-review-conduct` outcome 4 defines, is not
 ranked. Each ranking reads its open lines. The first command below lists every open ledger, and
@@ -310,13 +325,18 @@ for, and it binds harder than any throughput target.
   repository. It also covers the claim comments of every group still holding a branch, parked
   groups from earlier rounds included. It covers too the claim of each group dispatched whose
   worker has not yet ended. A worker creates its branch only once it runs. A worker handed back
-  for review has not ended, since the same worker is continued. The orchestrator reads
+  for review, ready to merge, or merge refused has not ended, since the same worker is continued. The orchestrator reads
   that set from the assignments and outcomes its working notes hold, per "Run State". A refill
   planner's brief names the groups in it. A claim comment alone cannot say, since a merged group's cleanup
   leaves its claim reading like one whose worker has yet to start.
-  `gh pr list --state open --limit 1000 --json number,baseRefName,headRefName,isCrossRepository --jq '.[] | select(.headRefName != "develop" or .baseRefName != "main" or .isCrossRepository) | .number'`
-  lists the open pull requests, its filter applying the promotion exclusion below.
-  `gh pr diff "<number>" --name-only` then reads each one's files. `git worktree list` reports the
+  `gh pr list --state open --limit 1000 --json number,baseRefName,headRefName,isCrossRepository --jq '.[] | select((.isCrossRepository | not) and (.headRefName != "develop" or .baseRefName != "main")) | .number'`
+  lists the open pull requests, its filter applying the promotion exclusion below. It leaves out a
+  pull request from a fork too. That one is unsolicited, per `GOVERNANCE.md` "PR Review Etiquette",
+  so it holds no file and is reported to the maintainer instead.
+  `gh pr list --state open --limit 1000 --json url,isCrossRepository --jq '.[] | select(.isCrossRepository) | .url'` lists those.
+  `gh api "repos/<owner>/<repo>/pulls/<number>/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'`
+  then reads each one's files, unquoted. It lists a rename's previous path beside its new one,
+  where `gh pr diff --name-only` lists the new path alone. `git worktree list` reports the
   registered worktrees and the branch checked out in each. That is not the same as every branch
   that exists. So pair it with `git branch -r`, after `git fetch --prune origin`, for one that was
   pushed and whose worktree is already gone. Pair it also with `git branch` for one that was never
@@ -333,7 +353,9 @@ for, and it binds harder than any throughput target.
   deferring is what the cleanup and promotion steps need too, since both read the same remote.
   Those three enumerate the branches, with one gap. A branch in the standalone clone
   `repo-worktree` allows as a fallback is reached only once it is pushed. That is because
-  `git branch -r` inventories the remote rather than this repository's checkouts. The claim
+  `git branch -r` inventories the remote rather than this repository's checkouts. So a claim
+  comment naming such a clone counts as a group still holding a branch, with or without a live
+  worker. It counts until cleanup removes that name from it, per "Cleanup Is the Orchestrator's". The claim
   comments are what say which files each branch holds. That is because a branch name says nothing
   about a file set, and an unpushed branch has no pull request diff to read. Nor does any diff of
   any branch report the predicted set a claim records before the work is committed. **Exclude the
@@ -345,15 +367,34 @@ for, and it binds harder than any throughput target.
 - **A branch no claim comment covers still has to yield a file set.** The maintainer's own
   worktree and a hand-driven task's branch are enumerated above and carry no claim comment. So
   reading only the comments records them as holding nothing. That is the collision this section
-  exists to prevent rather than the absence of one. Read the branch itself instead:
-  `git diff --name-only "origin/<base>...<branch>"` for what it has committed, and, for a
-  registered worktree, `git -C "<worktree>" status --porcelain --untracked-files=all` for what it
-  holds uncommitted.
+  exists to prevent rather than the absence of one. Read the branch itself instead. This read
+  lists what it has committed:
+
+  ```sh
+  set -o pipefail
+  git diff --name-only --no-renames -z "origin/<base>...<branch>" |
+    while IFS= read -r -d '' path; do printf '%s\n' "$path"; done
+  ```
+
+  For a registered worktree, this read lists what it holds uncommitted:
+
+  ```sh
+  set -o pipefail
+  git -C "<worktree>" status --porcelain --no-renames -z --untracked-files=all |
+    while IFS= read -r -d '' entry; do printf '%s\n' "${entry#???}"; done
+  ```
+
+  Both reads are NUL-delimited, since plain output quotes an unusual path. Each splits that
+  stream in the shell with `read -d ''`, as the baseline cleanup in "Dispatching a Worker" does,
+  and prints one path per line. Take each path from those lines, never from the raw stream. A
+  tool display that drops the NUL bytes shows two paths as one string that matches no claim. A
+  read that exits non-zero is unavailable rather than empty. With `--no-renames`, a rename lists its source path as a
+  deletion of its own.
   `<base>` is the `baseRefName` of the branch's pull request where it has one, and `develop`
   otherwise. That is because `repo-worktree` "The Base Branch" lets a task branch from `main`. Read against
   `develop`, a `main`-based branch can list files it never touched, which errs toward a collision
   rather than a miss. Where
-  neither read is available the set is unknown rather than empty, and an unknown set collides with
+  any read it needs is unavailable the set is unknown rather than empty, and an unknown set collides with
   every group. So ask the maintainer what that branch holds, per "Raising a Blocked Question".
 - **A file a parked group claims can pass to a live group**, which then need not wait for it. It
   passes only where the parked branch, read live, holds no commit touching that file. After the prune
@@ -459,8 +500,20 @@ Brief on `AGENTS.md` "Context and Delegation Discipline"'s subagent shape.
 - **The worker deletes the scratch it made that is not its working checkout, before its final
   return.** A hand-back it is continued from is not one. The brief names one scratch directory for
   the group under the scratchpad, and the worker makes all of it there. That is its environments,
-  copied data, build roots, and any comparison or baseline tree it added. A baseline added as a
-  worktree goes through a non-force `git worktree remove`, and an extra comparison clone is deleted.
+  copied data, build roots, and any comparison or baseline tree it added. Where one old file is
+  enough, the worker reads it into that directory with no baseline tree, using
+  `git show "$(git merge-base HEAD refs/remotes/origin/develop):<path>"`. Where it has to run the
+  old tree, it adds a baseline worktree. Before removing it, the worker deletes each `??` path that
+  tree's NUL-delimited status lists, as `<baseline>/<path>`, since it created every one:
+
+  ```sh
+  git -C "<baseline>" status --porcelain --no-renames -z --untracked-files=all |
+    while IFS= read -r -d '' entry; do case $entry in '?? '*) rm -- "<baseline>/${entry#'?? '}" ;; esac; done
+  ```
+
+  Git refuses a non-force removal while an
+  untracked file remains. The baseline then goes through a non-force `git worktree remove` run from the checkout it was
+  added over, per `repo-worktree` "Listing and Cleanup". An extra comparison clone is deleted.
   A baseline git refuses to remove is left and reported with its path. The worker never deletes its
   own working worktree or fallback clone, which "Cleanup Is the Orchestrator's" verifies and
   removes. The brief names the run's one `UV_CACHE_DIR`, which the worker's own uv commands use. Its
@@ -479,7 +532,31 @@ Brief on `AGENTS.md` "Context and Delegation Discipline"'s subagent shape.
   `--cleanup` or `--checkout`. It also quotes, whole, the paragraph in `pr-review-conduct` "Expected review loop"
   on spelling a `scripts/pr_review.py` call. A worker that writes the call another way, adding a
   cache variable for one, sends its merge to the auto-mode classifier. That classifier refuses a merge no
-  human has approved.
+  human has approved. A brief resuming a worker on the maintainer's go-ahead adds `--expect-head`
+  with that go-ahead's full SHA, per the bullet below.
+- **The run's merges into develop go one at a time.** Its workers hold several pull requests at
+  the gate at once, which is the batch `drive-pr` step 4 merges one at a time. Each worker is a
+  separate seat, so the orchestrator grants merge turns. The brief has a worker whose pull
+  request meets every Merge Gate item hand back as ready to merge, which is not a final return.
+  A worker whose brief carries the no-merge line from "What Invoking This Skill Authorizes" is
+  the exception. It stops at the gate as that section says, so it takes no merge turn. A resumed
+  worker whose brief carries the maintainer's go-ahead for that pull request takes one. It
+  compares `status`'s `head=` with the first 8 characters of the go-ahead's SHA immediately before
+  its `merge`. Its `merge` passes the full SHA as `--expect-head "<sha>"`, so a head pushed after
+  that `status` merges nothing. On a mismatch or a `HEAD_NOT_EXPECTED` refusal, whoever moved the
+  head, it ends stopped on a maintainer-only
+  question, per "Raising a Blocked Question". The orchestrator continues a worker ready to merge once no other worker of the run holds a merge turn. The worker
+  then runs `status` immediately before its `merge`, per that step. Where `status` prints
+  `note: BASE_MOVED`, the worker merges as usual and names the range it prints in its report. The
+  round's report names it beside that merge. The turn ends when the worker reports a result,
+  merged or not, or when "Bounding the Wait on a Worker" confirms it gone. A result saying the
+  merge may have landed is the exception. That turn ends only once the orchestrator reads that
+  pull request's state live. `MERGED` is then a merged result, `OPEN` a merge refused, and `CLOSED`
+  a stop for the maintainer. No other worker gets a turn before then. A read that
+  cannot answer stops the run's merges into develop and goes to the maintainer. A worker whose `merge`
+  is refused hands back as merge refused, which is not a final return. The orchestrator
+  continues it into the `drive-pr` loop, and it hands back as ready to merge again once the gate
+  is met.
 - **A worker that cannot dispatch a subagent in the foreground hands back its worktree path, target, and digest.**
   The brief says so per `local-strict-review` "Running It", and says the orchestrator can continue the same worker after recording.
 - **The brief names the branch the worker will use**, which is what lets the claim comment record
@@ -569,7 +646,7 @@ It also confirms the clone's branch tip is at the pull request's `headRefOid` or
 After `git -C "<clone>" fetch origin "<headRefOid>"`, `git -C "<clone>" merge-base --is-ancestor "refs/heads/<exact-branch>" "<headRefOid>"` exits `0` in both cases.
 Where either confirmation fails, nothing is deleted and the group is stopped for the maintainer per "Raising a Blocked Question".
 Where both hold, `cleanup` runs as for any merged group and deletes the remote branch.
-The orchestrator then removes the clone, per `repo-worktree` "Listing and Cleanup".
+The orchestrator then removes the clone, per `repo-worktree` "Listing and Cleanup", and removes the recorded name from the claim comments.
 
 **Retiring a worktree and deleting its branch are two dispositions with two tests.** Citing one for
 the other is how a removal that discards nothing gets routed to the maintainer. It is also how a
@@ -667,8 +744,9 @@ below `frontier`:
 
 The tier is chosen against the predicted set, the describing docs included, since those are often
 the carried content the first kind names. A grown set failing that test under a worker below
-`frontier` stops the group for the maintainer, per "Raising a Blocked Question". The claim comment
-is extended with the grown file first, so no other group is granted it. That worker does not make
+`frontier` stops the group for the maintainer, per "Raising a Blocked Question". Where the
+re-verify in "Grouping and File Claims" would extend the claim comment with the grown file, it is
+extended first, so no other group is granted it. That worker does not make
 the edit. Predicting the describing docs before dispatch is what keeps this stop rare.
 
 State the chosen tier and its reason in the round's report.
@@ -677,7 +755,7 @@ State the chosen tier and its reason in the round's report.
 
 `AGENTS.md` "Delegation" binds this wait as it binds any other, and this section is how the bound
 is met here. A worker
-reports merged, parked, stopped, or handed back for review. A worker that reports nothing at all needs a bound.
+reports merged, parked, stopped, or handed back for review, ready to merge, or merge refused. A worker that reports nothing at all needs a bound.
 Its silence looks exactly like slowness, and dying mid-drive is ordinary here.
 
 The bound is a state read rather than a clock. Wait until every other worker dispatched no later than
@@ -695,7 +773,18 @@ comes from the dispatch mechanism itself, which knows whether the subagent it st
 running. Nothing about the worktree is acted on while the answer is "still running", however long
 that is. Waiting costs a round's latency and guessing costs another task's uncommitted work.
 
-Once the worker is confirmed gone, its worktree decides what follows. A standalone clone recorded
+A worker confirmed gone can have died before creating any checkout. Then no entry in a live
+`git worktree list --porcelain` names the claimed branch, and the claim comment records no
+standalone clone. Where the branch exists nowhere either, `git branch --list "<branch>"` printing
+nothing and `git ls-remote --exit-code origin "refs/heads/<branch>"` exiting `2`, the worker left
+nothing behind. The orchestrator records the release on the claim comment, and the issue returns
+to the ranking. Where the branch exists anyway, or a read cannot be made, the group is stopped
+for the maintainer per "Raising a Blocked Question". A claim comment naming a clone the
+orchestrator cannot find under the temporary root the brief named is never released here. Its
+group is stopped for the maintainer, as "Cleanup Is the Orchestrator's" stops one whose clone it
+cannot find.
+
+Once a worker that created a checkout is confirmed gone, its worktree decides what follows. A standalone clone recorded
 on the claim comment is that worktree, retired or removed per "Cleanup Is the Orchestrator's".
 Where that fails, the group stops there and no fresh worker is dispatched.
 A worktree is judged clean or dirty by `repo-worktree` "Listing and Cleanup"'s hand-removal read.
@@ -729,11 +818,14 @@ rather than a decision.
 - **The question travels worker to orchestrator to maintainer, and is asked when the group
   stops.** A worker escalates to whoever dispatched it, per `pr-review-conduct`, since a
   dispatched subagent is not the seat that can prompt anyone. The orchestrator is that seat, and
-  it asks then and there, per `GOVERNANCE.md` "Communicating with the User". Holding the question
+  it asks then and there, per `GOVERNANCE.md` "Communicating with the User". Its options are first
+  checked against the rule text, per "Needs the Maintainer" under "Away Mode". Holding the question
   for a round boundary is what that section forbids. A boundary can be a long way off or, for a
   group blocking the promotion pull request, never arrive at all. Where several groups stop
   close together, their questions go in one prompt, which is batching without deferral.
 - **The question is also written on its issue, and so is the answer**, so both survive the session that asked it.
+  An agent-safety merge question names the full head SHA it asks about, and the answer written there
+  records it. The resumed brief takes the SHA from that recorded answer.
 - **A stopped group keeps its branch and its claim.** Its worktree is left exactly as it stands
   while the question is open, since the answer may be that the work in it continues. Say in the
   prompt whether that worktree holds uncommitted work, by `repo-worktree` "Listing and Cleanup"'s
@@ -965,8 +1057,18 @@ An issue where only part needs the maintainer is a split rather than a whole. Th
 no one is worked, and the undecided part is filed as its own `decision` issue. Skipping the whole
 issue for one undecided item is the failure this rule exists to prevent.
 
+An option offered on a question is first checked against the rule text, per `GOVERNANCE.md`
+"Communicating with the User". Search the repository's committed rule text for each dimension,
+check, or file the option touches. That includes its skills, manifests, and committed configuration, not only its
+instruction files. Read it from a fresh fetch of the
+branch the work targets, `origin/develop` in the hub. A working tree can sit on an older branch.
+Outside the hub, also search the hub's rule text, read per `AGENTS.md`
+"Fleet Bootstrap". Drop an option a committed rule already rules out, or offer it naming that rule as one
+it would reverse. The maintainer often takes the recommendation as offered, so an unchecked option
+can reverse a rule nobody read.
+
 These are not reasons an issue needs the maintainer, and a report never counts them as such. An
-issue that is `blocked` on another issue waits on that issue. One that needs a platform, by the
+issue that is `blocked` waits on what its body names. One that needs a platform, by the
 test `session-handoff` "The Chain" states, waits on that platform's lane. One whose remaining work
 lies wholly in another repository under the same owner waits on work there. One that another group
 or pull request holds waits on that work. One carrying `canonical-sweep` belongs to the workflow
@@ -1001,9 +1103,10 @@ subagents and holds only what they return.
    It ranks per "Ranking", groups and verifies claims per "Grouping and File Claims", and records
    each claim comment. It holds back each issue "Needs the Maintainer" names. Where one turns on an
    undetermined outcome, a settled decision, or an unrequested rule, the planner files it as
-   `decision`. It comments the question there, unless the issue already carries the label. It
+   `decision`. It comments the question there, unless the issue already carries the label. Any
+   option it offers first passes the rule-text check "Needs the Maintainer" states. It
    returns the round plan: each group's issues, branch, claimed files, and tier, then each held-back
-   issue with its reason. It also names each `deferred` issue it lifted. A planner stopping short of
+   issue with its reason. It also names each `deferred` issue it lifted, and each open pull request from a fork. A planner stopping short of
    a plan still returns each claim comment it wrote. A promotion fix comes first, and a group resuming parked work names the
    parked worktree.
 2. **Retire each parked worktree a resuming group names**, before dispatching its worker. Git
@@ -1021,7 +1124,8 @@ subagents and holds only what they return.
    Worker". Collect a merged worker's owed actions too. Hold each per "The Round" step 5.
    Since this orchestrator reads no issue body, it files an issue for each one. A worker that hands back for review is continued per "The Round" step 5. Dispatch the
    reviewer, record the pass per `local-strict-review` "Running It", and continue the same worker.
-   The orchestrator reads only the reviewer's findings and the record's exit. **The slot a worker
+   The orchestrator reads only the reviewer's findings and the record's exit. A worker that hands
+   back ready to merge or merge refused is continued per "The Round" step 5 too. **The slot a worker
    frees is refilled** per "The Round" step 6, once step 5 below has run for its group. Dispatch a
    planner that runs orchestrator step 1 for the free slots, without the net-flow count. Dispatch
    one for each worker that ends. Once this round has dispatched eight groups, dispatch one only
@@ -1076,7 +1180,8 @@ leaves the work findable.
    worker's tree exactly as it stands, per "Bounding the Wait on a Worker".
 2. **File the question** as an issue carrying `decision`. It states the question, then its
    options, the recommended one first with its reason, per `GOVERNANCE.md` "Communicating with the
-   User". It states what each option does to the parked work. It names the group's issue and every
+   User". Each option first passes the rule-text check "Needs the Maintainer" states. It states
+   what each option does to the parked work. It names the group's issue and every
    pull request the decision blocks, the open promotion included where it blocks that. Where an
    open `decision` issue already asks the same question, comment all of that on it instead.
 3. **Comment the decision issue on each pull request it blocks.** The comment on the promotion is
@@ -1116,11 +1221,12 @@ much of the backlog is already fixed on develop, per "The Round" step 8. At the
 run's end, the orchestrator dispatches one worker where develop is ahead of main. The worker opens
 or updates the promotion pull request per "The Promotion Boundary" steps 1 and 2, and
 "Assembling the Promotion Body". It leaves the promotion for the maintainer. A finding the worker
-cannot dispose of goes in the final report.
+cannot dispose of goes in the final report. One that `pr-review-conduct` outcome 4 records in an
+issue or a ledger line is recorded first, so the report can cite it, per "Ending the Run".
 
 **Under `main` or `release`**, the orchestrator dispatches one promotion worker each round, after
 cleanup, where develop is ahead of main. Its brief carries the scope. It also states that the
-maintainer named that scope when invoking this run in this session. That naming is the standing grant `merge-and-release` recognizes. The worker opens or updates
+maintainer named that scope when invoking this run in this session. That naming is the standing grant `merge-and-release` recognizes. It also states that the orchestrator is outside every tree the worker removes. Before writing that line, the orchestrator compares each directory it may sit in with the trees `git worktree list` shows. Those are the shell's current directory, which `pwd` reads, its own working directory, and each additional one. A directory sits in a tree where its resolved path is that tree's path or below it, a nested repository's directory included. The worker may remove the promotion's worktree, a conflicted promotion's worktree, and a leftover feature worktree. Where the orchestrator is inside any tree the worker may remove, it leaves it or hands its removal off. The leave-first bullet in `repo-worktree` "Listing and Cleanup" says how. It writes the line only once it is outside every such tree. That is the line `repo-worktree` "Listing and Cleanup" requires before a worker removes a tree that already exists. The worker opens or updates
 the promotion pull request per "The Promotion Boundary" and "Assembling the Promotion Body". It
 drives it to every Merge Gate item but the permission. It then hands it to `merge-and-release`,
 merging only under `main`, and merging and releasing under `release`.
@@ -1190,9 +1296,10 @@ A promotion opened elsewhere, or already open when such a worker merges and not 
 missing or wrong shared git hook a worker reported, per `repo-worktree` "Preparing Git Hooks". It
 also covers an issue held back for a setting, a credential, a host, or the agent-safety tree,
 reported as needing the maintainer present. An outsider's issue awaiting acceptance is reported
-as needing the maintainer to accept it. Work in a repository under another owner is reported as
+as needing the maintainer to accept it. A pull request from a fork is reported by its URL, since closing it
+is the maintainer's call. Work in a repository under another owner is reported as
 needing the maintainer's permission for the write there. Each other reason is named as itself, never as a
-decision. Those are `blocked` on another issue, needs a platform, any other work in another
+decision. Those are `blocked`, needs a platform, any other work in another
 repository, and an owed action. They are also held by an open group or pull request, awaiting promotion, and
 `deferred`, given by count. A held promotion is named too, with each `decision` issue holding
 it. An ending that cannot dispatch a promotion worker the run owes is named too. A run ended by a dispatch failure does not attempt one, since the same harness error would meet it. A session ending on a context limit has no room to run one. The final message says that worker did not run, and names any open promotion pull request. The report gives the count of open `decision` issues and names each by number. It names `decision-triage` as where they get answered. It asks nothing.
@@ -1226,8 +1333,8 @@ The run ends at one of the points below, and they are different endings.
   continuing.
 
 Report at every round boundary and at each ending. Say what merged to develop, what the promotion
-pull request carries, and what was newly filed. Every finding and deferred item the report names
-cites the issue or the findings ledger line holding it, per `pr-review-conduct` outcome 4. List each owed action with the issue holding it,
+pull request carries, and what was newly filed. Every finding the report names
+that `pr-review-conduct` outcome 4 records in an issue or a findings ledger line cites that record. List each owed action with the issue holding it,
 open or closed. Give the net-flow counts "The Round" step 8
 measures. Say what is stopped and on which question, what was
 held back and on which blocker, and what the next round would pick.
