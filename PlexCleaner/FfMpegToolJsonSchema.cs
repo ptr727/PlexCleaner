@@ -180,12 +180,6 @@ public class FfMpegToolJsonSchema
         public bool IsAttachedPic => AttachedPic != 0;
     }
 
-    public class PacketInfo
-    {
-        [JsonPropertyName("packets")]
-        public List<Packet> Packets { get; } = [];
-    }
-
     public class Packet
     {
         [JsonPropertyName("codec_type")]

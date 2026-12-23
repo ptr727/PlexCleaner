@@ -494,12 +494,6 @@ public record ProcessOptions4 : ProcessOptions3
             return false;
         }
 
-        // Default to English if language not set
-        if (string.IsNullOrEmpty(DefaultLanguage))
-        {
-            DefaultLanguage = Language.English;
-        }
-
         // Always keep no linguistic content (zxx), undefined (und), and the default language
         _ = KeepLanguages.Add(Language.None);
         _ = KeepLanguages.Add(Language.Undefined);

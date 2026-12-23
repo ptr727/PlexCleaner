@@ -160,6 +160,46 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task Busy_File_Holds_Back_Its_Folder_Until_Released()
+    {
+        string empty = NewEmptyFolder("media");
+        string media = Path.Combine(_directory, "media");
+        await using FileStream busy = new(
+            Path.Combine(media, "movie.txt"),
+            FileMode.CreateNew,
+            FileAccess.ReadWrite,
+            FileShare.None
+        );
+        int delays = 0;
+        bool existedWhileBusy = false;
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
+
+        _ = await LogCapture.CaptureAsync(
+            async () =>
+                _ = await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)),
+            logEvent =>
+            {
+                if (
+                    logEvent.MessageTemplate.Text.StartsWith(
+                        "Files in folder are in use",
+                        StringComparison.Ordinal
+                    )
+                    && ++delays == 2
+                )
+                {
+                    existedWhileBusy = Directory.Exists(empty);
+                    busy.Close();
+                }
+            }
+        );
+
+        _ = delays.Should().Be(2);
+        _ = existedWhileBusy.Should().BeTrue();
+        _ = Directory.Exists(empty).Should().BeFalse();
+    }
+
+    [Fact]
     public void Repeated_Change_Updates_Rather_Than_Requeues_The_Folder()
     {
         string media = Path.Combine(_directory, "media");
