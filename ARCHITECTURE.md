@@ -564,7 +564,7 @@ flowchart TD
 
 ### Metadata and Structure Repair
 
-`RepairMetadataErrorsAsync()` repairs the errors the media tools flagged while parsing. `SetVerifyFailedAsync()` sets `VerifyFailed`, clears `Verified` and fails the file, which stops later runs from retrying the repair until its media changes. An FfProbe, MkvMerge, or MediaInfo version change with `SidecarUpdateOnToolChange` on clears `VerifyFailed` and `ProcessFailed`. A later run then retries the repair of a file not deleted or registered.
+`RepairMetadataErrorsAsync()` repairs the errors the media tools flagged while parsing. `SetVerifyFailedAsync()` sets `VerifyFailed`, clears `Verified` and `Repaired`, and fails the file, which stops later runs from retrying the repair until its media changes. An FfProbe, MkvMerge, or MediaInfo version change with `SidecarUpdateOnToolChange` on clears `VerifyFailed` and `ProcessFailed`. A later run then retries the repair of a file not deleted or registered.
 
 ```mermaid
 flowchart TD
@@ -698,7 +698,7 @@ flowchart TD
   D5 -->|fail| FAIL
   D5 --> D6["ReplaceMedia(): move .tmp9 over the original"]
   D6 -->|"media replaced"| FAIL
-  D6 --> D7["Sets DeInterlaced and ReMuxed, RefreshAsync()"]
+  D6 --> D7["Sets DeInterlaced and ReMuxed, clears SidecarFile.VerifyStates, RefreshAsync()"]
   D7 --> AOK
 ```
 
@@ -821,7 +821,7 @@ flowchart TD
   C3 -->|fail| FAIL
   C3 --> C6["ConvertToMkvAsync(): move .tmp1 over the original"]
   C6 -->|"media replaced"| FAIL
-  C6 --> C4["Sets ReEncoded and ReMuxed, RefreshAsync()"]
+  C6 --> C4["Sets ReEncoded and ReMuxed, clears SidecarFile.VerifyStates, RefreshAsync()"]
   C4 --> AOK
 ```
 
@@ -847,7 +847,7 @@ flowchart TD
   V7 -->|Clean| PASS
   V7 -->|"TimestampOnly, or DecodeError including any non-zero exit"| REP["Verify fails, repair possible"]
   V7 -->|"ToolError, FfMpeg did not launch, was cancelled, or threw"| TE["Verify fails, the media unchecked"]
-  PASS --> P1{"Verified already set, or a tool error ended the bitrate analysis?"}
+  PASS --> P1{"Verified already set, an interlace rescan pending, or a tool error ended the bitrate analysis?"}
   P1 -->|yes| OK(["Continue"])
   P1 -->|no| P2["Set Verified, clear VerifyFailed, PostDecodeTimestamps and ProcessFailed, save state"]
   P2 --> OK
@@ -858,7 +858,7 @@ flowchart TD
   TE --> FAIL
   C1 -->|no| NS{"A signal ended a verify?"}
   NS -->|yes| FAIL
-  NS -->|no| NF["Set VerifyFailed, clear Verified, save state, fail"]
+  NS -->|no| NF["Set VerifyFailed, clear Verified and Repaired, save state, fail"]
   C1 -->|yes| C2{"Result was TimestampOnly?"}
   C2 -->|yes| T0["RepairTimestampsAndSetStateAsync(): GetPacketAnalysisAsync()"]
   T0 -->|"fails on a cancel, a tool error, or a signal"| FAIL
