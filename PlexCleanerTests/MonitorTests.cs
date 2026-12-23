@@ -170,7 +170,7 @@ public sealed class MonitorTests : IDisposable
             FileAccess.ReadWrite,
             FileShare.None
         );
-        bool delayed = false;
+        int delays = 0;
         bool existedWhileBusy = false;
         Monitor monitor = new() { SettleTime = TimeSpan.Zero };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
@@ -181,21 +181,20 @@ public sealed class MonitorTests : IDisposable
             logEvent =>
             {
                 if (
-                    !delayed
-                    && logEvent.MessageTemplate.Text.StartsWith(
+                    logEvent.MessageTemplate.Text.StartsWith(
                         "Files in folder are in use",
                         StringComparison.Ordinal
                     )
+                    && ++delays == 2
                 )
                 {
-                    delayed = true;
                     existedWhileBusy = Directory.Exists(empty);
                     busy.Close();
                 }
             }
         );
 
-        _ = delayed.Should().BeTrue();
+        _ = delays.Should().Be(2);
         _ = existedWhileBusy.Should().BeTrue();
         _ = Directory.Exists(empty).Should().BeFalse();
     }

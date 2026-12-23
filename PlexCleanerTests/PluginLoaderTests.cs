@@ -1,9 +1,11 @@
 using AwesomeAssertions;
 using PlexCleaner;
+using Serilog.Events;
 using Xunit;
 
 namespace PlexCleanerTests;
 
+[Collection("Sequential")]
 public class PluginLoaderTests
 {
     private static string ExamplePluginPath =>
@@ -48,11 +50,21 @@ public class PluginLoaderTests
     [Fact]
     public void Load_AssemblyWithoutPlugin_ReturnsNull()
     {
-        IProcessPlugin? plugin = PluginLoader.Load(
-            new FileInfo(Path.Combine(AppContext.BaseDirectory, "AwesomeAssertions.dll"))
+        IProcessPlugin? plugin = null;
+
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            plugin = PluginLoader.Load(
+                new FileInfo(Path.Combine(AppContext.BaseDirectory, "AwesomeAssertions.dll"))
+            )
         );
 
         _ = plugin.Should().BeNull();
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Error)
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .StartWith("Plugin assembly must contain exactly one IProcessPlugin implementation");
     }
 
     [Theory]
