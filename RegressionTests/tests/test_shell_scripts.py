@@ -74,6 +74,13 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 64, proc.stderr)
         self.assertIn("exists", proc.stderr)
 
+    def test_counters_without_a_terminal_names_the_commands_to_use(self) -> None:
+        proc = run_script(REPO / "Docker" / "counters.sh", env=clean_env())
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn('docker exec -it "<container>" counters\n', proc.stderr)
+        self.assertIn("counters collect -p 1 ", proc.stderr)
+
     @unittest.skipUnless(Path("/etc/os-release").is_file(), "needs /etc/os-release")
     def test_failing_command_with_status_64_exits_1(self) -> None:
         with tempfile.TemporaryDirectory() as d:

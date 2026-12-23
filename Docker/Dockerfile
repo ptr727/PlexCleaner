@@ -137,7 +137,7 @@ COPY --chmod=ug=rwx,o=rx ./Docker/install-debug-tools.sh ./
 RUN ./install-debug-tools.sh \
     && rm -rf ./install-debug-tools.sh
 
-# Wrapper to read the PlexCleaner.Process metrics: "docker exec <container> counters"
+# Wrapper to read the PlexCleaner.Process metrics: "docker exec -it <container> counters"
 COPY --chmod=ug=rwx,o=rx ./Docker/counters.sh /usr/local/bin/counters
 
 # Copy version script

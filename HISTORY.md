@@ -90,6 +90,10 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The `process` summary logs the `Error files` count once.
     - The `custom` command exits with 1 when a plugin fails any file. It exited with 0 before. `process` and the other per-file commands still exit with 0 on per-file errors.
     - The settings, settings schema, sidecar, results, and tool information files are written to a temporary file and renamed over the target. An interrupted write leaves the old content or the new, unless the file cannot be replaced and is written in place.
+  - The runtime metrics are easier to read.
+    - **`threads.active` is now `threads.configured`.** It always reported the configured thread count. Update anything that reads the old name.
+    - `eta.seconds` has no value until an estimate exists. It read 0 before, as if no time was left.
+    - The documented Docker command is `docker exec -it "<container>" counters`. Without `-it` it showed no metrics and left a session behind that blocked the next reader. The wrapper now refuses to start without a terminal, and prints the commands to use.
 - Version 3.23:
   - Added a minimum version for every media tool, and PlexCleaner exits with an error at startup when an installed tool is older.
     - The minimums are FFmpeg 8.0, HandBrake 1.10.0, MediaInfo 25.07, MKVToolNix 94.0, and 7-Zip 25.01.

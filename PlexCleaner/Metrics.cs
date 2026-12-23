@@ -88,7 +88,7 @@ internal static class Metrics
             description: "Files currently processing"
         );
         _ = s_meter.CreateObservableGauge(
-            "plexcleaner.threads.active",
+            "plexcleaner.threads.configured",
             () => (long)(Program.Options?.ThreadCount ?? 0),
             description: "Configured worker threads"
         );
@@ -117,7 +117,7 @@ internal static class Metrics
         );
         _ = s_meter.CreateObservableGauge(
             "plexcleaner.eta.seconds",
-            ComputeEtaSeconds,
+            MeasureEtaSeconds,
             unit: "s",
             description: "Estimated time remaining"
         );
@@ -199,20 +199,23 @@ internal static class Metrics
     }
 
     // Linear extrapolation from weighted progress and elapsed time.
-    // Returns 0 before any progress and never a non-finite value.
-    internal static double ComputeEtaSeconds()
+    // Returns null when there is no estimate, so 0 always means no known work is left.
+    internal static double? ComputeEtaSeconds()
     {
         double ratio = ComputeProgress();
         if (ratio <= 0.0)
         {
-            return 0.0;
+            return null;
         }
         double elapsed = Stopwatch
             .GetElapsedTime(Interlocked.Read(ref s_runStartTimestamp))
             .TotalSeconds;
         double eta = elapsed * (1.0 - ratio) / ratio;
-        return double.IsFinite(eta) ? eta : 0.0;
+        return double.IsFinite(eta) ? eta : null;
     }
+
+    private static IEnumerable<Measurement<double>> MeasureEtaSeconds() =>
+        ComputeEtaSeconds() is { } eta ? [new Measurement<double>(eta)] : [];
 
     internal static IEnumerable<SidecarFile.StatesType> EnumerateSetStates(
         SidecarFile.StatesType state

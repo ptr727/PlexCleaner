@@ -19,11 +19,54 @@ public class MetricsTests
     }
 
     [Fact]
-    public void ComputeEtaSeconds_NoProgress_IsZero()
+    public void ComputeEtaSeconds_NoProgress_IsNull()
     {
         Metrics.BeginRun(2, 1000);
 
+        _ = Metrics.ComputeEtaSeconds().Should().BeNull();
+    }
+
+    [Fact]
+    public void ComputeEtaSeconds_AllKnownWorkDone_IsZero()
+    {
+        Metrics.BeginRun(1, 500);
+        Metrics.FileStarted(500);
+        Metrics.OpStarted();
+        Metrics.OpCompleted();
+
         _ = Metrics.ComputeEtaSeconds().Should().Be(0.0);
+
+        Metrics.FileInflightDone();
+    }
+
+    [Fact]
+    public void EtaGauge_PublishesOnlyWithAnEstimate()
+    {
+        List<double> etas = [];
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Name == "plexcleaner.eta.seconds")
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<double>(
+            (_, measurement, _, _) => etas.Add(measurement)
+        );
+        Metrics.BeginRun(1, 500);
+        Metrics.FileStarted(500);
+        Metrics.OpStarted();
+        listener.Start();
+
+        listener.RecordObservableInstruments();
+        _ = etas.Should().BeEmpty();
+
+        Metrics.OpCompleted();
+        listener.RecordObservableInstruments();
+        _ = etas.Should().ContainSingle();
+
+        Metrics.FileInflightDone();
     }
 
     [Fact]
@@ -36,10 +79,11 @@ public class MetricsTests
         Metrics.OpCompleted();
         Metrics.OpStarted();
 
-        double eta = Metrics.ComputeEtaSeconds();
+        double? eta = Metrics.ComputeEtaSeconds();
 
-        _ = double.IsFinite(eta).Should().BeTrue();
-        _ = eta.Should().BeGreaterThanOrEqualTo(0.0);
+        _ = eta.Should().NotBeNull();
+        _ = double.IsFinite(eta.Value).Should().BeTrue();
+        _ = eta.Value.Should().BeGreaterThanOrEqualTo(0.0);
 
         Metrics.OpCompleted();
         Metrics.FileInflightDone();

@@ -82,6 +82,7 @@ All external process execution uses [CliWrap][cliwrap-link] (v3.x):
 - Hooks: `ProcessDriver.ProcessFilesAsync` (the choke point every command and monitor cycle funnels through) drives the file/byte/in-flight instruments and the operation-weighted `progress.ratio`. `Process.ProcessFilesAsync` records the per-`SidecarFile.StatesType` outcomes. `MediaTool` execution paths record `tool.duration`.
 - Progress is operation-weighted, not file count: each heavy full-file operation counts the file's size as work to do when it starts and as work done when it finishes, so the total grows as operations are discovered rather than being summed up front.
 - Run-scoped gauges (totals, in-flight, progress, ETA) reset per `ProcessFilesAsync` call, while the counters stay cumulative for the process. All writers use `Interlocked`, so the parallel loop needs no lock, and observable-gauge callbacks only read. Tags are bounded (`state`, `tool`), with no filename tags.
+- A gauge with no meaningful value publishes no measurement, as `eta.seconds` does before the first operation finishes. A placeholder such as 0 reads as a real value.
 
 ### Sidecar File System
 
