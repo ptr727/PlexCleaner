@@ -8,13 +8,6 @@ namespace PlexCleanerTests;
 [Collection("Sequential")]
 public sealed class SettingsValuesTests : SamplesFixture
 {
-    private static ConfigFileJsonSchema NewConfig()
-    {
-        ConfigFileJsonSchema config = new();
-        config.SetDefaults();
-        return config;
-    }
-
     [Theory]
     [InlineData(true, "", true)]
     [InlineData(false, "Tools", true)]
@@ -84,5 +77,12 @@ public sealed class SettingsValuesTests : SamplesFixture
         Action open = () => ConfigFileJsonSchema.OpenAndUpgrade(fileName);
 
         _ = open.Should().Throw<ArgumentException>().WithMessage("*count mismatch*");
+    }
+
+    private static ConfigFileJsonSchema NewConfig()
+    {
+        ConfigFileJsonSchema config = new();
+        config.SetDefaults();
+        return config;
     }
 }

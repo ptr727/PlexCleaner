@@ -6,21 +6,6 @@ namespace PlexCleanerTests;
 
 public sealed class BitrateInfoTests
 {
-    private static FfMpegToolJsonSchema.Packet NewPacket(
-        long streamIndex,
-        string codecType,
-        double pts,
-        long size
-    ) =>
-        new()
-        {
-            StreamIndex = streamIndex,
-            CodecType = codecType,
-            PtsTime = pts,
-            DtsTime = pts,
-            Size = size,
-        };
-
     [Theory]
     [InlineData(2.5, 2.5, 0.5, 100, true)]
     [InlineData(2.5, double.NaN, double.NaN, 100, true)]
@@ -70,4 +55,19 @@ public sealed class BitrateInfoTests
         _ = bitrateInfo.CombinedBitrate.Minimum.Should().Be(200);
         _ = bitrateInfo.CombinedBitrate.Exceeded.Should().Be(1);
     }
+
+    private static FfMpegToolJsonSchema.Packet NewPacket(
+        long streamIndex,
+        string codecType,
+        double pts,
+        long size
+    ) =>
+        new()
+        {
+            StreamIndex = streamIndex,
+            CodecType = codecType,
+            PtsTime = pts,
+            DtsTime = pts,
+            Size = size,
+        };
 }

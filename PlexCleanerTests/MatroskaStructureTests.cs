@@ -20,60 +20,9 @@ public sealed class MatroskaStructureTests : IDisposable
         Path.GetRandomFileName() + ".mkv"
     );
 
-    public void Dispose() => File.Delete(_fileName);
-
-    private static byte[] UInt32(uint value)
-    {
-        byte[] bytes = new byte[sizeof(uint)];
-        BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
-        return bytes;
-    }
-
-    private static byte[] Element(byte[] id, byte[] data) =>
-        [.. id, (byte)(0x80 | data.Length), .. data];
-
-    private static byte[] SeekEntry(uint id, int position) =>
-        Element(
-            [0x4D, 0xBB],
-            [.. Element([0x53, 0xAB], UInt32(id)), .. Element([0x53, 0xAC], UInt32((uint)position))]
-        );
-
-    private MatroskaStructure.SeekIndexIssue GetIssue(byte[] segment)
-    {
-        File.WriteAllBytes(
-            _fileName,
-            [.. Element(UInt32(EbmlId), []), .. Element(UInt32(SegmentId), segment)]
-        );
-        return MatroskaStructure.GetSeekIndexIssue(_fileName);
-    }
-
-    private static byte[] Segment(
-        IReadOnlyList<(uint Id, byte[] Data)> elements,
-        params (uint Id, uint Target)[] seeks
-    )
-    {
-        Dictionary<uint, int> positions = [];
-        int position = Element(
-            UInt32(SeekHeadId),
-            [.. seeks.SelectMany(seek => SeekEntry(seek.Id, 0))]
-        ).Length;
-        List<byte> body = [];
-        foreach ((uint id, byte[] data) in elements)
-        {
-            positions[id] = position + body.Count;
-            body.AddRange(Element(UInt32(id), data));
-        }
-        return
-        [
-            .. Element(
-                UInt32(SeekHeadId),
-                [.. seeks.SelectMany(seek => SeekEntry(seek.Id, positions[seek.Target]))]
-            ),
-            .. body,
-        ];
-    }
-
     private static byte[] CuePoint => Element([0xBB], []);
+
+    public void Dispose() => File.Delete(_fileName);
 
     [Fact]
     public void Complete_Seek_Index_Is_Usable() =>
@@ -166,4 +115,55 @@ public sealed class MatroskaStructureTests : IDisposable
             )
             .Should()
             .Be(MatroskaStructure.SeekIndexIssue.ParseError);
+
+    private static byte[] UInt32(uint value)
+    {
+        byte[] bytes = new byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+        return bytes;
+    }
+
+    private static byte[] Element(byte[] id, byte[] data) =>
+        [.. id, (byte)(0x80 | data.Length), .. data];
+
+    private static byte[] SeekEntry(uint id, int position) =>
+        Element(
+            [0x4D, 0xBB],
+            [.. Element([0x53, 0xAB], UInt32(id)), .. Element([0x53, 0xAC], UInt32((uint)position))]
+        );
+
+    private static byte[] Segment(
+        IReadOnlyList<(uint Id, byte[] Data)> elements,
+        params (uint Id, uint Target)[] seeks
+    )
+    {
+        Dictionary<uint, int> positions = [];
+        int position = Element(
+            UInt32(SeekHeadId),
+            [.. seeks.SelectMany(seek => SeekEntry(seek.Id, 0))]
+        ).Length;
+        List<byte> body = [];
+        foreach ((uint id, byte[] data) in elements)
+        {
+            positions[id] = position + body.Count;
+            body.AddRange(Element(UInt32(id), data));
+        }
+        return
+        [
+            .. Element(
+                UInt32(SeekHeadId),
+                [.. seeks.SelectMany(seek => SeekEntry(seek.Id, positions[seek.Target]))]
+            ),
+            .. body,
+        ];
+    }
+
+    private MatroskaStructure.SeekIndexIssue GetIssue(byte[] segment)
+    {
+        File.WriteAllBytes(
+            _fileName,
+            [.. Element(UInt32(EbmlId), []), .. Element(UInt32(SegmentId), segment)]
+        );
+        return MatroskaStructure.GetSeekIndexIssue(_fileName);
+    }
 }

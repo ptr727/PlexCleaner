@@ -25,42 +25,31 @@ public sealed class MediaPropsMismatchTests : IDisposable
         };
     }
 
+    public static TheoryData<string, Func<string, string, MediaProps?>> EmptyTrackLists =>
+        new()
+        {
+            {
+                // lang=json
+                """{"media":{"track":[]}}""",
+                MediaInfo.Tool.GetMediaPropsFromJson
+            },
+            {
+                // lang=json
+                """{"container":{"supported":true},"tracks":[]}""",
+                MkvMerge.Tool.GetMediaPropsFromJson
+            },
+            {
+                // lang=json
+                """{"streams":[]}""",
+                FfProbe.Tool.GetMediaPropsFromJson
+            },
+        };
+
     public void Dispose()
     {
         Program.Options.ThreadCount = _threadCount;
         Program.Config.ToolsOptions = _toolsOptions;
         Directory.Delete(_directory, true);
-    }
-
-    private async Task<List<string>> GetWarningsAsync(Action<JsonArray> changeTracks)
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
-        _ = FakeTools.SampleIdentifyCase(_directory);
-        string identify = FakeTools.WriteChangedIdentify(_directory, "changed.json", node =>
-            changeTracks(node["tracks"]!.AsArray())
-        );
-        FakeTools.WriteSampleToolData(
-            _directory,
-            $"case \"$*\" in *--identify*) cat \"{identify}\"; exit 0 ;; esac\n"
-        );
-        string mediaFile = Path.Combine(_directory, "movie.mkv");
-        await File.WriteAllTextAsync(
-            mediaFile,
-            string.Empty,
-            TestContext.Current.CancellationToken
-        );
-        bool result = false;
-
-        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
-            result = await ProcessDriver.TestMediaInfoAsync(
-                [mediaFile],
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-        );
-
-        _ = result.Should().BeTrue();
-        return LogCapture.Messages(events, LogEventLevel.Warning);
     }
 
     [Fact]
@@ -108,26 +97,6 @@ public sealed class MediaPropsMismatchTests : IDisposable
         _ = written.Should().BeEmpty();
     }
 
-    public static TheoryData<string, Func<string, string, MediaProps?>> EmptyTrackLists =>
-        new()
-        {
-            {
-                // lang=json
-                """{"media":{"track":[]}}""",
-                MediaInfo.Tool.GetMediaPropsFromJson
-            },
-            {
-                // lang=json
-                """{"container":{"supported":true},"tracks":[]}""",
-                MkvMerge.Tool.GetMediaPropsFromJson
-            },
-            {
-                // lang=json
-                """{"streams":[]}""",
-                FfProbe.Tool.GetMediaPropsFromJson
-            },
-        };
-
     [Theory]
     [MemberData(nameof(EmptyTrackLists), DisableDiscoveryEnumeration = true)]
     public void GetMediaPropsFromJson_Without_Tracks_Is_Not_Supported(
@@ -146,5 +115,36 @@ public sealed class MediaPropsMismatchTests : IDisposable
             .Messages(events, LogEventLevel.Error)
             .Should()
             .ContainSingle(message => message.Contains("Container not supported"));
+    }
+
+    private async Task<List<string>> GetWarningsAsync(Action<JsonArray> changeTracks)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        _ = FakeTools.SampleIdentifyCase(_directory);
+        string identify = FakeTools.WriteChangedIdentify(_directory, "changed.json", node =>
+            changeTracks(node["tracks"]!.AsArray())
+        );
+        FakeTools.WriteSampleToolData(
+            _directory,
+            $"case \"$*\" in *--identify*) cat \"{identify}\"; exit 0 ;; esac\n"
+        );
+        string mediaFile = Path.Combine(_directory, "movie.mkv");
+        await File.WriteAllTextAsync(
+            mediaFile,
+            string.Empty,
+            TestContext.Current.CancellationToken
+        );
+        bool result = false;
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            result = await ProcessDriver.TestMediaInfoAsync(
+                [mediaFile],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        _ = result.Should().BeTrue();
+        return LogCapture.Messages(events, LogEventLevel.Warning);
     }
 }
