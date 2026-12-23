@@ -29,11 +29,12 @@ internal static class LogCapture
 
     public static async Task<IReadOnlyList<LogEvent>> CaptureAsync(
         Func<Task> action,
-        Action<LogEvent>? onEvent = null
+        Action<LogEvent>? onEvent = null,
+        ILogEventFilter? filter = null
     )
     {
         CapturingSink sink = new(onEvent);
-        using LoggerSwap swap = new(sink);
+        using LoggerSwap swap = new(sink, filter);
         await action();
         return sink.Events;
     }
@@ -43,12 +44,16 @@ internal static class LogCapture
         private readonly ILogger _original = Log.Logger;
         private readonly Logger _capture;
 
-        public LoggerSwap(ILogEventSink sink)
+        public LoggerSwap(ILogEventSink sink, ILogEventFilter? filter = null)
         {
-            _capture = new LoggerConfiguration()
+            LoggerConfiguration configuration = new LoggerConfiguration()
                 .MinimumLevel.Verbose()
-                .WriteTo.Sink(sink)
-                .CreateLogger();
+                .WriteTo.Sink(sink);
+            if (filter != null)
+            {
+                _ = configuration.Filter.With(filter);
+            }
+            _capture = configuration.CreateLogger();
             Log.Logger = _capture;
         }
 

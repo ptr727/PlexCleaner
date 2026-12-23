@@ -1016,6 +1016,8 @@ Serilog log levels describe the **nature** of an event, applied uniformly across
 
 The elevation trigger (Warning) must be preserved: keep exactly one decision-Warning per media modification, with the action at Information and the underlying tool at Debug.
 
+A step that logs the reasons for a decision before its Warning wraps the inspection in `PerFileLogLevel.Hold()`. It calls `Write()` on the result right after the Warning. The per-file filter drops those Information lines otherwise, since the file is not elevated yet.
+
 ### Delete and keep logging
 
 - Every delete of user content goes through `FileDelete`, which logs one line before it acts, shaped `Deleting {What} : {Reason} : {FileName}`.

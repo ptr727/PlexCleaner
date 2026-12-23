@@ -29,6 +29,9 @@ internal static class PerFileLogLevel
         }
     }
 
+    // Keeps the Information events the filter drops, so a step can log them after the warning they explain
+    public static HeldEvents Hold() => new();
+
     internal sealed class Filter(LogEventLevel floor) : ILogEventFilter
     {
         private readonly string _overrideContext = typeof(Extensions.LogOverride).FullName!;
@@ -66,7 +69,15 @@ internal static class PerFileLogLevel
             }
 
             // Default evaluation
-            return logEvent.Level >= session.Effective;
+            if (logEvent.Level >= session.Effective)
+            {
+                return true;
+            }
+            if (logEvent.Level >= LogEventLevel.Information)
+            {
+                session.Held?.Add(logEvent);
+            }
+            return false;
         }
     }
 
@@ -74,6 +85,24 @@ internal static class PerFileLogLevel
     {
         public LogEventLevel Effective { get; set; }
         public bool Elevated { get; set; }
+        public List<LogEvent>? Held { get; set; }
+    }
+
+    internal sealed class HeldEvents : IDisposable
+    {
+        private readonly Session? _session = s_current.Value;
+
+        internal HeldEvents() => _session?.Held = [];
+
+        // The events pass the filter again, so they stay dropped unless the file is elevated
+        public void Write()
+        {
+            List<LogEvent> held = _session?.Held ?? [];
+            _session?.Held = null;
+            held.ForEach(Log.Write);
+        }
+
+        public void Dispose() => Write();
     }
 
     private sealed class Scope(Session? previous) : IDisposable
