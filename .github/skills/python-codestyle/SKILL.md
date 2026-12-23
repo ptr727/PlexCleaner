@@ -267,6 +267,9 @@ Key rules for every Python task:
   false positives belong in `[tool.ruff.lint]` `ignore` or `per-file-ignores`.
 - **All public APIs are typed.** Use modern syntax (`list[int]`, `X | None`). Don't add
   `# type: ignore` without an explaining comment.
+- **A package published to PyPI documents its public API.** Its project selects ruff's `D1` rules
+  and never turns them off for the package under `src/`. In any other Python project a missing
+  docstring is not a review finding. `references/code-style.md` "Docstrings" holds the full rule.
 - **Don't add backward-compat shims.** Just delete unused code. Git history is the audit trail.
 - **Don't add error handling for impossible cases.** Trust internal code. Validate only at boundaries.
 

@@ -132,8 +132,13 @@ outside the trees it writes.
 one alone contradicts itself until the other merges. Every other class step 1 does not
 already carry takes its own pull request. Each branches from `develop` only after that one merges, in step order, per `RESYNC.md`
 section 6. Step 5's `apply` writes no file, so it opens no pull request and runs once step 4's has merged.
-Where `RESYNC.md` section 4 requires a pin bump before a retirement, the bump lands in the
-deletions pull request. A pull request is never a direct
+A hub pin can be behind, or name no hub release. Either way, the resync's first pull request to
+copy a hub code or config file also bumps it. CI runs the hub's gates at the pinned revision, and an old one
+reports the hub's own comments in an exact copy as `comment-added`. A pin a `(pins.age)` driftNote
+holds still stays where it is. Where the gate at the resulting pin still reports an exact copy, the
+pull request takes the `comments` label. `RESYNC.md` section 4 can
+require the bump before a retirement. Where no earlier pull request carried it, the bump then
+lands in the deletions pull request. A pull request is never a direct
 push to a protected branch and never a hand edit outside a pull request. Close the review loop,
 per the `pr-review-conduct` skill, before asking the maintainer for merge permission. The
 agent drives each fix pull request into the target's `develop` to green. Once the maintainer
