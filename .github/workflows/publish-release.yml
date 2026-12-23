@@ -37,7 +37,7 @@ jobs:
   # rather than resolving publish == false, so a mistyped release attempt is visible instead of a silent no-op.
   plan:
     name: Plan release job
-    uses: ptr727/ProjectTemplate/.github/workflows/publish-plan-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
+    uses: ptr727/ProjectTemplate/.github/workflows/publish-plan-task.yml@18304804cf2f0bfa8f2edcae5ddbe70a1ceb0eff # 2.0.1923
     with:
       event_name: ${{ github.event_name }}
       actor: ${{ github.actor }}
@@ -48,7 +48,7 @@ jobs:
     name: Validate job
     needs: [plan]
     if: ${{ needs.plan.outputs.publish == 'true' }}
-    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
+    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@18304804cf2f0bfa8f2edcae5ddbe70a1ceb0eff # 2.0.1923
     permissions:
       contents: read
       pull-requests: read
@@ -88,7 +88,7 @@ jobs:
     if: >-
       ${{ needs.plan.outputs.publish == 'true' && needs.validate.result == 'success'
       && needs.integration.result == 'success' }}
-    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
+    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@18304804cf2f0bfa8f2edcae5ddbe70a1ceb0eff # 2.0.1923
     secrets:
       DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
       DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
@@ -119,7 +119,7 @@ jobs:
       ${{ needs.plan.outputs.publish == 'true' && needs.publish.result == 'success' }}
     permissions:
       contents: read
-    uses: ptr727/ProjectTemplate/.github/workflows/publish-docker-readme-task.yml@417a4aef12d2780c7e92d8663422ce12009f0042 # 2.0.1828
+    uses: ptr727/ProjectTemplate/.github/workflows/publish-docker-readme-task.yml@18304804cf2f0bfa8f2edcae5ddbe70a1ceb0eff # 2.0.1923
     with:
       ref: ${{ github.sha }}
       branch: ${{ github.ref_name }}
