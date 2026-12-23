@@ -902,6 +902,8 @@ Additional commands for specific tasks, organized by category:
 
 PlexCleaner publishes always-on runtime metrics via `System.Diagnostics.Metrics` under the `PlexCleaner.Process` meter, so a long-running `process` or `monitor` pass can be watched live with no extra setup. Overall progress is operation-weighted: each heavy full-file operation on a file (closed-caption and interlace scans, bitrate analysis, re-encode, deinterlace, verify) counts the file's size as work to do when it starts and as work done when it finishes. A run mixing small and large files therefore reflects the actual work completed, and because the per-file path is not fixed the total grows as operations are discovered. The meter publishes `progress.ratio` and `eta.seconds`, the `work.total`/`work.completed` byte gauges behind them, `bytes.total` (input size), `files.total`/`files.inflight`/`files.completed`, and per-tool timing histograms.
 
+Progress is not shown until a heavy operation starts, so a pass that needs none shows no progress.
+
 The ETA is a rough estimate. It is not shown until the first heavy operation finishes. It can read too low between operations, because the work total grows as later operations start.
 
 `threads.configured` is the configured thread count. `files.inflight` is the number of files being processed.
@@ -911,7 +913,7 @@ Read the meter with [`dotnet-counters`][dotnet-counters-link]:
 - Local: `dotnet-counters monitor -p <pid> --counters PlexCleaner.Process`
 - Docker: `docker exec -it "<container>" counters` (a bundled wrapper that runs the same command against the in-container process)
 
-Press `q` to quit. The live view needs a terminal, so a script or a scheduled job saves one sample to a file and reads it:
+Press `q` to quit. The live view needs a terminal, so a script or a scheduled job saves a short sample to a file and reads it:
 
 ```sh
 docker exec "<container>" counters collect -p 1 --counters PlexCleaner.Process --duration 00:00:00:05 --format json -o /tmp/counters.json

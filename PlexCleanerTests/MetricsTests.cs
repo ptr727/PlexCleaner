@@ -11,11 +11,11 @@ namespace PlexCleanerTests;
 public class MetricsTests
 {
     [Fact]
-    public void ComputeProgress_ZeroTotal_IsZero()
+    public void ComputeProgress_NoKnownWork_IsNull()
     {
         Metrics.BeginRun(0, 0);
 
-        _ = Metrics.ComputeProgress().Should().Be(0.0);
+        _ = Metrics.ComputeProgress().Should().BeNull();
     }
 
     [Fact]
@@ -40,31 +40,37 @@ public class MetricsTests
     }
 
     [Fact]
-    public void EtaGauge_PublishesOnlyWithAnEstimate()
+    public void ProgressGauges_PublishOnlyMeaningfulValues()
     {
-        List<double> etas = [];
+        List<string> published = [];
         using MeterListener listener = new();
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
-            if (instrument.Name == "plexcleaner.eta.seconds")
+            if (instrument.Name is "plexcleaner.progress.ratio" or "plexcleaner.eta.seconds")
             {
                 meterListener.EnableMeasurementEvents(instrument);
             }
         };
         listener.SetMeasurementEventCallback<double>(
-            (_, measurement, _, _) => etas.Add(measurement)
+            (instrument, _, _, _) => published.Add(instrument.Name)
         );
         Metrics.BeginRun(1, 500);
         Metrics.FileStarted(500);
-        Metrics.OpStarted();
         listener.Start();
 
         listener.RecordObservableInstruments();
-        _ = etas.Should().BeEmpty();
+        _ = published.Should().BeEmpty();
 
+        Metrics.OpStarted();
+        listener.RecordObservableInstruments();
+        _ = published.Should().Equal("plexcleaner.progress.ratio");
+
+        published.Clear();
         Metrics.OpCompleted();
         listener.RecordObservableInstruments();
-        _ = etas.Should().ContainSingle();
+        _ = published
+            .Should()
+            .BeEquivalentTo("plexcleaner.progress.ratio", "plexcleaner.eta.seconds");
 
         Metrics.FileInflightDone();
     }
@@ -180,8 +186,8 @@ public class MetricsTests
         Metrics.BeginRun(1, 100_000);
         Metrics.FileStarted(100_000);
 
-        // No operations yet, guard the zero total
-        _ = Metrics.ComputeProgress().Should().Be(0.0);
+        // No operations yet, so there is no progress to report
+        _ = Metrics.ComputeProgress().Should().BeNull();
 
         // First op started but not done, counted in the total only
         Metrics.OpStarted();
@@ -231,6 +237,6 @@ public class MetricsTests
 
         Metrics.OpStarted();
         Metrics.OpCompleted();
-        _ = Metrics.ComputeProgress().Should().Be(0.0);
+        _ = Metrics.ComputeProgress().Should().BeNull();
     }
 }
