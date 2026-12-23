@@ -36,6 +36,10 @@ indent_size = 2
 [*.{yml,yaml}]
 indent_size = 2
 
+# Web frontend files
+[*.{ts,tsx,js,jsx,mjs,cjs,css,scss,html}]
+indent_size = 2
+
 # Windows batch and command scripts: a CRLF exception to the `[*]` LF default above.
 [*.{bat,cmd}]
 end_of_line = crlf
