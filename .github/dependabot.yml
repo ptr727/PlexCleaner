@@ -1,6 +1,11 @@
 # https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# Exclude-patterns keeps the fleet's toolchain packages out of the catch-all bump.
+# A tool's own version bump can flag previously-compliant code, blocking the whole group over it.
 version: 2
 updates:
+
+  # The "/" directory covers only .github/workflows and a root action.yml.
+  # The second glob keeps the pins in this repository's composite actions under .github/actions current.
 
   # main
   - package-ecosystem: "nuget"
@@ -12,9 +17,15 @@ updates:
       nuget-deps:
         patterns:
           - "*"
+        exclude-patterns:
+          - "csharpier"
+          - "husky"
+          - "dotnet-outdated-tool"
   - package-ecosystem: "github-actions"
     target-branch: "main"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "daily"
     groups:
@@ -32,9 +43,15 @@ updates:
       nuget-deps:
         patterns:
           - "*"
+        exclude-patterns:
+          - "csharpier"
+          - "husky"
+          - "dotnet-outdated-tool"
   - package-ecosystem: "github-actions"
     target-branch: "develop"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "daily"
     groups:
