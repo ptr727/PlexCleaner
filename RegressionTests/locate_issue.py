@@ -10,6 +10,9 @@ Strategy (cheapest first):
 
 Fidelity: uses the image's ffmpeg, NOT host ffmpeg, because decode error messages differ by
 version. The source corpus is READ-ONLY; clips live under scratch.
+
+Limit: PlexCleaner decodes subtitle tracks with ffprobe, which reports no time. This tool finds a
+subtitle defect only in the first part of the file, which ffmpeg decodes while it probes.
 """
 
 import argparse
@@ -49,9 +52,23 @@ def sh(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-# PlexCleaner's exact VerifyMedia args (no -map: default stream selection; -xerror aborts on first
-# error). stats is -nostats for a plain reproduction check, -stats for timestamped locating.
-def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
+def null_output(stream_map: str) -> list[str]:
+    return [
+        "-map",
+        stream_map,
+        "-max_muxing_queue_size",
+        "1024",
+        "-enc_time_base:v",
+        "demux",
+        "-f",
+        "null",
+        "-",
+    ]
+
+
+# PlexCleaner's VerifyMedia args, where -xerror aborts on the first error.
+# The stats value is -nostats for a plain reproduction check, -stats for timestamped locating.
+def verify_args(input_path: str, audio_tracks: int, stats: str = "-nostats") -> list[str]:
     return [
         "-nostdin",
         "-loglevel",
@@ -69,35 +86,47 @@ def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
         "2G",
         "-i",
         input_path,
-        "-max_muxing_queue_size",
-        "1024",
-        "-enc_time_base:v",
-        "demux",
-        "-f",
-        "null",
-        "-",
+        *null_output("0:V?"),
+        *(arg for index in range(audio_tracks) for arg in null_output(f"0:a:{index}")),
     ]
 
 
-def decode_stderr(media_dir: Path, name: str) -> str:
-    """Verify-decode name with the image ffmpeg using PlexCleaner's exact args; return stderr."""
-    uid, gid = os.getuid(), os.getgid()
-    r = sh(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "--user",
-            f"{uid}:{gid}",
-            "--volume",
-            f"{media_dir}:/media:ro",
-            "--entrypoint",
-            "ffmpeg",
-            IMAGE,
-        ]
-        + verify_args(f"/media/{name}")
+def image_command(media_dir: Path, tool: str, args: list[str]) -> list[str]:
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--user",
+        f"{os.getuid()}:{os.getgid()}",
+        "--volume",
+        f"{media_dir}:/media:ro",
+        "--entrypoint",
+        tool,
+        IMAGE,
+        *args,
+    ]
+
+
+def count_audio_tracks(media_dir: Path, name: str) -> int:
+    args = ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index"]
+    r = run_child(
+        image_command(media_dir, "ffprobe", [*args, "-of", "csv=p=0", f"/media/{name}"]),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        errors="replace",
     )
-    return r.stdout
+    if r.returncode != 0:
+        print(f"    ffprobe exit {r.returncode}: audio tracks not checked", file=sys.stderr)
+        return 0
+    return len(r.stdout.split())
+
+
+def decode_stderr(media_dir: Path, name: str) -> str:
+    """Verify-decode name with the image ffmpeg and ``verify_args``; return stderr."""
+    args = verify_args(f"/media/{name}", count_audio_tracks(media_dir, name))
+    return sh(image_command(media_dir, "ffmpeg", args)).stdout
 
 
 def reproduced(stderr: str, needles: list[str]) -> bool:
@@ -108,21 +137,9 @@ def reproduced(stderr: str, needles: list[str]) -> bool:
 def full_decode_locate(src: Path, needles: list[str]) -> float | None:
     """Full-decode src (image ffmpeg + -stats, no -xerror); return the approx time (s) of the first
     line matching any needle, using the nearest preceding 'time=' progress stamp. None if unseen."""
-    uid, gid = os.getuid(), os.getgid()
-    args = [a for a in verify_args(f"/media/{src.name}", stats="-stats") if a != "-xerror"]
-    cmd = [
-        "docker",
-        "run",
-        "--rm",
-        "--user",
-        f"{uid}:{gid}",
-        "--volume",
-        f"{src.parent}:/media:ro",
-        "--entrypoint",
-        "ffmpeg",
-        IMAGE,
-        *args,
-    ]
+    audio_tracks = count_audio_tracks(src.parent, src.name)
+    args = verify_args(f"/media/{src.name}", audio_tracks, stats="-stats")
+    cmd = image_command(src.parent, "ffmpeg", [a for a in args if a != "-xerror"])
     last_t = 0.0
     hit: float | None = None
     with started_child(
@@ -150,7 +167,7 @@ def region_window(t: float, pad: int, repair_failed: bool) -> tuple[int, int]:
 
     Reduce processes a clip with ``--testsnippets``, so its repair re-encodes only the first
     ``SNIPPET_SECONDS``, which matches PlexCleaner's ``Program.SnippetTimeSpan``.
-    A repair copies a subtitle defect through rather than fixing it.
+    The time for a damaged subtitle track is always 0, so its window needs a hand-set entry.
     A source that ends ``RepairFailed`` needs the defect inside that snippet to fail again.
     Its lead is at most half the snippet, since a keyframe snap or a late stats time shifts it.
     Any other source leads by more than the snippet, so the snippet stays clear and repairs clean.

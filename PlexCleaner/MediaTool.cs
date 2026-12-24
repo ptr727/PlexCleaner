@@ -485,6 +485,60 @@ public abstract partial class MediaTool
         }
     }
 
+    // Classifies stderr line by line as it streams, a non-monotonic DTS file emits a warning per packet
+    protected async Task<VerifyResult> ExecuteVerifyAsync(
+        Command command,
+        string fileName,
+        bool subtitles,
+        CancellationToken killToken,
+        CancellationToken stopToken,
+        [CallerMemberName] string operation = ""
+    )
+    {
+        VerifyClassifier.Accumulator classifier = new(subtitles);
+        Metrics.OpStarted(Metrics.Operation.Verify);
+        if (
+            await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken, operation)
+            is not { } exitCode
+        )
+        {
+            // Process could not run
+            Metrics.OpAborted(Metrics.Operation.Verify);
+            return VerifyResult.ToolError;
+        }
+        Metrics.OpCompleted(Metrics.Operation.Verify);
+
+        bool signal = EndedBySignal(exitCode);
+        if (signal)
+        {
+            ToolErrorScope.RecordSignal();
+        }
+
+        // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
+        VerifyResult failure = subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError;
+        VerifyResult verifyResult = exitCode == 0 ? classifier.Result : failure;
+        if (subtitles && exitCode != 0 && !classifier.HasErrors)
+        {
+            // FfProbe exits clean on damaged media, so this run says nothing about the file
+            verifyResult = VerifyResult.ToolError;
+            if (!signal)
+            {
+                ToolErrorScope.Record();
+            }
+        }
+        if (verifyResult == failure || exitCode != 0)
+        {
+            _ = LogFailedExecution(
+                exitCode,
+                CleanForLog(classifier.Summary),
+                fileName,
+                operation,
+                stopToken
+            );
+        }
+        return verifyResult;
+    }
+
     public async Task<int?> ExecuteStreamStdErrAsync(
         Command command,
         Action<string> lineAction,
@@ -513,9 +567,10 @@ public abstract partial class MediaTool
                 }
             );
 
+            // PipeTarget.Null closes the pipe, and a tool that then writes to it fails
             CommandTask<CommandResult> task = RunTool(
                 command,
-                PipeTarget.Null,
+                PipeTarget.ToStream(Stream.Null),
                 stdErrTarget,
                 killToken,
                 stopToken

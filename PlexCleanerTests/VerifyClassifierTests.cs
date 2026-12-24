@@ -32,6 +32,19 @@ public class VerifyClassifierTests
         _ = VerifyClassifier.Classify(stderr).Should().Be(VerifyResult.TimestampOnly);
     }
 
+    [Fact]
+    public void Summary_NoJudgedLine_IsTheLastIgnoredLine()
+    {
+        VerifyClassifier.Accumulator accumulator = new(true);
+        accumulator.Add("[matroska @ 0x1] first");
+        accumulator.Add("[matroska @ 0x1] second");
+        _ = accumulator.Result.Should().Be(VerifyResult.Clean);
+        _ = accumulator.Summary.Should().Be("[matroska @ 0x1] second");
+
+        accumulator.Add("[pgssub @ 0x1] damaged");
+        _ = accumulator.Summary.Should().Be("[pgssub @ 0x1] damaged");
+    }
+
     [Theory]
     [InlineData("[matroska @ 0x1] Invalid data found when processing input")]
     [InlineData("[h264 @ 0x1] error while decoding MB 10 20")]
@@ -62,8 +75,8 @@ public class VerifyClassifierTests
     {
         // Lines differing only by pointer address or numbers collapse to one entry, distinct types do not
         VerifyClassifier.Accumulator accumulator = new();
-        accumulator.Add("[pgssub @ 0x5f38] Unknown subtitle segment type 0x78, length 55981");
-        accumulator.Add("[pgssub @ 0x5f38] Unknown subtitle segment type 0x93, length 2183");
+        accumulator.Add("[h264 @ 0x5f38] Invalid NAL unit size (55981 > 100)");
+        accumulator.Add("[h264 @ 0x5f38] Invalid NAL unit size (2183 > 90)");
         accumulator.Add("[aac @ 0x62] Prediction is not allowed in AAC-LC");
 
         _ = accumulator.Result.Should().Be(VerifyResult.DecodeError);
@@ -71,8 +84,30 @@ public class VerifyClassifierTests
         _ = accumulator
             .Errors[0]
             .Should()
-            .Be("[pgssub @ 0x5f38] Unknown subtitle segment type 0x78, length 55981");
+            .Be("[h264 @ 0x5f38] Invalid NAL unit size (55981 > 100)");
         _ = accumulator.Errors[1].Should().Be("[aac @ 0x62] Prediction is not allowed in AAC-LC");
+    }
+
+    [Theory]
+    [InlineData("[pgssub @ 0x5f38] Unknown subtitle segment type 0x78, length 55981", true)]
+    [InlineData("[subrip @ 0x5f38] Invalid UTF-8 in decoded subtitles text", true)]
+    [InlineData("[subviewer1 @ 0x5f38] Invalid UTF-8 in decoded subtitles text", true)]
+    [InlineData("[matroska,webm @ 0x5f38] Element at 0x1 exceeds its master element", false)]
+    [InlineData("[ac3 @ 0x5f38] expacc 125 is out-of-range", false)]
+    public void Accumulator_SubtitleDecoderLine_FailsOnlyTheSubtitleVerify(
+        string line,
+        bool subtitle
+    )
+    {
+        VerifyClassifier.Accumulator media = new();
+        media.Add(line);
+        VerifyClassifier.Accumulator subtitles = new(true);
+        subtitles.Add(line);
+
+        _ = media.Result.Should().Be(subtitle ? VerifyResult.Clean : VerifyResult.DecodeError);
+        _ = subtitles
+            .Result.Should()
+            .Be(subtitle ? VerifyResult.SubtitleError : VerifyResult.Clean);
     }
 
     [Fact]

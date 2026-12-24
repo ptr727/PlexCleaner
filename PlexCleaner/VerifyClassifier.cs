@@ -10,6 +10,12 @@ internal static partial class VerifyClassifier
         "non monotonically increasing dts to muxer",
     ];
 
+    // FfMpeg names the decoder that logs a line, and probing decodes subtitles in every run
+    [GeneratedRegex(
+        @"^\[(ass|cc_dec|dvbsub|dvdsub|jacosub|libaribb24|libaribcaption|libzvbi_teletextdec|microdvd|mov_text|mpl2|pgssub|pjs|realtext|sami|srt|ssa|stl|subrip|subviewer1?|text|vplayer|webvtt|xsub) @ "
+    )]
+    private static partial Regex SubtitleDecoderRegex();
+
     // Mask pointer addresses and standalone numbers so lines differing only by those collapse to one
     // key; word boundaries keep digits inside identifiers like h264 or mpeg2 so distinct codecs stay apart
     [GeneratedRegex(@"0x[0-9a-fA-F]+|\b[0-9]+\b")]
@@ -30,7 +36,8 @@ internal static partial class VerifyClassifier
         return accumulator.Result;
     }
 
-    public sealed class Accumulator
+    // Judges either the subtitle decoder lines or all others
+    public sealed class Accumulator(bool subtitles = false)
     {
         // Backstop against a pathological file with many distinct error types
         private const int MaxErrorLines = 50;
@@ -45,8 +52,13 @@ internal static partial class VerifyClassifier
 
         public IReadOnlyList<string> Errors => _errors;
 
+        // A tool can fail with no judged line, the last ignored one then says why
+        public string Summary => HasErrors ? string.Join(" | ", _errors) : LastIgnored;
+
+        private string LastIgnored { get; set; } = "";
+
         public VerifyResult Result =>
-            HasErrors ? VerifyResult.DecodeError
+            HasErrors ? (subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError)
             : _timestamp ? VerifyResult.TimestampOnly
             : VerifyResult.Clean;
 
@@ -55,6 +67,12 @@ internal static partial class VerifyClassifier
             line = line.Trim();
             if (line.Length == 0)
             {
+                return;
+            }
+
+            if (SubtitleDecoderRegex().IsMatch(line) != subtitles)
+            {
+                LastIgnored = line;
                 return;
             }
 

@@ -33,7 +33,7 @@ PlexCleaner provides multiple commands:
 
 - **process**: Batch process media files in specified folders, see [Process Command Logic][process-command-logic]
 - **monitor**: Watch folders for changes and automatically process modified files
-- **verify**: Verify media files using FFmpeg
+- **verify**: Verify media files using FFmpeg and FFprobe
 - **remux**: Re-multiplex media files to MKV
 - **reencode**: Re-encode media tracks using HandBrake or FFmpeg
 - **deinterlace**: De-interlace media files
@@ -391,7 +391,7 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts an FfMpeg verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does an FfProbe verify run that exits non-zero and names no damage. So does a sidecar save that fails, or one refused because the media was replaced. It counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
 Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
@@ -828,7 +828,11 @@ The encoder output can still match the selection, so the `process` command does 
 
 ### Verify and Repair
 
-`VerifyAndRepairAsync()` verifies the media streams with FfMpeg and repairs what fails. `VerifyClassifier` reads the FfMpeg error output. A non-monotonic DTS line alone yields `TimestampOnly`, any other error line or a non-zero exit yields `DecodeError`, and no line yields `Clean`. A run a signal terminates also yields `DecodeError`, so the repair ladder still runs. Outside Windows, the file is never deleted on it. Outside Windows, a failed or skipped repair after such a run also leaves the state unchanged, so the next run verifies the file again. An FfMpeg run that fails to launch, is cancelled, or whose execution throws yields `ToolError`, which leaves the media unchecked. On the first verify the file then fails with its state unchanged. A repair also leaves the state unchanged when it fails while any of its tool runs did not run to a result. Such a run fails to launch, is cancelled, throws, or is terminated by a signal outside Windows. The next run then repairs again, so a repair tool that crashes on the same input repeats the repair on every run.
+`VerifyAndRepairAsync()` verifies every track of the file and repairs what fails. It runs after `RemoveUnwantedLanguageTracksAsync()` and `RemoveDuplicateTracksAsync()`, so in the `process` command it reads only the tracks that stay.
+
+`VerifySubtitlesAsync()` runs first. FfProbe decodes every subtitle track with `-count_frames`, and an error line from a subtitle decoder yields `SubtitleError`. No repair step fixes a subtitle, so the file fails with `VerifyFailed` and no repair runs. The check covers only whether a track decodes, never what its text says, and it sees only a failure the decoder logs. FfProbe exits clean on damaged media, so a non-zero exit with no such line yields `ToolError`. That leaves the state unchanged and keeps the file. A run a signal terminates outside Windows leaves the state unchanged too. FfMpeg is not used here, since its null muxer reports false timestamp errors for PGS tracks. A track whose codec FfProbe does not know, such as `S_TEXT/WEBVTT`, is not decoded and passes.
+
+`VerifyMediaStreamsAsync()` then decodes the video track and every audio track with FfMpeg. Each track goes to a null output of its own. Tracks that share an output wait for each other, so FfMpeg holds decoded media in memory until the last one starts. `VerifyClassifier` reads the FfMpeg error output and ignores the subtitle decoder lines, which FfMpeg logs while it probes the file. A non-monotonic DTS line alone yields `TimestampOnly`, any other error line or a non-zero exit yields `DecodeError`, and no line yields `Clean`. A run a signal terminates also yields `DecodeError`, so the repair ladder still runs. Outside Windows, the file is never deleted on it. Outside Windows, a failed or skipped repair after such a run also leaves the state unchanged, so the next run verifies the file again. An FfMpeg run that fails to launch, is cancelled, or whose execution throws yields `ToolError`, which leaves the media unchecked. On the first verify the file then fails with its state unchanged. A repair also leaves the state unchanged when it fails while any of its tool runs did not run to a result. Such a run fails to launch, is cancelled, throws, or is terminated by a signal outside Windows. The next run then repairs again, so a repair tool that crashes on the same input repeats the repair on every run.
 
 ```mermaid
 flowchart TD
@@ -842,7 +846,10 @@ flowchart TD
   V4 -->|fail| NOREP
   V4 --> V5["VerifyHdrProfile(): warns only"]
   V5 --> V6["VerifyBitrateAsync(): MaximumBitrate, skipped with --quickscan, sets or clears BitrateExceeded"]
-  V6 --> V7["VerifyMediaStreamsAsync(): FfMpeg decode"]
+  V6 --> VS["VerifySubtitlesAsync(): FfProbe decode, skipped with no subtitle track"]
+  VS -->|SubtitleError| NOREP
+  VS -->|"ToolError, FfProbe did not launch, was cancelled, threw, or exited non-zero with no subtitle decoder line"| TE
+  VS -->|Clean| V7["VerifyMediaStreamsAsync(): FfMpeg decode of the video and every audio track"]
   V7 -->|Clean| PASS
   V7 -->|"TimestampOnly, or DecodeError including any non-zero exit"| REP["Verify fails, repair possible"]
   V7 -->|"ToolError, FfMpeg did not launch, was cancelled, or threw"| TE["Verify fails, the media unchecked"]
@@ -1038,7 +1045,7 @@ A step that logs its choices between tracks before its Warning wraps the inspect
 
 ### Tool execution and failure logging
 
-- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line for the unbounded `-f null` verify and idet passes. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
+- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line and discards stdout, for the unbounded `-f null` verify and idet passes and the FfProbe subtitle verify. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
 - **Tools write errors to different streams.** ffmpeg, ffprobe, HandBrake, and 7-Zip use **stderr**; the MkvToolNix tools (mkvmerge, mkvpropedit) write everything including errors to **stdout** (confirmed from the MkvToolNix source - all output goes through the one stdout object) and override `GetErrorOutput` to it. MediaInfo also emits to stdout but keeps the stderr default; its errors are caught by the `LogFailedResult` fallback, which reads the other captured stream when the tool's declared stream is empty, so an error is never lost.
 - **Do not add a per-method debug line that just restates the command about to run** (e.g. `Getting media info`). The `Executing {Tool} : {operation} : args` line from `ExecuteAsync` already covers it.
 

@@ -251,6 +251,36 @@ public partial class FfProbe
             return true;
         }
 
+        internal static Command GetVerifySubtitlesCommand(string toolPath, string fileName) =>
+            Builder
+                .Create(toolPath)
+                .GlobalOptions(options => options.Default().HideBanner().LogLevelError())
+                // Counting frames decodes the selected tracks
+                .FfProbeOptions(options =>
+                    options
+                        .SeekStop(
+                            Program.Options.QuickScan ? Program.QuickScanTimeSpan : TimeSpan.Zero
+                        )
+                        .SelectStreams("s")
+                        .CountFrames()
+                        .ShowEntries("stream=index")
+                        .InputFile(fileName)
+                )
+                .Build();
+
+        public Task<VerifyResult> VerifySubtitlesAsync(
+            string fileName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        ) =>
+            ExecuteVerifyAsync(
+                GetVerifySubtitlesCommand(GetToolPath(), fileName),
+                fileName,
+                true,
+                killToken,
+                stopToken
+            );
+
         public async Task<MediaProps?> GetMediaPropsAsync(
             string fileName,
             CancellationToken killToken,

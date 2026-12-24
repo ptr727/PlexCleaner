@@ -2272,6 +2272,13 @@ public class ProcessFile
         // Verify bitrate, sets or clears the BitrateExceeded state
         _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
 
+        // Verify the subtitle tracks first, a file with a damaged one fails whatever a repair does
+        _lastVerifyResult = await VerifySubtitlesAsync(killToken, stopToken);
+        if (_lastVerifyResult != VerifyResult.Clean)
+        {
+            return (false, canRepair);
+        }
+
         // Verify media streams, VerifyAndRepairAsync() stops on a tool error before it reads canRepair
         canRepair = true;
         _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
@@ -2280,7 +2287,41 @@ public class ProcessFile
         return (_lastVerifyResult == VerifyResult.Clean, canRepair);
     }
 
-    public static async Task<VerifyResult> VerifyMediaStreamsAsync(
+    private async Task<VerifyResult> VerifySubtitlesAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        if (FfProbeProps.Subtitle.Count == 0)
+        {
+            return VerifyResult.Clean;
+        }
+
+        VerifyResult verifyResult = await Tools.FfProbe.VerifySubtitlesAsync(
+            FileInfo.FullName,
+            killToken,
+            stopToken
+        );
+        if (verifyResult == VerifyResult.SubtitleError)
+        {
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to verify subtitle tracks : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
+        }
+        else if (verifyResult == VerifyResult.ToolError)
+        {
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to run subtitle verification : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
+        }
+        return verifyResult;
+    }
+
+    private async Task<VerifyResult> VerifyMediaStreamsAsync(
         FileInfo fileInfo,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2289,6 +2330,7 @@ public class ProcessFile
         // Verify
         VerifyResult verifyResult = await Tools.FfMpeg.VerifyMediaAsync(
             fileInfo.FullName,
+            FfProbeProps.Audio.Count,
             killToken,
             stopToken
         );
@@ -2500,7 +2542,7 @@ public class ProcessFile
             }
 
             // A VerifyFailed carried in from an earlier run returns no verdict from this run
-            if (canRepair)
+            if (canRepair || _lastVerifyResult == VerifyResult.SubtitleError)
             {
                 SetInvalid("Verify failed");
             }
@@ -2895,7 +2937,7 @@ public class ProcessFile
         return false;
     }
 
-    // Verify stops at the first error and decodes one audio track, so decode every track by itself
+    // Verify stops at the first error, so decode every track by itself
     // Returns null when a decode did not run
     private async Task<SelectMediaProps?> FindDamagedTracksAsync(
         CancellationToken killToken,
@@ -2908,7 +2950,7 @@ public class ProcessFile
         List<TrackProps> trackList = [.. FfProbeProps.Video, .. FfProbeProps.Audio];
         foreach (TrackProps trackProps in trackList)
         {
-            VerifyResult verifyResult = await Tools.FfMpeg.VerifyMediaAsync(
+            VerifyResult verifyResult = await Tools.FfMpeg.VerifyTrackAsync(
                 FileInfo.FullName,
                 trackProps.Id,
                 killToken,
@@ -3178,7 +3220,11 @@ public class ProcessFile
         }
 
         // Classify the current verify state
-        _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
+        _lastVerifyResult = await VerifySubtitlesAsync(killToken, stopToken);
+        if (_lastVerifyResult == VerifyResult.Clean)
+        {
+            _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
+        }
 
         // Cancel requested
         if (stopToken.IsCancellationRequested)
@@ -3199,6 +3245,7 @@ public class ProcessFile
             case VerifyResult.TimestampOnly:
                 // Detected non-monotonic DTS, run the timestamp repair ladder
                 return await RepairTimestampsAndSetStateAsync(killToken, stopToken);
+            case VerifyResult.SubtitleError:
             case VerifyResult.DecodeError:
                 // Genuine decode corruption, not repairable here, leave the state unchanged
                 return true;
