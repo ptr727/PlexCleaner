@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using AwesomeAssertions;
 using PlexCleaner;
 using Serilog.Events;
@@ -417,6 +418,7 @@ public sealed class PostRunWriteTests : IDisposable
 
     // A settings file in a read-only folder is written in place, without a lock beside it
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void RegisterInvalidFiles_ReadOnlyFolder_IsWritten()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix folder modes");
@@ -501,6 +503,7 @@ public sealed class PostRunWriteTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void RegisterInvalidFiles_UnreadableFolder_KeepsEntry()
     {
         // Root bypasses the mode, and Windows has no mode
