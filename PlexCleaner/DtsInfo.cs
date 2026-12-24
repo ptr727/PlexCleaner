@@ -5,6 +5,12 @@ public sealed class DtsInfo
     // Matroska stores whole milliseconds, so any step below this one is a single millisecond
     private const double DenseStepSeconds = 0.0015;
 
+    // MkvMerge can close a 1 ms gap when it writes the repaired track, and a 3 ms gap stayed open when measured
+    private const int RepairStepMilliseconds = 3;
+
+    // Packets spaced 2.5 ms apart are stored as steps of 2 and 3 ms
+    private const double ShortStepSeconds = 0.0035;
+
     private readonly Dictionary<long, StreamDts> _streams = [];
 
     // True when audio but no video carries a non-monotonic DTS, so the audio-only setts filter can repair it
@@ -18,7 +24,7 @@ public sealed class DtsInfo
     public IReadOnlyDictionary<long, int> AudioRepairSteps =>
         _streams
             .Where(item => item.Value.IsNonMonotonic && item.Value.IsCodecType("audio"))
-            .ToDictionary(item => item.Key, item => item.Value.IsDenserThanContainer ? 0 : 1);
+            .ToDictionary(item => item.Key, item => item.Value.RepairStep);
 
     // Verify decodes no subtitles, so only an audio or video DTS can be the source of its timestamp failure
     public bool HasNonMonotonicAudioVideoDts =>
@@ -54,12 +60,19 @@ public sealed class DtsInfo
         private double _lastDts = firstDts;
         private int _stepCount;
         private int _denseStepCount;
+        private int _shortStepCount;
         private bool _hasRepeat;
         private bool _hasBackward;
 
         // TrueHD has 1200 packets per second, so a healthy track repeats a millisecond
         // Most steps decide it, since a gap raises the average step
         public bool IsDenserThanContainer => _denseStepCount * 2 > _stepCount;
+
+        // A step longer than the packet spacing would stretch the track
+        public int RepairStep =>
+            IsDenserThanContainer ? 0
+            : _shortStepCount * 2 > _stepCount ? 1
+            : RepairStepMilliseconds;
 
         public bool IsNonMonotonic => _hasBackward || (_hasRepeat && !IsDenserThanContainer);
 
@@ -72,6 +85,10 @@ public sealed class DtsInfo
             if (dts > _lastDts && dts - _lastDts < DenseStepSeconds)
             {
                 _denseStepCount++;
+            }
+            if (dts > _lastDts && dts - _lastDts < ShortStepSeconds)
+            {
+                _shortStepCount++;
             }
             _hasBackward |= dts < _lastDts;
             _hasRepeat |= dts == _lastDts;
