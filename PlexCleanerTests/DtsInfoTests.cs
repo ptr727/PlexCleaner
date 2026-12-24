@@ -116,6 +116,19 @@ public class DtsInfoTests
     }
 
     [Fact]
+    public void Add_RepeatInShortPacketTrack_RepairStepBelowPacketSpacing()
+    {
+        // Packets 2.5 ms apart, stored in whole milliseconds
+        DtsInfo dtsInfo = new();
+        foreach (double dts in (double[])[0.0, 0.002, 0.005, 0.007, 0.010, 0.010, 0.015])
+        {
+            dtsInfo.Add(Packet(1, dts));
+        }
+
+        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [1] = 1 });
+    }
+
+    [Fact]
     public void NonMonotonicIsAudioOnly_SubtitleRepeatBesideAudio_True()
     {
         DtsInfo dtsInfo = new();
