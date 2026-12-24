@@ -285,7 +285,7 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
@@ -313,7 +313,7 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
@@ -341,7 +341,7 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
@@ -384,7 +384,7 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
@@ -406,11 +406,13 @@ public partial class MkvMerge
             }
             if (result.ExitCode == 1)
             {
+                string output = GetErrorOutput(result).Trim();
                 Log.Warning(
-                    "{ToolType} : Warning writing media : {Operation:l} : {Warning} : {FileName}",
+                    "{ToolType} : Warning writing media : {Operation:l} : Lines: {Lines} : {Warning} : {FileName}",
                     GetToolType(),
                     OperationName(operation),
-                    CleanForLog(GetErrorOutput(result).Trim()),
+                    output.Split('\n').Length,
+                    CleanForLog(Summarize(output)),
                     fileName
                 );
             }

@@ -70,6 +70,23 @@ public sealed class MkvMergeWarningTests
     }
 
     [Fact]
+    public void IsOutputWritten_LongOutput_LogsTheLineCountAndASummary()
+    {
+        string output = string.Join('\n', Enumerable.Range(1, 20).Select(n => $"Warning: {n}."));
+
+        (_, IReadOnlyList<LogEvent> events) = IsOutputWritten(1, output);
+
+        _ = events
+            .Should()
+            .ContainSingle()
+            .Which.RenderMessage(CultureInfo.InvariantCulture)
+            .Should()
+            .Contain("Lines: 20 : ")
+            .And.Contain("Warning: 2. | Warning: 13.")
+            .And.Contain("Warning: 20.\" : ");
+    }
+
+    [Fact]
     public void IsOutputWritten_ExitZero_LogsNothing()
     {
         (bool written, IReadOnlyList<LogEvent> events) = IsOutputWritten(0, string.Empty);

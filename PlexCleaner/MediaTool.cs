@@ -395,7 +395,7 @@ public abstract partial class MediaTool
         {
             return string.Empty;
         }
-        string joined = text.ReplaceLineEndings(" | ");
+        string joined = text.Trim().ReplaceLineEndings(" | ");
         StringBuilder builder = new(joined.Length);
         foreach (char character in joined)
         {
