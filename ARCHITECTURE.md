@@ -33,7 +33,7 @@ PlexCleaner provides multiple commands:
 
 - **process**: Batch process media files in specified folders, see [Process Command Logic][process-command-logic]
 - **monitor**: Watch folders for changes and automatically process modified files
-- **verify**: Verify media files using FFmpeg
+- **verify**: Verify media files using FFmpeg and FFprobe
 - **remux**: Re-multiplex media files to MKV
 - **reencode**: Re-encode media tracks using HandBrake or FFmpeg
 - **deinterlace**: De-interlace media files
@@ -1045,7 +1045,7 @@ A step that logs its choices between tracks before its Warning wraps the inspect
 
 ### Tool execution and failure logging
 
-- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line for the unbounded `-f null` verify and idet passes. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
+- **Always consume a tool's output.** A subprocess whose stdout/stderr is not read can deadlock once it fills the pipe buffer. So never run a tool without consuming its pipes. `MediaTool.ExecuteAsync` buffers them, summarized when the output is huge. `ExecuteStreamStdErrAsync` streams stderr line by line and discards stdout, for the unbounded `-f null` verify and idet passes and the FfProbe subtitle verify. `ExecuteAsync`, its cancellation path, and `LogFailedResult` record the **operation**, rendered with `:l`. That is the calling method, captured via `[CallerMemberName]` and logged without its `Async` suffix. A command line then ties to its purpose in a parallel log without correlating separate lines.
 - **Tools write errors to different streams.** ffmpeg, ffprobe, HandBrake, and 7-Zip use **stderr**; the MkvToolNix tools (mkvmerge, mkvpropedit) write everything including errors to **stdout** (confirmed from the MkvToolNix source - all output goes through the one stdout object) and override `GetErrorOutput` to it. MediaInfo also emits to stdout but keeps the stderr default; its errors are caught by the `LogFailedResult` fallback, which reads the other captured stream when the tool's declared stream is empty, so an error is never lost.
 - **Do not add a per-method debug line that just restates the command about to run** (e.g. `Getting media info`). The `Executing {Tool} : {operation} : args` line from `ExecuteAsync` already covers it.
 
