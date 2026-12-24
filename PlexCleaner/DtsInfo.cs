@@ -2,8 +2,8 @@ namespace PlexCleaner;
 
 public sealed class DtsInfo
 {
-    // Matroska stores whole milliseconds
-    private const double ContainerStepSeconds = 0.001;
+    // Matroska stores whole milliseconds, so any step below this one is a single millisecond
+    private const double DenseStepSeconds = 0.0015;
 
     private readonly Dictionary<long, StreamDts> _streams = [];
 
@@ -51,15 +51,15 @@ public sealed class DtsInfo
 
     private sealed class StreamDts(string codecType, double firstDts)
     {
-        private readonly double _firstDts = firstDts;
         private double _lastDts = firstDts;
         private int _stepCount;
+        private int _denseStepCount;
         private bool _hasRepeat;
         private bool _hasBackward;
 
         // TrueHD has 1200 packets per second, so a healthy track repeats a millisecond
-        public bool IsDenserThanContainer =>
-            _lastDts > _firstDts && (_lastDts - _firstDts) / _stepCount < ContainerStepSeconds;
+        // Most steps decide it, since a gap raises the average step
+        public bool IsDenserThanContainer => _denseStepCount * 2 > _stepCount;
 
         public bool IsNonMonotonic => _hasBackward || (_hasRepeat && !IsDenserThanContainer);
 
@@ -69,6 +69,10 @@ public sealed class DtsInfo
         public void Add(double dts)
         {
             _stepCount++;
+            if (dts > _lastDts && dts - _lastDts < DenseStepSeconds)
+            {
+                _denseStepCount++;
+            }
             _hasBackward |= dts < _lastDts;
             _hasRepeat |= dts == _lastDts;
             _lastDts = dts;

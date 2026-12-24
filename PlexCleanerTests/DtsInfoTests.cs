@@ -89,6 +89,15 @@ public class DtsInfoTests
     }
 
     [Fact]
+    public void Add_GapInDenseTrack_RepeatsNotDetected()
+    {
+        DtsInfo dtsInfo = TrueHdBeside();
+        dtsInfo.Add(Packet(1, 5.0));
+
+        _ = dtsInfo.HasNonMonotonicAudioVideoDts.Should().BeFalse();
+    }
+
+    [Fact]
     public void Add_BreakBesideDenseTrack_OnlyBrokenTrackDetected()
     {
         DtsInfo dtsInfo = TrueHdBeside(0.0, 0.032, 0.027);

@@ -423,7 +423,7 @@ public partial class FfMpeg
         // Losslessly rewrite audio packet timestamps to be monotonic using the setts bitstream filter
         // https://ffmpeg.org/ffmpeg-bitstream-filters.html#setts
         // Audio only, since a monotonic PTS is safe where it equals the DTS but would reorder video B-frames
-        // The escaped comma separates the setts option arguments
+        // The comma inside max() is escaped, since a bare comma starts the next bitstream filter
         // No TestSnippets, so the hash gate and the re-verify judge the whole file
         internal static Command GetSetTimestampsCommand(
             string toolPath,

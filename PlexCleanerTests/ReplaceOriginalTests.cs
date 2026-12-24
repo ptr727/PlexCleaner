@@ -497,7 +497,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             Tools.FfMpeg.GetToolPath(),
             $$"""
             case "$*" in
-            *-copyts*-bsf:{{audioId}}*setts*) for a; do case $a in *.tmp14) echo ffmpeg > "$a" ;; esac; done ;;
+            *-copyts*"-bsf:{{audioId}} "*setts*) for a; do case $a in *.tmp14) echo ffmpeg > "$a" ;; esac; done ;;
             *streamhash*) printf '0,video,MD5=00\n1,audio,MD5=11\n' ;;
             *-xerror*name.tmp14*) ;;
             *-xerror*) echo "non monotonically increasing dts to muxer" >&2 ;;
