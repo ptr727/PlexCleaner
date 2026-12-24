@@ -2029,15 +2029,7 @@ public class ProcessFile
         }
 
         // ReMux using MkvMerge after FfMpeg encoding
-        if (
-            !await Convert.ReMuxAsync(tempName, killToken, stopToken)
-            || !await Convert.RestoreLanguageTagsAsync(
-                tempName,
-                MkvMergeProps,
-                killToken,
-                stopToken
-            )
-        )
+        if (!await Convert.ReMuxAndRestoreTagsAsync(tempName, MkvMergeProps, killToken, stopToken))
         {
             // Error
             File.Delete(tempName);
@@ -2768,10 +2760,10 @@ public class ProcessFile
         // -vf crop='iw-mod(iw,4)':'ih-mod(ih,4)'
 
         // Tier 1: a plain remux rewrites the container and its timestamps, clearing a demux-visible break
-        // such as a non-monotonic DTS without re-encoding; it cannot fix decode-level corruption
+        // such as a non-monotonic DTS without re-encoding
+        // MkvMerge also drops the broken bytes of a damaged AC-3 or E-AC-3 track
         if (await TryRemuxRepairAsync(killToken, stopToken))
         {
-            Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
             return (true, false);
         }
         if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
@@ -2796,7 +2788,6 @@ public class ProcessFile
         }
         if (await TryTrackRepairAsync(damagedTracks, killToken, stopToken))
         {
-            Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
             return (true, true);
         }
         if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
@@ -2805,91 +2796,88 @@ public class ProcessFile
         }
 
         // Tier 3: re-encode every track, which fixes decode corruption and timestamp breaks a remux cannot
-        // Repair to temp file, only if verify is successful replace original file
-        string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp12");
-        Debug.Assert(FileInfo.FullName != tempName);
+        bool repaired = await TryRepairAsync(".tmp12", EncodeAllTracksAsync, killToken, stopToken);
+        return (repaired, repaired);
+    }
 
-        // Convert using ffmpeg
+    // Writes the repair to a temp file, and replaces the original only when the result verifies clean
+    // A timestamp-only result is not clean, a file marked Verified that still fails is skipped by later runs
+    private async Task<bool> TryRepairAsync(
+        string tempExtension,
+        Func<string, CancellationToken, CancellationToken, Task<bool>> writeAsync,
+        CancellationToken killToken,
+        CancellationToken stopToken,
+        Func<string, CancellationToken, CancellationToken, Task<bool>>? checkAsync = null
+    )
+    {
+        string tempName = Path.ChangeExtension(FileInfo.FullName, tempExtension);
+        Debug.Assert(FileInfo.FullName != tempName);
+        if (
+            !await writeAsync(tempName, killToken, stopToken)
+            || await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
+                != VerifyResult.Clean
+            || (checkAsync != null && !await checkAsync(tempName, killToken, stopToken))
+        )
+        {
+            File.Delete(tempName);
+            return false;
+        }
+        if (!ReplaceMedia(tempName))
+        {
+            return false;
+        }
+        Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
+        return true;
+    }
+
+    private async Task<bool> EncodeAllTracksAsync(
+        string tempName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
         Log.Information(
             "Attempting media repair by reencoding using FfMpeg : {FileName}",
             FileInfo.FullName
         );
-        if (await Tools.FfMpeg.ConvertToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken))
-        {
-            // ReMux using MkvMerge after FfMpeg encoding
-            if (
-                !await Convert.ReMuxAsync(tempName, killToken, stopToken)
-                || !await Convert.RestoreLanguageTagsAsync(
-                    tempName,
-                    MkvMergeProps,
-                    killToken,
-                    stopToken
-                )
-            )
-            {
-                // Failed
-                File.Delete(tempName);
-                return (false, false);
-            }
-        }
-        else
-        {
-            // Failed, delete temp file
-            File.Delete(tempName);
-
-            // Cancel requested
-            if (stopToken.IsCancellationRequested)
-            {
-                return (false, false);
-            }
-
-            // Failed
-            Log.Error("Failed to reencode using FfMpeg : {FileName}", FileInfo.FullName);
-
-            // Try again using handbrake
-            Log.Information(
-                "Attempting media repair by reencoding using HandBrake : {FileName}",
-                FileInfo.FullName
-            );
-            if (!await ConvertUsingHandBrakeAsync(tempName, false, killToken, stopToken))
-            {
-                // Cancel requested
-                if (stopToken.IsCancellationRequested)
-                {
-                    return (false, false);
-                }
-
-                // Failed
-                Log.Error("Failed to reencode using HandBrake : {FileName}", FileInfo.FullName);
-
-                // Caller will update state
-                return (false, false);
-            }
-        }
-
-        // Require a clean re-verify, accepting a timestamp-only result would mark a file Verified that
-        // still fails verification, and a future run would skip it as already verified
         if (
-            await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
-            != VerifyResult.Clean
+            await Tools.FfMpeg.ConvertToMkvAsync(
+                FileInfo.FullName,
+                null,
+                tempName,
+                killToken,
+                stopToken
+            )
         )
         {
-            // Failed
-            File.Delete(tempName);
-            return (false, false);
+            return await Convert.ReMuxAndRestoreTagsAsync(
+                tempName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            );
         }
-
-        // Verify succeeded, rename the temp file to the original file
-        if (!ReplaceMedia(tempName))
+        if (stopToken.IsCancellationRequested)
         {
-            return (false, false);
+            return false;
         }
+        Log.Error("Failed to reencode using FfMpeg : {FileName}", FileInfo.FullName);
 
-        // Repair succeeded
-        Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
-
-        // Caller will update state
-        return (true, true);
+        // Try again using HandBrake
+        File.Delete(tempName);
+        Log.Information(
+            "Attempting media repair by reencoding using HandBrake : {FileName}",
+            FileInfo.FullName
+        );
+        if (await ConvertUsingHandBrakeAsync(tempName, false, killToken, stopToken))
+        {
+            return true;
+        }
+        if (!stopToken.IsCancellationRequested)
+        {
+            Log.Error("Failed to reencode using HandBrake : {FileName}", FileInfo.FullName);
+        }
+        return false;
     }
 
     // Verify stops at the first error and decodes one audio track, so decode every track by itself
@@ -2950,45 +2938,31 @@ public class ProcessFile
             return false;
         }
 
-        // Encode to a temp file, only replace the original if the re-verify is clean
-        string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp15");
-        Debug.Assert(FileInfo.FullName != tempName);
-
         Log.Information(
             "Attempting media repair by reencoding the damaged tracks using FfMpeg : {FileName}",
             FileInfo.FullName
         );
         damagedTracks.WriteLine("ReEncode", "Passthrough");
-        if (
-            !await Tools.FfMpeg.ConvertToMkvAsync(
-                FileInfo.FullName,
-                damagedTracks,
-                tempName,
-                killToken,
-                stopToken
-            )
-            || !await Convert.ReMuxAsync(tempName, killToken, stopToken)
-            || !await Convert.RestoreLanguageTagsAsync(
-                tempName,
-                MkvMergeProps,
-                killToken,
-                stopToken
-            )
-            || await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
-                != VerifyResult.Clean
-        )
-        {
-            File.Delete(tempName);
-            return false;
-        }
-
-        if (!await TrackSpansKeptAsync(tempName, killToken, stopToken))
-        {
-            File.Delete(tempName);
-            return false;
-        }
-
-        return ReplaceMedia(tempName);
+        return await TryRepairAsync(
+            ".tmp15",
+            async (tempName, killToken, stopToken) =>
+                await Tools.FfMpeg.ConvertToMkvAsync(
+                    FileInfo.FullName,
+                    damagedTracks,
+                    tempName,
+                    killToken,
+                    stopToken
+                )
+                && await Convert.ReMuxAndRestoreTagsAsync(
+                    tempName,
+                    MkvMergeProps,
+                    killToken,
+                    stopToken
+                ),
+            killToken,
+            stopToken,
+            TrackSpansKeptAsync
+        );
     }
 
     // A clean verify does not prove that a track still plays at the same time
@@ -3160,34 +3134,17 @@ public class ProcessFile
         CancellationToken stopToken
     )
     {
-        // Remux to a temp file, only replace the original if the re-verify is clean
-        string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp11");
-        Debug.Assert(FileInfo.FullName != tempName);
-
         Log.Information(
             "Attempting media repair by remuxing using MkvMerge : {FileName}",
             FileInfo.FullName
         );
-        if (
-            !await Tools.MkvMerge.ReMuxToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken)
-        )
-        {
-            File.Delete(tempName);
-            return false;
-        }
-
-        // Require a clean re-verify before replacing the original
-        if (
-            await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
-            != VerifyResult.Clean
-        )
-        {
-            File.Delete(tempName);
-            return false;
-        }
-
-        // Verify succeeded, replace the original with the remuxed file
-        return ReplaceMedia(tempName);
+        return await TryRepairAsync(
+            ".tmp11",
+            (tempName, killToken, stopToken) =>
+                Tools.MkvMerge.ReMuxToMkvAsync(FileInfo.FullName, tempName, killToken, stopToken),
+            killToken,
+            stopToken
+        );
     }
 
     public async Task<bool> RepairTimestampsAsync(

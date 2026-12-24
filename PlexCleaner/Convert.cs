@@ -41,13 +41,7 @@ public static class Convert
             return (false, outputName);
         }
 
-        if (!await ReMuxAsync(tempName, killToken, stopToken))
-        {
-            File.Delete(tempName);
-            return (false, outputName);
-        }
-
-        if (!await RestoreLanguageTagsAsync(tempName, languageProps, killToken, stopToken))
+        if (!await ReMuxAndRestoreTagsAsync(tempName, languageProps, killToken, stopToken))
         {
             File.Delete(tempName);
             return (false, outputName);
@@ -255,6 +249,16 @@ public static class Convert
         // Rename the temp file to the original file
         return ReplaceInput(fileName, tempName, fileName, isInputReplaced);
     }
+
+    // Completes a temp file that FfMpeg wrote
+    public static async Task<bool> ReMuxAndRestoreTagsAsync(
+        string tempName,
+        MediaProps languageProps,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        await ReMuxAsync(tempName, killToken, stopToken)
+        && await RestoreLanguageTagsAsync(tempName, languageProps, killToken, stopToken);
 
     // FfMpeg and HandBrake discard IETF language tags, restore them from the tracks before the rewrite
     public static async Task<bool> RestoreLanguageTagsAsync(
