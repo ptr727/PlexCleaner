@@ -2936,7 +2936,7 @@ public class ProcessFile
         return false;
     }
 
-    // Verify stops at the first error and decodes one audio track, so decode every track by itself
+    // Verify stops at the first error, so decode every track by itself
     // Returns null when a decode did not run
     private async Task<SelectMediaProps?> FindDamagedTracksAsync(
         CancellationToken killToken,

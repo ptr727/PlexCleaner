@@ -691,6 +691,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         SidecarFile.StatesType.VerifyFailed,
         true
     )]
+    [InlineData("exit 1", true, SidecarFile.StatesType.VerifyFailed, true)]
     [InlineData("kill -9 $$", true, SidecarFile.StatesType.None, false)]
     [InlineData("exit 0", false, SidecarFile.StatesType.None, false)]
     public async Task VerifyAndRepair_SubtitleVerifyFails_FailsWithoutARepair(

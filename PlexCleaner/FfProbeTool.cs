@@ -287,13 +287,12 @@ public partial class FfProbe
             }
             Metrics.OpCompleted(Metrics.Operation.Verify);
 
-            // Any other non-zero exit is a file that FfProbe cannot read, which the media verify judges
-            VerifyResult verifyResult = classifier.Result;
             if (EndedBySignal(exitCode))
             {
                 ToolErrorScope.RecordSignal();
-                verifyResult = VerifyResult.SubtitleError;
             }
+            VerifyResult verifyResult =
+                exitCode == 0 ? classifier.Result : VerifyResult.SubtitleError;
             if (verifyResult == VerifyResult.SubtitleError)
             {
                 _ = LogFailedExecution(

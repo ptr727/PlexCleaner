@@ -139,6 +139,9 @@ public partial class FfMpeg
         protected override string GetArchiveFolder(string updateFile) =>
             Path.GetFileNameWithoutExtension(updateFile);
 
+        private static OutputOptions VerifyOutput(OutputOptions options, string map) =>
+            options.Map(map).Default().EncoderTimeBaseVideo("demux").NullOutput();
+
         internal static Command GetVerifyMediaCommand(
             string toolPath,
             string fileName,
@@ -157,15 +160,11 @@ public partial class FfMpeg
                 // The default 1/framerate encoder time base rounds close frames onto one tick, a false non-monotonic DTS
                 // The demuxer time base keeps decoded timestamps at native precision, so only a real repeat is reported
                 .OutputOptions(options =>
-                    (
-                        trackId is { } id
-                            ? options.Map($"0:{id}")
-                            // The capital V leaves out cover art
-                            : options.Map("0:V").Map("0:a?")
-                    )
-                        .Default()
-                        .EncoderTimeBaseVideo("demux")
-                        .NullOutput()
+                    _ = trackId is { } id
+                        ? VerifyOutput(options, $"0:{id}")
+                        // The capital V leaves out cover art
+                        // In one output, FfMpeg holds raw video in memory until every audio track starts
+                        : VerifyOutput(VerifyOutput(options, "0:V?"), "0:a?")
                 )
                 .Build();
 

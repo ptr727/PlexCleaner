@@ -10,6 +10,9 @@ Strategy (cheapest first):
 
 Fidelity: uses the image's ffmpeg, NOT host ffmpeg, because decode error messages differ by
 version. The source corpus is READ-ONLY; clips live under scratch.
+
+Limit: PlexCleaner decodes subtitle tracks with ffprobe, which reports no time. This tool finds a
+subtitle defect only in the first part of the file, which ffmpeg decodes while it probes.
 """
 
 import argparse
@@ -49,6 +52,20 @@ def sh(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
+def null_output(stream_map: str) -> list[str]:
+    return [
+        "-map",
+        stream_map,
+        "-max_muxing_queue_size",
+        "1024",
+        "-enc_time_base:v",
+        "demux",
+        "-f",
+        "null",
+        "-",
+    ]
+
+
 # PlexCleaner's exact VerifyMedia args, where -xerror aborts on the first error.
 # The stats value is -nostats for a plain reproduction check, -stats for timestamped locating.
 def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
@@ -69,17 +86,8 @@ def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
         "2G",
         "-i",
         input_path,
-        "-map",
-        "0:V",
-        "-map",
-        "0:a?",
-        "-max_muxing_queue_size",
-        "1024",
-        "-enc_time_base:v",
-        "demux",
-        "-f",
-        "null",
-        "-",
+        *null_output("0:V?"),
+        *null_output("0:a?"),
     ]
 
 
@@ -154,7 +162,7 @@ def region_window(t: float, pad: int, repair_failed: bool) -> tuple[int, int]:
 
     Reduce processes a clip with ``--testsnippets``, so its repair re-encodes only the first
     ``SNIPPET_SECONDS``, which matches PlexCleaner's ``Program.SnippetTimeSpan``.
-    A repair copies a subtitle defect through rather than fixing it.
+    A source with a damaged subtitle track gets no repair, so either window reproduces it.
     A source that ends ``RepairFailed`` needs the defect inside that snippet to fail again.
     Its lead is at most half the snippet, since a keyframe snap or a late stats time shifts it.
     Any other source leads by more than the snippet, so the snippet stays clear and repairs clean.

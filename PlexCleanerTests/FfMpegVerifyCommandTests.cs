@@ -83,7 +83,7 @@ public class FfMpegVerifyCommandTests
 
         _ = arguments.Contains("-map 0:2 ", StringComparison.Ordinal).Should().Be(mapped);
         _ = arguments
-            .Contains("-map 0:V -map 0:a? ", StringComparison.Ordinal)
+            .Contains("-f null - -map 0:a? ", StringComparison.Ordinal)
             .Should()
             .Be(!mapped);
     }
