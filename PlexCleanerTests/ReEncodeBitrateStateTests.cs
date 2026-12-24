@@ -222,7 +222,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.BitrateExceeded
         );
-        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n");
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "echo {}\nexit 1\n");
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n");
 
         _ = (
