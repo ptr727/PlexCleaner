@@ -759,7 +759,7 @@ public sealed class VerifyToolErrorTests : IDisposable
             .Should()
             .BeTrue();
 
-        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n", true);
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "echo {}\nexit 1\n", true);
         FakeTools.WriteScript(
             Tools.MkvMerge.GetToolPath(),
             "for a; do out=$a; done\n: > \"$out\"\n",
@@ -1370,7 +1370,7 @@ public sealed class VerifyToolErrorTests : IDisposable
             .Should()
             .BeTrue();
 
-        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 1\n", true);
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "echo {}\nexit 1\n", true);
         _ = (
             await processFile.GetPacketAnalysisAsync(
                 false,

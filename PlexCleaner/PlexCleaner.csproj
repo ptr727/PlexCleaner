@@ -59,7 +59,6 @@
     <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="System.CommandLine" />
-    <PackageReference Include="Utf8JsonAsyncStreamReader" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PlexCleanerTests" />

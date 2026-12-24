@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.Json.Stream;
 using CliWrap;
 using CliWrap.Buffered;
 
@@ -74,76 +72,17 @@ public partial class FfProbe
             try
             {
                 // Pipe target to deserialize JSON packets
+                JsonException? jsonException = null;
                 PipeTarget stdOutTarget = PipeTarget.Create(
                     async (stream, cancellationToken) =>
                     {
-                        // Read the stream
-                        using Utf8JsonAsyncStreamReader jsonStreamReader = new(stream);
-                        ArgumentNullException.ThrowIfNull(jsonStreamReader);
-                        while (await jsonStreamReader.ReadAsync(cancellationToken))
+                        try
                         {
-                            if (cancellationToken.IsCancellationRequested)
-                            {
-                                return;
-                            }
-
-                            // Read until packets property
-                            if (
-                                jsonStreamReader.TokenType == JsonTokenType.PropertyName
-                                && jsonStreamReader
-                                    .GetString()!
-                                    .Equals("packets", StringComparison.OrdinalIgnoreCase)
-                            )
-                            {
-                                // Expect array start
-                                if (
-                                    !await jsonStreamReader.ReadAsync(cancellationToken)
-                                    || jsonStreamReader.TokenType != JsonTokenType.StartArray
-                                )
-                                {
-                                    // Unexpected
-                                    break;
-                                }
-
-                                // Read the packet objects
-                                while (await jsonStreamReader.ReadAsync(cancellationToken))
-                                {
-                                    if (cancellationToken.IsCancellationRequested)
-                                    {
-                                        return;
-                                    }
-
-                                    // Expect object start
-                                    if (jsonStreamReader.TokenType != JsonTokenType.StartObject)
-                                    {
-                                        // Or end of array if empty array
-                                        if (jsonStreamReader.TokenType != JsonTokenType.EndArray)
-                                        {
-                                            break;
-                                        }
-
-                                        // Unexpected token
-                                        break;
-                                    }
-
-                                    // Send packet to delegate
-                                    // A false returns means delegate does not want any more packets
-                                    FfMpegToolJsonSchema.Packet? packet =
-                                        await jsonStreamReader.DeserializeAsync<FfMpegToolJsonSchema.Packet>(
-                                            JsonReadOptions,
-                                            cancellationToken
-                                        );
-
-                                    if (packet == null || !await packetFunc(packet))
-                                    {
-                                        // Done
-                                        break;
-                                    }
-                                }
-
-                                // Done
-                                break;
-                            }
+                            await PacketReader.ReadAsync(stream, packetFunc, cancellationToken);
+                        }
+                        catch (JsonException e)
+                        {
+                            jsonException = e;
                         }
                     }
                 );
@@ -171,11 +110,18 @@ public partial class FfProbe
 
                 // Execute command
                 CommandResult result = await task;
-                if (EndedBySignal(result.ExitCode))
+                if (jsonException != null && !stopToken.IsCancellationRequested)
+                {
+                    _ = Log.Logger.LogAndHandle(jsonException);
+                }
+                if (jsonException != null || EndedBySignal(result.ExitCode))
                 {
                     ToolErrorScope.Record();
                 }
-                return (result.ExitCode == 0, stdErrBuilder.ToString().Trim());
+                return (
+                    result.ExitCode == 0 && jsonException == null,
+                    stdErrBuilder.ToString().Trim()
+                );
             }
             catch (OperationCanceledException)
             {
@@ -522,14 +468,4 @@ public partial class FfProbe
                 s_undesirableTags.Any(tag => tag.Equals(key, StringComparison.OrdinalIgnoreCase))
             );
     }
-
-    public static readonly JsonSerializerOptions JsonReadOptions = new()
-    {
-        AllowTrailingCommas = true,
-        IncludeFields = true,
-        NumberHandling = JsonNumberHandling.AllowReadingFromString,
-        PreferredObjectCreationHandling = JsonObjectCreationHandling.Populate,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        TypeInfoResolver = FfMpegToolJsonContext.Default,
-    };
 }
