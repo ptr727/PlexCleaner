@@ -91,6 +91,7 @@ public class VerifyClassifierTests
     [Theory]
     [InlineData("[pgssub @ 0x5f38] Unknown subtitle segment type 0x78, length 55981", true)]
     [InlineData("[subrip @ 0x5f38] Invalid UTF-8 in decoded subtitles text", true)]
+    [InlineData("[subviewer1 @ 0x5f38] Invalid UTF-8 in decoded subtitles text", true)]
     [InlineData("[matroska,webm @ 0x5f38] Element at 0x1 exceeds its master element", false)]
     [InlineData("[ac3 @ 0x5f38] expacc 125 is out-of-range", false)]
     public void Accumulator_SubtitleDecoderLine_FailsOnlyTheSubtitleVerify(

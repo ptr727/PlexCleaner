@@ -15,11 +15,12 @@ class LocateIssueTests(unittest.TestCase):
         self.assertFalse(locate_issue.reproduced("anything", []))
 
     def test_verify_args(self) -> None:
-        args = locate_issue.verify_args("/in.mkv", stats="-stats")
+        args = locate_issue.verify_args("/in.mkv", 2, stats="-stats")
         self.assertIn("-stats", args)
         self.assertEqual(args[args.index("-i") + 1], "/in.mkv")
         self.assertEqual(args[-2:], ["null", "-"])
-        self.assertIn("0:a?", args)
+        maps = [args[i + 1] for i, arg in enumerate(args) if arg == "-map"]
+        self.assertEqual(maps, ["0:V?", "0:a:0", "0:a:1"])
 
     def test_region_window(self) -> None:
         self.assertEqual(locate_issue.region_window(205.7, 40, False), (165, 245))

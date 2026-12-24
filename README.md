@@ -745,6 +745,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
   - `ReMux`
 - Verify the media container and stream integrity.
   - Every audio and subtitle track that remains is checked. A file with a damaged subtitle track fails without a repair.
+  - A file already marked `Verified` is not checked again. An `S_TEXT/WEBVTT` subtitle track passes unchecked, since FFprobe cannot decode it.
   - `MaximumBitrate`, `Verify`
 - If verification fails, attempt automatic repair.
   - `AutoRepair`

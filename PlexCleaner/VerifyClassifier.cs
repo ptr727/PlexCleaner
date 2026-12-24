@@ -12,7 +12,7 @@ internal static partial class VerifyClassifier
 
     // FfMpeg names the decoder that logs a line, and probing decodes subtitles in every run
     [GeneratedRegex(
-        @"^\[(ass|cc_dec|dvbsub|dvdsub|libzvbi_teletextdec|mov_text|pgssub|srt|ssa|subrip|text|webvtt|xsub) @ "
+        @"^\[(ass|cc_dec|dvbsub|dvdsub|jacosub|libaribb24|libaribcaption|libzvbi_teletextdec|microdvd|mov_text|mpl2|pgssub|pjs|realtext|sami|srt|ssa|stl|subrip|subviewer1?|text|vplayer|webvtt|xsub) @ "
     )]
     private static partial Regex SubtitleDecoderRegex();
 

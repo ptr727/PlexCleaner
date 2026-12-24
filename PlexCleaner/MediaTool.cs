@@ -516,7 +516,13 @@ public abstract partial class MediaTool
         // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
         VerifyResult failure = subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError;
         VerifyResult verifyResult = exitCode == 0 ? classifier.Result : failure;
-        if (verifyResult == failure)
+        if (subtitles && exitCode != 0 && !classifier.HasErrors)
+        {
+            // FfProbe exits clean on damaged media, so this run says nothing about the file
+            ToolErrorScope.Record();
+            verifyResult = VerifyResult.ToolError;
+        }
+        if (verifyResult == failure || exitCode != 0)
         {
             _ = LogFailedExecution(
                 exitCode,
