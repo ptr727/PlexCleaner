@@ -4186,26 +4186,22 @@ public class ProcessFile
 
     private static List<TrackProps> FindKeptSubtitles(List<TrackProps> trackList)
     {
-        // Text and image versions of one subtitle are duplicates, two of the same kind can be in different scripts
-        List<TrackProps> sameKind =
-        [
-            .. trackList
-                .GroupBy(item => ((SubtitleProps)item).IsText)
-                .MaxBy(group => group.Count())!,
-        ];
-        if (sameKind.Count == 1 || !Language.IsScriptUnknown(trackList[0].LanguageIetf))
+        // One text and one image track are versions of one subtitle, any others can be in different scripts
+        bool isPair =
+            trackList.Count == 2
+            && ((SubtitleProps)trackList[0]).IsText != ((SubtitleProps)trackList[1]).IsText;
+        if (trackList.Count == 1 || isPair || !Language.IsScriptUnknown(trackList[0].LanguageIetf))
         {
             return [KeepFirstTrack(trackList)];
         }
 
         Log.Information(
-            "Subtitle tracks kept : Tracks: {Tracks}, Reason: {Reason}, Over: {Others} : {FileName}",
-            sameKind.Select(DescribeTrack),
+            "Subtitle tracks kept : Tracks: {Tracks}, Reason: {Reason} : {FileName}",
+            trackList.Select(DescribeTrack),
             "Script not stated",
-            trackList.Except(sameKind).Select(DescribeTrack),
             trackList[0].Parent.FileName
         );
-        return sameKind;
+        return trackList;
     }
 
     private static TrackProps KeepFirstTrack(List<TrackProps> trackList)

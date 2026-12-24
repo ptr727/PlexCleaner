@@ -581,7 +581,7 @@ public sealed class DuplicateTrackTests : IDisposable
             .Contain("Main track before an alternate one");
     }
 
-    // T is SubRip, W is WebVTT, B is Blu-ray text, and I is an image subtitle, numbered in order
+    // Every letter but I is a text format, and I is an image format
     private static MediaProps NewSubtitles(string kinds, string language)
     {
         MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
@@ -597,6 +597,9 @@ public sealed class DuplicateTrackTests : IDisposable
                             'T' => "S_TEXT/UTF8",
                             'W' => "S_TEXT/WEBVTT",
                             'B' => "S_HDMV/TEXTST",
+                            'K' => "S_KATE",
+                            'S' => "S_SSA",
+                            'A' => "S_ASS",
                             _ => "S_HDMV/PGS",
                         },
                     }
@@ -613,11 +616,14 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData("TT", "sr", new[] { 1L, 2L })]
     [InlineData("TW", "zh", new[] { 1L, 2L })]
     [InlineData("TB", "zh", new[] { 1L, 2L })]
+    [InlineData("TK", "zh", new[] { 1L, 2L })]
+    [InlineData("TS", "zh", new[] { 1L, 2L })]
+    [InlineData("TA", "zh", new[] { 1L, 2L })]
     [InlineData("TI", "zh", new[] { 1L })]
     [InlineData("IT", "zh", new[] { 1L })]
-    [InlineData("ITT", "zh", new[] { 2L, 3L })]
-    [InlineData("TITI", "zh", new[] { 1L, 3L })]
-    [InlineData("ITIT", "zh", new[] { 1L, 3L })]
+    [InlineData("ITT", "zh", new[] { 1L, 2L, 3L })]
+    [InlineData("TITI", "zh", new[] { 1L, 2L, 3L, 4L })]
+    [InlineData("ITT", "en", new[] { 1L })]
     [InlineData("TT", "zh-Hans", new[] { 1L })]
     [InlineData("TT", "en", new[] { 1L })]
     [InlineData("TT", "pt-BR", new[] { 1L })]
@@ -629,13 +635,13 @@ public sealed class DuplicateTrackTests : IDisposable
     ) => FindKept(NewSubtitles(kinds, language)).Should().Equal(expected);
 
     [Theory]
-    [InlineData(0, new[] { 2L })]
-    [InlineData(1, new[] { 2L })]
-    [InlineData(2, new[] { 3L })]
-    public void SubtitlesOfOneKind_KeepOneDefaultFlag(int defaultTrack, long[] expected)
+    [InlineData("TI", new[] { 1L })]
+    [InlineData("TT", new[] { 2L })]
+    public void Subtitles_WithoutAStatedScriptKeepTheDefaultFlag(string kinds, long[] expected)
     {
-        MediaProps mediaProps = NewSubtitles("ITT", "zh");
-        mediaProps.Subtitle[defaultTrack].Flags = TrackProps.FlagsType.Default;
+        MediaProps mediaProps = NewSubtitles(kinds, "zh");
+        mediaProps.Subtitle.AddRange(NewSubtitles("T", "en").Subtitle);
+        mediaProps.Subtitle[1].Flags = TrackProps.FlagsType.Default;
 
         IEnumerable<long> withDefault = ProcessFile
             .FindDuplicateTracks(mediaProps)

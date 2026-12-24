@@ -723,7 +723,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
   - `KeepLanguages`, `DefaultLanguage`, `KeepOriginalLanguage`, `RemoveUnwantedLanguageTracks`
 - Then remove duplicate tracks within each language, keeping the preferred audio format.
   - `RemoveDuplicateTracks`, `PreferredAudioFormats`, `BackupAudioFormats`
-  - Subtitles whose language tag does not say which script they use, such as a plain `zh` for Chinese, are not duplicates of each other. A text and an image version still are.
+  - Subtitles are all kept when the tag states no script and the language has no default one, such as a plain `zh` for Chinese. Exactly one text and one image subtitle are still duplicates.
 
 **5. Video Processing:**
 
