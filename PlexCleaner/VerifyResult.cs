@@ -17,6 +17,6 @@ public enum VerifyResult
     // The container is damaged or cut off, and a rewrite only drops the lost part
     ContainerError,
 
-    // A verify tool failed to launch, was cancelled, or its execution threw, so the media is unchecked
+    // A verify tool did not launch, was cancelled, threw, or gave no verdict, so the media is unchecked
     ToolError,
 }

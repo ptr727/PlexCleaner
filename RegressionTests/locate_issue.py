@@ -108,8 +108,18 @@ def image_command(media_dir: Path, tool: str, args: list[str]) -> list[str]:
 
 
 def count_audio_tracks(media_dir: Path, name: str) -> int:
-    args = ["-v", "quiet", "-select_streams", "a", "-show_entries", "stream=index"]
-    r = sh(image_command(media_dir, "ffprobe", [*args, "-of", "csv=p=0", f"/media/{name}"]))
+    args = ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index"]
+    r = run_child(
+        image_command(media_dir, "ffprobe", [*args, "-of", "csv=p=0", f"/media/{name}"]),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        errors="replace",
+    )
+    if r.returncode != 0:
+        print(f"    ffprobe exit {r.returncode}: audio tracks not checked", file=sys.stderr)
+        return 0
     return len(r.stdout.split())
 
 
