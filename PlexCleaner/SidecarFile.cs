@@ -14,11 +14,6 @@ namespace PlexCleaner;
 )]
 public class SidecarFile
 {
-    [SuppressMessage(
-        "Maintainability",
-        "CA1515:Consider making public types internal",
-        Justification = "Plugin assemblies compile against this type"
-    )]
     [Flags]
     public enum StatesType
     {
