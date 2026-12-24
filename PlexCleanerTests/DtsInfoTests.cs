@@ -97,17 +97,31 @@ public class DtsInfoTests
     {
         DtsInfo dtsInfo = TrueHdBeside(0.0, 0.032, 0.027);
 
-        _ = dtsInfo.NonMonotonicByStream.Keys.Should().Equal(2);
+        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [2] = 1 });
         _ = dtsInfo.NonMonotonicIsAudioOnly.Should().BeTrue();
     }
 
     [Fact]
-    public void Add_BackwardDtsInDenseTrack_Detected()
+    public void Add_BackwardDtsInDenseTrack_RepairKeepsRepeats()
     {
         DtsInfo dtsInfo = TrueHdBeside();
         dtsInfo.Add(Packet(1, 0.045));
 
         _ = dtsInfo.NonMonotonicByStream[1].Should().Be(1);
+        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [1] = 0 });
+    }
+
+    [Fact]
+    public void NonMonotonicIsAudioOnly_SubtitleRepeatBesideAudio_True()
+    {
+        DtsInfo dtsInfo = new();
+        dtsInfo.Add(Packet(1, 0.08, "audio"));
+        dtsInfo.Add(Packet(1, 0.05, "audio"));
+        dtsInfo.Add(Packet(2, 1.5, "subtitle"));
+        dtsInfo.Add(Packet(2, 1.5, "subtitle"));
+
+        _ = dtsInfo.NonMonotonicIsAudioOnly.Should().BeTrue();
+        _ = dtsInfo.AudioRepairSteps.Keys.Should().Equal(1);
     }
 
     [Fact]

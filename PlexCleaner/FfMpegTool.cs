@@ -423,16 +423,15 @@ public partial class FfMpeg
         public async Task<bool> SetTimestampsAsync(
             string inputName,
             string outputName,
-            IEnumerable<long> audioStreamIndexes,
+            IReadOnlyDictionary<long, int> audioRepairSteps,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            // Losslessly rewrite audio packet timestamps to be strictly monotonic using the setts bitstream filter
+            // Losslessly rewrite audio packet timestamps to be monotonic using the setts bitstream filter
             // https://ffmpeg.org/ffmpeg-bitstream-filters.html#setts
             // Audio only, the expression forces PTS monotonic which is safe where PTS equals DTS, applying
             // it to video would reorder B-frames, a video-only DTS break instead fails the caller's re-verify
-            // Only the given streams, the minimum step would stretch a healthy TrueHD track
 
             // Delete output file
             File.Delete(outputName);
@@ -444,11 +443,11 @@ public partial class FfMpeg
                 .GlobalOptions(options => options.Default().CopyTimestamps())
                 .InputOptions(options => options.Default().InputFile(inputName))
                 .OutputOptions(options =>
-                    audioStreamIndexes
-                        .Aggregate(options.MapAllCodecCopy(), (output, streamIndex) =>
+                    audioRepairSteps
+                        .Aggregate(options.MapAllCodecCopy(), (output, item) =>
                             output.BitstreamFilterStream(
-                                streamIndex,
-                                "\"setts=pts=max(PTS\\,PREV_OUTPTS+1):dts=max(DTS\\,PREV_OUTDTS+1)\""
+                                item.Key,
+                                $"\"setts=pts=max(PTS\\,PREV_OUTPTS+{item.Value}):dts=max(DTS\\,PREV_OUTDTS+{item.Value})\""
                             )
                         )
                         .Default()

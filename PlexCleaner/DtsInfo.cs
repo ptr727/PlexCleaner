@@ -16,13 +16,20 @@ public sealed class DtsInfo
     // True if any stream carries a non-monotonic DTS
     public bool HasNonMonotonicDts => _streams.Values.Any(stream => stream.NonMonotonicCount > 0);
 
-    // True when every stream carrying a non-monotonic DTS is audio, so the audio-only setts filter can
-    // repair it; a video or subtitle DTS is not audio-repairable (a video setts would reorder B-frames)
+    // True when audio but no video carries a non-monotonic DTS, so the audio-only setts filter can repair it
+    // Subtitle lines that start together repeat a DTS, and verify decodes no subtitles
     public bool NonMonotonicIsAudioOnly =>
-        HasNonMonotonicDts
-        && _streams.Values.All(stream =>
-            stream.NonMonotonicCount == 0 || stream.IsCodecType("audio")
+        AudioRepairSteps.Count > 0
+        && !_streams.Values.Any(stream =>
+            stream.NonMonotonicCount > 0 && stream.IsCodecType("video")
         );
+
+    // Smallest step in milliseconds between two packets of each audio stream that needs a repair
+    // A track denser than the container repeats a millisecond, and a forced step would stretch it
+    public IReadOnlyDictionary<long, int> AudioRepairSteps =>
+        _streams
+            .Where(item => item.Value.NonMonotonicCount > 0 && item.Value.IsCodecType("audio"))
+            .ToDictionary(item => item.Key, item => item.Value.IsDenserThanContainer ? 0 : 1);
 
     // Verify decodes no subtitles, so only an audio or video DTS can be the source of its timestamp failure
     public bool HasNonMonotonicAudioVideoDts =>
@@ -63,7 +70,7 @@ public sealed class DtsInfo
         private int _backwardCount;
 
         // TrueHD has 1200 packets per second, so a healthy track repeats a millisecond
-        private bool IsDenserThanContainer =>
+        public bool IsDenserThanContainer =>
             _lastDts > _firstDts && (_lastDts - _firstDts) / _stepCount < ContainerStepSeconds;
 
         public int NonMonotonicCount => _backwardCount + (IsDenserThanContainer ? 0 : _repeatCount);

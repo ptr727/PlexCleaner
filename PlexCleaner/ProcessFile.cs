@@ -3190,7 +3190,7 @@ public class ProcessFile
             !await Tools.FfMpeg.SetTimestampsAsync(
                 FileInfo.FullName,
                 tempName,
-                dtsInfo.NonMonotonicByStream.Keys,
+                dtsInfo.AudioRepairSteps,
                 killToken,
                 stopToken
             )
