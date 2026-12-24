@@ -34,7 +34,8 @@ public class Monitor
         CancellationToken stopToken
     )
     {
-        Metrics.MonitorStarted(GetPendingCount);
+        // Read without the lock, since a slow disk can hold it while the files in a folder are checked
+        Metrics.MonitorStarted(() => _watchFolders.Count);
         try
         {
             return await WatchFoldersAsync(folders, killToken, stopToken);
@@ -321,14 +322,6 @@ public class Monitor
             )
             .Where(folder => HasParentFolder(folder, _rootFolders.Contains))
             .Distinct();
-
-    private int GetPendingCount()
-    {
-        lock (_watchLock)
-        {
-            return _watchFolders.Count;
-        }
-    }
 
     private bool IsQueued(string folder)
     {

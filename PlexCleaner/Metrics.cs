@@ -61,7 +61,6 @@ internal static class Metrics
     private static long s_runInflight;
     private static long s_runStartTimestamp;
 
-    // The running heavy operations, indexed by Operation.
     private static readonly long[] s_runOperations = new long[Enum.GetValues<Operation>().Length];
 
     // Set only while folders are monitored, since no other command has a queue.
