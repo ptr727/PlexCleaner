@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using CliWrap;
 using CliWrap.Buffered;
@@ -292,8 +293,7 @@ public partial class MkvMerge
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            return result != null && IsOutputWritten(result, inputName, stopToken);
         }
 
         public async Task<bool> ReMuxToMkvAsync(
@@ -321,8 +321,7 @@ public partial class MkvMerge
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            return result != null && IsOutputWritten(result, inputName, stopToken);
         }
 
         public async Task<bool> RemoveSubtitlesAsync(
@@ -350,8 +349,7 @@ public partial class MkvMerge
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            return result != null && IsOutputWritten(result, inputName, stopToken);
         }
 
         public async Task<bool> MergeToMkvAsync(
@@ -394,8 +392,32 @@ public partial class MkvMerge
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, sourceOne, stopToken));
+            return result != null && IsOutputWritten(result, sourceOne, stopToken);
+        }
+
+        // MkvMerge exits 1 when it wrote the output with warnings, such as for a damaged part it left out
+        internal bool IsOutputWritten(
+            BufferedCommandResult result,
+            string fileName,
+            CancellationToken stopToken,
+            [CallerMemberName] string operation = ""
+        )
+        {
+            if (result.ExitCode is not (0 or 1))
+            {
+                return LogFailedResult(result, fileName, stopToken, operation);
+            }
+            if (result.ExitCode == 1)
+            {
+                Log.Warning(
+                    "{ToolType} : Warning writing media : {Operation:l} : {Warning} : {FileName}",
+                    GetToolType(),
+                    OperationName(operation),
+                    CleanForLog(GetErrorOutput(result).Trim()),
+                    fileName
+                );
+            }
+            return true;
         }
 
         [GeneratedRegex(
