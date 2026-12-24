@@ -54,6 +54,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A tool it ends at startup is no longer reported as not found.
     - A file it interrupts is kept as `Cancelled` rather than as a tool error.
     - A tool run ended by a cancel is logged as cancelled at warning level, rather than as a failed execution at error level.
+    - The step around that tool run logs no error either. Several steps did before, such as the closed caption scan.
   - A packet scan fails with an error when FFprobe ends early, such as after a crash. PlexCleaner could hang on the file before, with one CPU core busy.
     - The packet scan reads the FFprobe JSON with the reader that .NET includes, instead of with [Utf8JsonAsyncStreamReader][utf8jsonasync-link].
   - The log shows the MkvMerge warnings of a remux. MkvMerge leaves out the damaged part of a file with only a warning, and nothing in the log said so before.
