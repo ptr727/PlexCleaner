@@ -5,6 +5,9 @@ public sealed class DtsInfo
     // Matroska stores whole milliseconds, so any step below this one is a single millisecond
     private const double DenseStepSeconds = 0.0015;
 
+    // MkvMerge moves a packet by up to 2 ms when it writes the repaired track, which would close a smaller gap
+    private const int RepairStepMilliseconds = 3;
+
     private readonly Dictionary<long, StreamDts> _streams = [];
 
     // True when audio but no video carries a non-monotonic DTS, so the audio-only setts filter can repair it
@@ -18,7 +21,10 @@ public sealed class DtsInfo
     public IReadOnlyDictionary<long, int> AudioRepairSteps =>
         _streams
             .Where(item => item.Value.IsNonMonotonic && item.Value.IsCodecType("audio"))
-            .ToDictionary(item => item.Key, item => item.Value.IsDenserThanContainer ? 0 : 1);
+            .ToDictionary(
+                item => item.Key,
+                item => item.Value.IsDenserThanContainer ? 0 : RepairStepMilliseconds
+            );
 
     // Verify decodes no subtitles, so only an audio or video DTS can be the source of its timestamp failure
     public bool HasNonMonotonicAudioVideoDts =>

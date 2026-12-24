@@ -38,7 +38,7 @@ public class DtsInfoTests
         dtsInfo.Add(Packet(1, 0.08));
         dtsInfo.Add(Packet(1, 0.08));
 
-        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [1] = 1 });
+        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [1] = 3 });
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class DtsInfoTests
     {
         DtsInfo dtsInfo = TrueHdBeside(0.0, 0.032, 0.027);
 
-        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [2] = 1 });
+        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [2] = 3 });
         _ = dtsInfo.NonMonotonicIsAudioOnly.Should().BeTrue();
     }
 

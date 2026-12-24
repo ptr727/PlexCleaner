@@ -43,6 +43,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The repair keeps the start time of a file that does not start at zero. It moved the start to zero before, and the comparison failed when that was more than 40 ms.
     - The repair rewrites only the audio tracks that need it. It stretched a TrueHD track in the same file before, by 200 ms for each second.
     - Subtitle lines that start at the same time no longer keep a file from this repair.
+    - The repair keeps overlapping audio packets 3 ms apart. MkvMerge could close the 1 ms gap it left before, and the intact track was then re-encoded.
     - The repeated millisecond timestamps of a healthy TrueHD track no longer count as a timestamp fault. A video fault that shows only after decode is then not re-encoded.
   - A repair re-encodes only the damaged tracks and copies the others. It re-encoded every video and audio track before, so damaged audio also cost a video re-encode.
     - Each video and audio track is decoded by itself to find the damaged ones. The log names the tracks it re-encodes and the tracks it copies.
