@@ -864,14 +864,14 @@ flowchart TD
   C2 -->|yes| T0["RepairTimestampsAndSetStateAsync(): GetPacketAnalysisAsync()"]
   T0 -->|"fails on a cancel, a tool error, or a signal"| FAIL
   T0 -->|"fails otherwise, warns, full ladder"| TR
-  T0 --> T1["TryLosslessTimestampRepairAsync(): only when every non-monotonic stream is audio"]
+  T0 --> T1["TryLosslessTimestampRepairAsync(): only when audio but no video is non-monotonic"]
   T1 --> T2["FfMpeg rewrites timestamps to .tmp14, then Convert.ReMuxAsync()"]
   T2 --> T3["TimestampRepairRegressionGateAsync(): stream hashes equal, every packet time within 40 ms"]
   T3 --> T4{"Re-verify Clean?"}
   T4 -->|yes| T5["RestoreLanguageTagsAsync(), then ReplaceMedia(): move over the original"]
   T5 --> RS
   T5 -->|"media replaced"| FAIL
-  T1 -->|"not audio only, or any step fails"| T6["Remux only when the original or the rewritten file shows a DTS issue only after decode"]
+  T1 -->|"video is, audio is not, or any step fails"| T6["Remux only when the original or the rewritten file shows a DTS issue only after decode"]
   T4 -->|no| T6
   T6 --> TR{"Media replaced?"}
   TR -->|yes| FAIL

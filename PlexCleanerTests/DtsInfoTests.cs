@@ -27,8 +27,7 @@ public class DtsInfoTests
             dtsInfo.Add(Packet(1, dts));
         }
 
-        _ = dtsInfo.HasNonMonotonicDts.Should().BeFalse();
-        _ = dtsInfo.NonMonotonicByStream.Should().BeEmpty();
+        _ = dtsInfo.AudioRepairSteps.Should().BeEmpty();
     }
 
     [Fact]
@@ -39,8 +38,7 @@ public class DtsInfoTests
         dtsInfo.Add(Packet(1, 0.08));
         dtsInfo.Add(Packet(1, 0.08));
 
-        _ = dtsInfo.HasNonMonotonicDts.Should().BeTrue();
-        _ = dtsInfo.NonMonotonicByStream[1].Should().Be(1);
+        _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [1] = 1 });
     }
 
     [Fact]
@@ -52,9 +50,7 @@ public class DtsInfoTests
         dtsInfo.Add(Packet(2, 0.00));
         dtsInfo.Add(Packet(2, 0.04));
 
-        _ = dtsInfo.HasNonMonotonicDts.Should().BeTrue();
-        _ = dtsInfo.NonMonotonicByStream.Should().ContainKey(1);
-        _ = dtsInfo.NonMonotonicByStream.Should().NotContainKey(2);
+        _ = dtsInfo.AudioRepairSteps.Keys.Should().Equal(1);
     }
 
     [Fact]
@@ -65,7 +61,7 @@ public class DtsInfoTests
         dtsInfo.Add(Packet(1, double.NaN));
         dtsInfo.Add(Packet(1, double.NaN));
 
-        _ = dtsInfo.HasNonMonotonicDts.Should().BeFalse();
+        _ = dtsInfo.HasNonMonotonicAudioVideoDts.Should().BeFalse();
     }
 
     // Whole millisecond times of 40 sample packets at 48 kHz, one in six repeats
@@ -88,7 +84,7 @@ public class DtsInfoTests
     {
         DtsInfo dtsInfo = TrueHdBeside(0.0, 0.032);
 
-        _ = dtsInfo.HasNonMonotonicDts.Should().BeFalse();
+        _ = dtsInfo.HasNonMonotonicAudioVideoDts.Should().BeFalse();
         _ = DtsInfo.IsPostDecodeOnly(dtsInfo).Should().BeTrue();
     }
 
@@ -107,7 +103,6 @@ public class DtsInfoTests
         DtsInfo dtsInfo = TrueHdBeside();
         dtsInfo.Add(Packet(1, 0.045));
 
-        _ = dtsInfo.NonMonotonicByStream[1].Should().Be(1);
         _ = dtsInfo.AudioRepairSteps.Should().Equal(new Dictionary<long, int> { [1] = 0 });
     }
 
@@ -143,14 +138,14 @@ public class DtsInfoTests
         dtsInfo.Add(Packet(0, 0.08, "video"));
         dtsInfo.Add(Packet(0, 0.08, "video"));
 
-        _ = dtsInfo.HasNonMonotonicDts.Should().BeTrue();
+        _ = dtsInfo.HasNonMonotonicAudioVideoDts.Should().BeTrue();
         _ = dtsInfo.NonMonotonicIsAudioOnly.Should().BeFalse();
     }
 
     [Fact]
     public void NonMonotonicIsAudioOnly_MixedAudioAndVideo_False()
     {
-        // If any offending stream is non-audio the audio setts cannot fully repair the file
+        // The audio setts cannot repair a break in the video beside it
         DtsInfo dtsInfo = new();
         dtsInfo.Add(Packet(0, 0.08, "video"));
         dtsInfo.Add(Packet(0, 0.08, "video"));
@@ -194,7 +189,7 @@ public class DtsInfoTests
         dtsInfo.Add(Packet(2, 1.5, "subtitle"));
         dtsInfo.Add(Packet(2, 1.5, "subtitle"));
 
-        _ = dtsInfo.HasNonMonotonicDts.Should().BeTrue();
+        _ = dtsInfo.NonMonotonicIsAudioOnly.Should().BeFalse();
         _ = DtsInfo.IsPostDecodeOnly(dtsInfo).Should().BeTrue();
     }
 

@@ -3174,7 +3174,7 @@ public class ProcessFile
         CancellationToken stopToken
     )
     {
-        // The audio-only setts filter repairs only an audio DTS, so it runs only when every flagged stream is audio
+        // The audio-only setts filter repairs only an audio DTS, so it runs only when no video stream is flagged
         if (dtsInfo == null || !dtsInfo.NonMonotonicIsAudioOnly)
         {
             return (false, false);

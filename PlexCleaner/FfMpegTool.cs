@@ -420,26 +420,19 @@ public partial class FfMpeg
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
-        public async Task<bool> SetTimestampsAsync(
+        // Losslessly rewrite audio packet timestamps to be monotonic using the setts bitstream filter
+        // https://ffmpeg.org/ffmpeg-bitstream-filters.html#setts
+        // Audio only, since a monotonic PTS is safe where it equals the DTS but would reorder video B-frames
+        // The escaped comma separates the setts option arguments
+        // No TestSnippets, so the hash gate and the re-verify judge the whole file
+        internal static Command GetSetTimestampsCommand(
+            string toolPath,
             string inputName,
             string outputName,
-            IReadOnlyDictionary<long, int> audioRepairSteps,
-            CancellationToken killToken,
-            CancellationToken stopToken
-        )
-        {
-            // Losslessly rewrite audio packet timestamps to be monotonic using the setts bitstream filter
-            // https://ffmpeg.org/ffmpeg-bitstream-filters.html#setts
-            // Audio only, the expression forces PTS monotonic which is safe where PTS equals DTS, applying
-            // it to video would reorder B-frames, a video-only DTS break instead fails the caller's re-verify
-
-            // Delete output file
-            File.Delete(outputName);
-
-            // Build command line, the escaped comma separates the setts option arguments
-            // No TestSnippets: this lossless stream-copy repair must produce the full file so the
-            // byte-identical gate and re-verify validate the whole file, not an unrepresentative snippet
-            Command command = GetBuilder()
+            IReadOnlyDictionary<long, int> audioRepairSteps
+        ) =>
+            Builder
+                .Create(toolPath)
                 .GlobalOptions(options => options.Default().CopyTimestamps())
                 .InputOptions(options => options.Default().InputFile(inputName))
                 .OutputOptions(options =>
@@ -455,6 +448,25 @@ public partial class FfMpeg
                         .OutputFile(outputName)
                 )
                 .Build();
+
+        public async Task<bool> SetTimestampsAsync(
+            string inputName,
+            string outputName,
+            IReadOnlyDictionary<long, int> audioRepairSteps,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
+        {
+            // Delete output file
+            File.Delete(outputName);
+
+            // Build command line
+            Command command = GetSetTimestampsCommand(
+                GetToolPath(),
+                inputName,
+                outputName,
+                audioRepairSteps
+            );
 
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
