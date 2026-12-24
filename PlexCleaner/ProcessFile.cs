@@ -2294,8 +2294,8 @@ public class ProcessFile
         _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
 
         // Verify the subtitle tracks first, a file with a damaged one fails whatever a repair does
-        _lastVerifyResult = await ConfirmReadableAsync(
-            await VerifySubtitlesAsync(killToken, stopToken),
+        _lastVerifyResult = await ConfirmDamageAsync(
+            () => VerifySubtitlesAsync(killToken, stopToken),
             stopToken
         );
         if (_lastVerifyResult != VerifyResult.Clean)
@@ -2305,8 +2305,8 @@ public class ProcessFile
 
         // Verify media streams, VerifyAndRepairAsync() stops on a tool error before it reads canRepair
         canRepair = true;
-        _lastVerifyResult = await ConfirmReadableAsync(
-            await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken),
+        _lastVerifyResult = await ConfirmDamageAsync(
+            () => VerifyMediaStreamsAsync(FileInfo, killToken, stopToken),
             stopToken
         );
 
@@ -2332,16 +2332,10 @@ public class ProcessFile
             return true;
         }
 
-        VerifyResult verifyResult = await ScanContainerAsync();
-        if (verifyResult == VerifyResult.ContainerError)
-        {
-            // Damage shows in every scan, and a read error that clears does not
-            verifyResult = await ConfirmReadableAsync(verifyResult, stopToken);
-            if (verifyResult == VerifyResult.ContainerError)
-            {
-                verifyResult = await ScanContainerAsync();
-            }
-        }
+        VerifyResult verifyResult = await ConfirmDamageAsync(
+            () => Tools.FfProbe.VerifyContainerAsync(FileInfo.FullName, killToken, stopToken),
+            stopToken
+        );
         _containerVerified = verifyResult == VerifyResult.Clean;
 
         // The next run scans a file again that a signal or a tool error left unchecked
@@ -2352,9 +2346,6 @@ public class ProcessFile
             && !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
             ? await SetVerifyFailedAsync("container damage", killToken, stopToken)
             : _containerVerified;
-
-        Task<VerifyResult> ScanContainerAsync() =>
-            Tools.FfProbe.VerifyContainerAsync(FileInfo.FullName, killToken, stopToken);
     }
 
     private async Task<VerifyResult> VerifySubtitlesAsync(
@@ -2513,17 +2504,33 @@ public class ProcessFile
         }
     }
 
-    private async Task<VerifyResult> ConfirmReadableAsync(
-        VerifyResult verifyResult,
+    // Damage shows in every run, and a read error that clears does not
+    private async Task<VerifyResult> ConfirmDamageAsync(
+        Func<Task<VerifyResult>> verify,
         CancellationToken stopToken
-    ) =>
-        verifyResult
-            is VerifyResult.ContainerError
-                or VerifyResult.SubtitleError
-                or VerifyResult.DecodeError
-        && !await CanReadMediaAsync(stopToken)
+    )
+    {
+        VerifyResult firstResult = await verify();
+        if (!IsDamage(firstResult) || ToolErrorScope.SignalCount > 0)
+        {
+            return firstResult;
+        }
+        if (!await CanReadMediaAsync(stopToken))
+        {
+            return VerifyResult.ToolError;
+        }
+        Log.Information("Verifying again to confirm damage : {FileName}", FileInfo.FullName);
+        VerifyResult secondResult = await verify();
+        return IsDamage(secondResult) && !await CanReadMediaAsync(stopToken)
             ? VerifyResult.ToolError
-            : verifyResult;
+            : secondResult;
+
+        static bool IsDamage(VerifyResult verifyResult) =>
+            verifyResult
+                is VerifyResult.ContainerError
+                    or VerifyResult.SubtitleError
+                    or VerifyResult.DecodeError;
+    }
 
     private async Task SetProcessFailedAsync(
         string failedOperation,

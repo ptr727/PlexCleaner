@@ -305,6 +305,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         FakeTools.WriteScript(
             ffMpeg,
             FakeTools.EveryTrackDamaged
+                + FakeTools.RepeatFailedVerify()
                 + """
                 step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
                 echo $step > "$0.step"
@@ -388,6 +389,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         FakeTools.WriteScript(
             ffMpeg,
             FakeTools.EveryTrackDamaged
+                + FakeTools.RepeatFailedVerify()
                 + """
                 step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
                 echo $step > "$0.step"
@@ -483,13 +485,14 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            """
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            [ $step -eq 1 ] && exit 1
-            exit 0
+            FakeTools.RepeatFailedVerify()
+                + """
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                [ $step -eq 1 ] && exit 1
+                exit 0
 
-            """
+                """
         );
 
         _ = (

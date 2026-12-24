@@ -516,7 +516,7 @@ internal abstract partial class MediaTool
 
         // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
         VerifyResult verifyResult = exitCode == 0 ? classifier.Result : failure;
-        if (classifier.IsUnknownContainer)
+        if (!signal && classifier.IsUnknownContainer)
         {
             // The remux judges a file that FfProbe cannot open
             verifyResult = VerifyResult.Clean;
