@@ -71,6 +71,19 @@ public class FfMpegVerifyCommandTests
             .BeGreaterThan(arguments.IndexOf("-i ", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(2L, true)]
+    public void GetVerifyMediaCommand_MapsOnlyAGivenTrack(long? trackId, bool mapped)
+    {
+        string arguments = FfMpeg
+            .Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", trackId)
+            .Arguments;
+
+        _ = arguments.Contains("-map 0:2 ", StringComparison.Ordinal).Should().Be(mapped);
+        _ = arguments.Contains("-map", StringComparison.Ordinal).Should().Be(mapped);
+    }
+
     [Fact]
     public void GetVerifyMediaCommand_ExitsOnError()
     {

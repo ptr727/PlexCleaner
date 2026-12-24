@@ -882,7 +882,16 @@ flowchart TD
   R6 -->|"media replaced"| RF
   R1 -->|fail| R2{"Cancelled, media replaced, or remux only?"}
   R2 -->|yes| RF
-  R2 -->|no| R3["FfMpeg re-encode to .tmp12"]
+  R2 -->|no| K0["FindDamagedTracksAsync(): FfMpeg decodes each video and audio track by itself"]
+  K0 -->|"cancelled, a tool error, or a signal"| RF
+  K0 --> K1{"A damaged track, and another video or audio track to copy?"}
+  K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the damaged tracks and copies the rest to .tmp15, Convert.ReMuxAsync(), RestoreLanguageTagsAsync()"]
+  K2 --> K3{"Re-verify Clean, and every track starts and ends within 40 ms of the original?"}
+  K3 -->|yes| R6
+  K3 -->|"no, or a step fails"| K4{"Cancelled or media replaced?"}
+  K4 -->|yes| RF
+  K4 -->|no| R3
+  K1 -->|no| R3["FfMpeg re-encode of every track to .tmp12"]
   R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreLanguageTagsAsync(), RestoreTrackFlagsAsync()"]
   R3 -->|"fail, cancelled"| RF
   R4 -->|fail| RF
@@ -927,7 +936,7 @@ A remux copies the streams into a new file, and a re-encode or deinterlace encod
 | `SetLanguage` | Attribute action | Parsing, in `TrackProps.SetLanguage()`, when the IETF tag is missing and maps from the ISO tag |
 | `SetFlags` | Attribute action | Parsing, in `TrackProps.SetFlagsFromTitle()`, when the title names a flag that is not set, as a whole word |
 | `ReMux` | Stream action | Parsing a language tag that conflicts with its IETF tag, cannot be mapped, or is invalid. Also a missing language tag beside an IETF tag, or a tag language that differs from the language tag |
-| `ReEncode` | Stream action | `FindNeedReEncode()` through `SelectMediaProps.SetActions()` |
+| `ReEncode` | Stream action | `FindNeedReEncode()` and `FindDamagedTracksAsync()` through `SelectMediaProps.SetActions()` |
 | `DeInterlace` | Stream action | `DeInterlaceAsync()` before HandBrake runs |
 
 `ClearMetadataErrors()` resets both the state and the actions of every track.
@@ -1037,7 +1046,7 @@ A step that logs its choices between tracks before its Warning wraps the inspect
 
 ### Failure-handling philosophy
 
-An **expected, recoverable** failure escalates through the standard repair tiers (detect -> surgical -> remux -> re-encode -> fail). A non-monotonic DTS that is only visible after decode stops after the remux, since a re-encode passes it only by dropping frames. A timestamp failure that remains once the surgical tier clears every demux-visible DTS also stops after the remux. An **unexpected or logic** failure (e.g. tool output that will not parse) aborts the file and stays a hard error. The bug then surfaces and gets fixed, rather than being masked by a fallback that silently mis-processes at scale.
+An **expected, recoverable** failure escalates through the standard repair tiers (detect -> surgical -> remux -> re-encode damaged tracks -> re-encode all -> fail). A non-monotonic DTS that is only visible after decode stops after the remux, since a re-encode passes it only by dropping frames. A timestamp failure that remains once the surgical tier clears every demux-visible DTS also stops after the remux. An **unexpected or logic** failure (e.g. tool output that will not parse) aborts the file and stays a hard error. The bug then surfaces and gets fixed, rather than being masked by a fallback that silently mis-processes at scale.
 
 ## Common Patterns
 

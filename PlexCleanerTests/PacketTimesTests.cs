@@ -55,6 +55,24 @@ public sealed class PacketTimesTests
     public void Matches_StartOrEndShifted_False(double first, double second, double third) =>
         Times(0.0, 1.0, 2.0).Matches(Times(first, second, third), Tolerance).Should().BeFalse();
 
+    [Theory]
+    [InlineData(-0.005, 1.995, true)]
+    [InlineData(0.0, 2.040, true)]
+    [InlineData(0.041, 2.0, false)]
+    [InlineData(0.0, 1.936, false)]
+    public void SpansMatch_ComparesStartAndEnd(double start, double end, bool matches) =>
+        Times(0.0, 0.5, 1.0, 2.0)
+            .SpansMatch(Times(start, 0.7, end), Tolerance)
+            .Should()
+            .Be(matches);
+
+    [Fact]
+    public void SpansMatch_PresentationOrderNotPacketOrder() =>
+        Times((0, 0.0, -0.08), (0, 0.16, -0.04), (0, 0.04, 0.0))
+            .SpansMatch(Times((0, 0.0, 0.0), (0, 0.04, 0.04), (0, 0.16, 0.08)), Tolerance)
+            .Should()
+            .BeTrue();
+
     [Fact]
     public void Matches_PacketMissing_False() =>
         Times(0.0, 1.0, 2.0).Matches(Times(0.0, 1.0), Tolerance).Should().BeFalse();
