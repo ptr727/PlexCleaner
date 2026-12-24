@@ -645,7 +645,7 @@ public sealed class VerifyToolErrorTests : IDisposable
     }
 
     [Fact]
-    public async Task VerifyAndRepair_TrackDecodeSignalExit_KeepsStateWithoutReEncode()
+    public async Task VerifyAndRepair_TrackDecodeSignalExit_StillReEncodesAndKeepsState()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -675,13 +675,13 @@ public sealed class VerifyToolErrorTests : IDisposable
             .Should()
             .BeFalse();
 
-        _ = ToolErrorScope.SignalCount.Should().Be(1);
+        _ = ToolErrorScope.SignalCount.Should().Be(2);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
         _ = processFile.Modified.Should().BeFalse();
-        // The verify and the first track decode, and no encode
+        // The verify, the decode of each track, and the full re-encode
         _ = (await File.ReadAllLinesAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
             .Should()
-            .HaveCount(2);
+            .HaveCount(4);
     }
 
     [Fact]

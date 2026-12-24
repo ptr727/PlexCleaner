@@ -883,10 +883,10 @@ flowchart TD
   R1 -->|fail| R2{"Cancelled, media replaced, or remux only?"}
   R2 -->|yes| RF
   R2 -->|no| K0["FindDamagedTracksAsync(): FfMpeg decodes each video and audio track by itself"]
-  K0 -->|"cancelled, a tool error, or a signal"| RF
+  K0 -->|"cancelled, or a tool error"| RF
   K0 --> K1{"A damaged track, and another video or audio track to copy?"}
   K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the damaged tracks and copies the rest to .tmp15, Convert.ReMuxAsync(), RestoreLanguageTagsAsync()"]
-  K2 --> K3{"Re-verify Clean, and every track starts and ends within 40 ms of the original?"}
+  K2 --> K3{"Re-verify Clean, and every track starts and ends within 40 ms of the original, relative to the start of the file?"}
   K3 -->|yes| R6
   K3 -->|"no, or a step fails"| K4{"Cancelled or media replaced?"}
   K4 -->|yes| RF

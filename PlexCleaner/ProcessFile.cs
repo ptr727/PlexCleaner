@@ -2893,7 +2893,7 @@ public class ProcessFile
     }
 
     // Verify stops at the first error and decodes one audio track, so decode every track by itself
-    // Returns null when a decode did not run to a verdict
+    // Returns null when a decode did not run
     private async Task<SelectMediaProps?> FindDamagedTracksAsync(
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2902,7 +2902,6 @@ public class ProcessFile
         // Selected has the ReEncode action
         // NotSelected is copied
         SelectMediaProps selectMediaProps = new(FfProbeProps, false);
-        int signals = ToolErrorScope.SignalCount;
         List<TrackProps> trackList = [.. FfProbeProps.Video, .. FfProbeProps.Audio];
         foreach (TrackProps trackProps in trackList)
         {
@@ -2912,11 +2911,7 @@ public class ProcessFile
                 killToken,
                 stopToken
             );
-            if (
-                stopToken.IsCancellationRequested
-                || verifyResult == VerifyResult.ToolError
-                || ToolErrorScope.SignalCount != signals
-            )
+            if (verifyResult == VerifyResult.ToolError)
             {
                 return null;
             }
@@ -2987,22 +2982,43 @@ public class ProcessFile
             return false;
         }
 
-        // A clean verify does not prove that a track still plays at the same time
-        if (
-            await GetPacketTimesAsync(FileInfo.FullName, killToken, stopToken) is not { } before
-            || await GetPacketTimesAsync(tempName, killToken, stopToken) is not { } after
-            || !before.SpansMatch(after, SyncToleranceSeconds)
-        )
+        if (!await TrackSpansKeptAsync(tempName, killToken, stopToken))
         {
-            Log.Information(
-                "Reencoding the damaged tracks changed the track timing : {FileName}",
-                FileInfo.FullName
-            );
             File.Delete(tempName);
             return false;
         }
 
         return ReplaceMedia(tempName);
+    }
+
+    // A clean verify does not prove that a track still plays at the same time
+    private async Task<bool> TrackSpansKeptAsync(
+        string repaired,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // A snippet is shorter than the original by design
+        if (Program.Options.TestSnippets)
+        {
+            return true;
+        }
+        if (
+            await GetPacketTimesAsync(FileInfo.FullName, killToken, stopToken) is not { } before
+            || await GetPacketTimesAsync(repaired, killToken, stopToken) is not { } after
+        )
+        {
+            return false;
+        }
+        if (!before.SpansMatch(after, SyncToleranceSeconds))
+        {
+            Log.Information(
+                "Reencoding the damaged tracks changed the track timing : {FileName}",
+                FileInfo.FullName
+            );
+            return false;
+        }
+        return true;
     }
 
     // Returns false only on cancel, the scan reports and never blocks the HandBrake run
