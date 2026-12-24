@@ -4,6 +4,7 @@ using Xunit;
 
 namespace PlexCleanerTests;
 
+[Collection("Sequential")]
 public class FfMpegVerifyCommandTests
 {
     [Theory]
@@ -82,6 +83,31 @@ public class FfMpegVerifyCommandTests
 
         _ = arguments.Contains("-map 0:2 ", StringComparison.Ordinal).Should().Be(mapped);
         _ = arguments.Contains("-map", StringComparison.Ordinal).Should().Be(mapped);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(2L, false)]
+    public void GetVerifyMediaCommand_QuickScan_LimitsOnlyTheWholeFile(long? trackId, bool limited)
+    {
+        bool quickScan = Program.Options.QuickScan;
+        try
+        {
+            Program.Options.QuickScan = false;
+            string full = FfMpeg
+                .Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", trackId)
+                .Arguments;
+            Program.Options.QuickScan = true;
+            string quick = FfMpeg
+                .Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", trackId)
+                .Arguments;
+
+            _ = (quick != full).Should().Be(limited);
+        }
+        finally
+        {
+            Program.Options.QuickScan = quickScan;
+        }
     }
 
     [Fact]

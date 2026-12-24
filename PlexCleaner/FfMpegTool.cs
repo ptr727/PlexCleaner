@@ -148,7 +148,12 @@ public partial class FfMpeg
                 .Create(toolPath)
                 // Exit on error
                 .GlobalOptions(options => options.Default().ExitOnError())
-                .InputOptions(options => options.Default().QuickScan().InputFile(fileName))
+                // A track that decodes clean by itself is copied whole, so a quick scan cannot judge it
+                .InputOptions(options =>
+                    (trackId is null ? options.Default().QuickScan() : options.Default()).InputFile(
+                        fileName
+                    )
+                )
                 // The default 1/framerate encoder time base rounds close frames onto one tick, a false non-monotonic DTS
                 // The demuxer time base keeps decoded timestamps at native precision, so only a real repeat is reported
                 .OutputOptions(options =>

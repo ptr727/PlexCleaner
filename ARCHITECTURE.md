@@ -882,7 +882,7 @@ flowchart TD
   R6 -->|"media replaced"| RF
   R1 -->|fail| R2{"Cancelled, media replaced, or remux only?"}
   R2 -->|yes| RF
-  R2 -->|no| K0["FindDamagedTracksAsync(): FfMpeg decodes each video and audio track by itself, and damaged audio also selects video other than H.264, H.265, or AV1"]
+  R2 -->|no| K0["FindDamagedTracksAsync(): FfMpeg decodes each whole video and audio track by itself, also with --quickscan, and damaged audio also selects video other than H.264, H.265, or AV1"]
   K0 -->|"cancelled, or a tool error"| RF
   K0 --> K1{"A selected track, and another video or audio track to copy?"}
   K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the selected tracks and copies the rest to .tmp15, Convert.ReMuxAsync(), RestoreLanguageTagsAsync()"]

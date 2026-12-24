@@ -784,6 +784,7 @@ Options:
     - Interlaced frame detection.
     - Closed caption detection.
     - Bitrate calculation.
+  - A repair still decodes each whole track to find the damaged ones.
   - Improves processing times, but there is some risk of missing information present in later parts of the stream.
 - `--resultsfile`:
   - Write processing results to a JSON file.

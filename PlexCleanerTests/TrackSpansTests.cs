@@ -57,6 +57,63 @@ public sealed class TrackSpansTests
             .Should()
             .BeTrue();
 
+    // The last packet starts 15 ms earlier, and the track ends 68 ms earlier
+    [Fact]
+    public void Matches_KnownEndMoved_False() =>
+        Spans((1, 0.0, 0.085), (1, 1.915, 0.085))
+            .Matches(Spans((1, 0.0, 0.032), (1, 1.900, 0.032)), Tolerance)
+            .Should()
+            .BeFalse();
+
+    [Theory]
+    [InlineData(1.95, true)]
+    [InlineData(1.90, false)]
+    public void Matches_DurationMissingInOneFile_ComparesLastPacket(double last, bool matches) =>
+        Spans((1, 0.0, 0.085), (1, 1.95, 0.085))
+            .Matches(Spans((1, 0.0, double.NaN), (1, last, double.NaN)), Tolerance)
+            .Should()
+            .Be(matches);
+
+    [Fact]
+    public void Matches_StreamsRenumbered_True() =>
+        Spans((0, 0.0, 0.04), (2, 0.5, 0.04))
+            .Matches(Spans((0, 0.0, 0.04), (1, 0.5, 0.04)), Tolerance)
+            .Should()
+            .BeTrue();
+
+    // The first file has no PTS on its reference frames, and the second has one on every frame
+    [Theory]
+    [InlineData(0.0, true)]
+    [InlineData(0.1, false)]
+    public void Matches_PtsAddedToDtsOnlyPacket_ComparesDts(double shift, bool matches)
+    {
+        TrackSpans before = Spans((1, 0.0, 0.04), (1, 1.0, 0.04));
+        TrackSpans after = Spans((1, 0.0, 0.04), (1, 1.0, 0.04));
+        foreach ((double pts, double dts) in new[] { (0.12, 0.0), (0.04, 0.04), (0.24, 0.12) })
+        {
+            before.Add(
+                new()
+                {
+                    StreamIndex = 0,
+                    PtsTime = pts == dts ? pts : double.NaN,
+                    DtsTime = dts,
+                    DurationTime = 0.04,
+                }
+            );
+            after.Add(
+                new()
+                {
+                    StreamIndex = 0,
+                    PtsTime = pts + shift,
+                    DtsTime = dts + shift,
+                    DurationTime = 0.04,
+                }
+            );
+        }
+
+        _ = before.Matches(after, Tolerance).Should().Be(matches);
+    }
+
     [Fact]
     public void Matches_PresentationOrderNotPacketOrder() =>
         Spans(0.0, 0.16, 0.04).Matches(Spans(0.0, 0.04, 0.16), Tolerance).Should().BeTrue();
