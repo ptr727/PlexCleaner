@@ -22,6 +22,19 @@ public static class Extensions
             return true;
         }
 
+        // A stopped tool run already logs that it was cancelled, so its caller logs no failure
+        public void LogErrorUnlessStopped(
+            string messageTemplate,
+            string fileName,
+            CancellationToken stopToken
+        )
+        {
+            if (!stopToken.IsCancellationRequested)
+            {
+                logger.Error(messageTemplate, fileName);
+            }
+        }
+
         public ILogger LogOverrideContext() => logger.ForContext<LogOverride>();
     }
 

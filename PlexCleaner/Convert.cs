@@ -36,7 +36,11 @@ public static class Convert
             )
         )
         {
-            Log.Error("Failed to reencode using FfMpeg : {FileName}", inputName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to reencode using FfMpeg : {FileName}",
+                inputName,
+                stopToken
+            );
             File.Delete(tempName);
             return (false, outputName);
         }
@@ -208,7 +212,11 @@ public static class Convert
             )
         )
         {
-            Log.Error("Failed to remux using MkvMerge : {FileName}", inputName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to remux using MkvMerge : {FileName}",
+                inputName,
+                stopToken
+            );
             File.Delete(tempName);
             return (false, outputName);
         }
@@ -241,7 +249,11 @@ public static class Convert
         Log.Information("Remux using MkvMerge : {FileName}", fileName);
         if (!await Tools.MkvMerge.ReMuxToMkvAsync(fileName, tempName, killToken, stopToken))
         {
-            Log.Error("Failed to remux using MkvMerge : {FileName}", fileName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to remux using MkvMerge : {FileName}",
+                fileName,
+                stopToken
+            );
             File.Delete(tempName);
             return false;
         }

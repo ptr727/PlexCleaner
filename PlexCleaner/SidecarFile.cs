@@ -593,7 +593,11 @@ public class SidecarFile
                 is not { } ffProbeJson
         )
         {
-            Log.Error("Failed to read media properties : {FileName}", _mediaFileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to read media properties : {FileName}",
+                _mediaFileInfo.FullName,
+                stopToken
+            );
             ToolInfoFailed = true;
             return false;
         }

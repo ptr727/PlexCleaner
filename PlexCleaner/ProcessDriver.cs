@@ -556,7 +556,11 @@ public static class ProcessDriver
                             is not { } ffProbeJson
                     )
                     {
-                        Log.Error("Failed to read media tool info : {FileName}", fileName);
+                        Log.Logger.LogErrorUnlessStopped(
+                            "Failed to read media tool info : {FileName}",
+                            fileName,
+                            stopToken
+                        );
                         return false;
                     }
 
