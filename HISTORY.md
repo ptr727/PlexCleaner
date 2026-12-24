@@ -26,7 +26,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Media is judged invalid when verify or repair fails, the media tools cannot read the file, or neither MkvMerge nor FFmpeg can remux it.
     - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
     - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as above.
-    - A failed verify counts only when the whole file can be read and the verify fails again. A failing disk or a lost network share makes healthy media look damaged, so such a file could be deleted before.
+    - A verify that finds damage counts only when the whole file can be read and the verify finds damage again. A verify that finds only out of order timestamps is not repeated. A failing disk or a lost network share makes healthy media look damaged, so such a file could be deleted before.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
     - A tool that reports a full disk, or a sidecar write that fails, leaves the file as it is, and the next run retries it. It was marked `ProcessFailed`, or judged invalid, before.
     - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
@@ -50,7 +50,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Each video and audio track is decoded by itself to find the damaged ones. The log names the tracks it re-encodes and the tracks it copies.
     - An audio repair still re-encodes video that is not H.264, H.265, or AV1.
     - Every track is re-encoded as before when the result does not verify clean. The same applies when the start or end of a track moves by more than 40 ms.
-  - The `process` command checks the container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`, and the original is kept.
+  - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`, and the original is kept.
     - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
     - MkvMerge drops the end of an incomplete download without a warning, so FFprobe reads the whole file once to find the damage.
     - Only damage in a Matroska or MP4 container is found. With `--quickscan` no container is checked.
