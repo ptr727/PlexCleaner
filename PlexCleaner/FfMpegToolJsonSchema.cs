@@ -41,46 +41,6 @@ public class FfMpegToolJsonSchema
         public int ClosedCaptions { get; set; }
     }
 
-    // Per-stream start and duration, used to verify a timestamp repair did not shift A/V sync
-    public class StreamTimingsProbe
-    {
-        [JsonPropertyName("streams")]
-        public List<StreamTiming> Streams { get; } = [];
-
-        public static StreamTimingsProbe FromJson(string json) =>
-            JsonSerializer.Deserialize(json, FfMpegToolJsonContext.Default.StreamTimingsProbe)
-            ?? throw new JsonException("Failed to deserialize StreamTimingsProbe");
-
-        // The MkvMerge pass drops attachments, cover art included, so only media streams are compared
-        public Dictionary<int, (double Start, double Duration)> MediaStreamTimings() =>
-            Streams
-                .Where(stream =>
-                    stream.CodecType != "attachment" && !stream.Disposition.IsAttachedPic
-                )
-                .ToDictionary(
-                    stream => stream.Index,
-                    stream => (stream.StartTime, stream.Duration)
-                );
-    }
-
-    public class StreamTiming
-    {
-        [JsonPropertyName("index")]
-        public int Index { get; set; }
-
-        [JsonPropertyName("codec_type")]
-        public string CodecType { get; set; } = string.Empty;
-
-        [JsonPropertyName("disposition")]
-        public Disposition Disposition { get; } = new();
-
-        [JsonPropertyName("start_time")]
-        public double StartTime { get; set; } = double.NaN;
-
-        [JsonPropertyName("duration")]
-        public double Duration { get; set; } = double.NaN;
-    }
-
     public class FormatInfo
     {
         [JsonPropertyName("format_name")]
@@ -172,12 +132,6 @@ public class FfMpegToolJsonSchema
 
         [JsonIgnore]
         public bool IsDescriptions => Descriptions != 0;
-
-        [JsonPropertyName("attached_pic")]
-        public int AttachedPic { get; set; }
-
-        [JsonIgnore]
-        public bool IsAttachedPic => AttachedPic != 0;
     }
 
     public class Packet
@@ -212,5 +166,4 @@ public class FfMpegToolJsonSchema
 [JsonSerializable(typeof(FfMpegToolJsonSchema.FfProbe))]
 [JsonSerializable(typeof(FfMpegToolJsonSchema.Packet))]
 [JsonSerializable(typeof(FfMpegToolJsonSchema.ClosedCaptionsProbe))]
-[JsonSerializable(typeof(FfMpegToolJsonSchema.StreamTimingsProbe))]
 internal partial class FfMpegToolJsonContext : JsonSerializerContext;

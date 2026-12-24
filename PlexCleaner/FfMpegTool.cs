@@ -439,7 +439,7 @@ public partial class FfMpeg
             // No TestSnippets: this lossless stream-copy repair must produce the full file so the
             // byte-identical gate and re-verify validate the whole file, not an unrepresentative snippet
             Command command = GetBuilder()
-                .GlobalOptions(options => options.Default())
+                .GlobalOptions(options => options.Default().CopyTimestamps())
                 .InputOptions(options => options.Default().InputFile(inputName))
                 .OutputOptions(options =>
                     options
