@@ -303,7 +303,11 @@ def compare_logs(
         except ValueError as error:
             found.append(f"{error} in the {side} run, so the track check is unverified")
     if not found:
-        undumped = [side for side, dumps in tracks.items() if not dumps]
+        undumped = [
+            side
+            for side, log in (("baseline", baseline), ("results", results))
+            if not DUMP_TRACK.search(log)
+        ]
         if undumped:
             found = [
                 f"no Debug track dump in the {' or '.join(undumped)} run, so the track check is unverified"
