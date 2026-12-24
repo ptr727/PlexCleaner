@@ -337,7 +337,7 @@ public partial class FfMpeg
             };
         }
 
-        // Encodes every video and audio track without a selection
+        // A null selection encodes every video and audio track
         public async Task<bool> ConvertToMkvAsync(
             string inputName,
             SelectMediaProps? selectMediaProps,
