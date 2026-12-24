@@ -337,46 +337,47 @@ flowchart TD
   P06 --> P07["GetMediaProps(): see Sidecar Refresh"]
   P07 --> MAIN
   subgraph MAIN["Media steps"]
-    P08["RemuxNonMkvContainer(): ReMux"] --> P09["RemuxRemoveExtraVideoTracks(): ReMux"]
-    P09 --> P10["VerifyTrackCounts()"]
-    P10 --> P11["RemoveCoverArt(): ReMux"]
-    P11 --> P12["RemoveTags(): RemoveTags"]
-    P12 --> P13["VerifyMediaInfo()"]
-    P13 --> P14["RepairMetadataErrors(): AutoRepair"]
-    P14 --> P15["RepairMatroskaStructure(): Verify"]
-    P15 --> P16["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P16 --> P17["DeInterlace(): DeInterlace"]
-    P17 --> P18["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P18 --> P19["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P19 --> P20["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P20 --> P21["RepairDefaultFlags(): SetTrackFlags"]
-    P21 --> P22["ReEncode(): ReEncode"]
-    P22 --> P23["VerifyAndRepair(): Verify, AutoRepair"]
+    P08["VerifyContainer(): Verify"] --> P09["RemuxNonMkvContainer(): ReMux"]
+    P09 --> P10["RemuxRemoveExtraVideoTracks(): ReMux"]
+    P10 --> P11["VerifyTrackCounts()"]
+    P11 --> P12["RemoveCoverArt(): ReMux"]
+    P12 --> P13["RemoveTags(): RemoveTags"]
+    P13 --> P14["VerifyMediaInfo()"]
+    P14 --> P15["RepairMetadataErrors(): AutoRepair"]
+    P15 --> P16["RepairMatroskaStructure(): Verify"]
+    P16 --> P17["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P17 --> P18["DeInterlace(): DeInterlace"]
+    P18 --> P19["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P19 --> P20["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P20 --> P21["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P21 --> P22["RepairDefaultFlags(): SetTrackFlags"]
+    P22 --> P23["ReEncode(): ReEncode"]
+    P23 --> P24["VerifyAndRepair(): Verify, AutoRepair"]
   end
-  P23 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
+  P24 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
   G6 -->|yes| CLEAN
-  G6 -->|no| P34
+  G6 -->|no| P35
   subgraph CLEAN["Cleanup re-run"]
-    P24["DeInterlaceAfterRepair(): DeInterlace"] --> P25["RemoveCoverArt(): ReMux"]
-    P25 --> P26["RemoveTags(): RemoveTags"]
-    P26 --> P27["RepairMetadataErrors(): AutoRepair"]
-    P27 --> P28["RepairMatroskaStructure(): Verify"]
-    P28 --> P29["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P29 --> P30["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P30 --> P31["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P31 --> P32["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P32 --> P33["RepairDefaultFlags(): SetTrackFlags"]
+    P25["DeInterlaceAfterRepair(): DeInterlace"] --> P26["RemoveCoverArt(): ReMux"]
+    P26 --> P27["RemoveTags(): RemoveTags"]
+    P27 --> P28["RepairMetadataErrors(): AutoRepair"]
+    P28 --> P29["RepairMatroskaStructure(): Verify"]
+    P29 --> P30["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P30 --> P31["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P31 --> P32["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P32 --> P33["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P33 --> P34["RepairDefaultFlags(): SetTrackFlags"]
   end
-  P33 --> P34["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
-  P34 --> P35["VerifyMediaInfo()"]
-  P35 --> OK(["Result true"])
+  P34 --> P35["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
+  P35 --> P36["VerifyMediaInfo()"]
+  P36 --> OK(["Result true"])
   P03 -.->|"false or cancel"| AB
   P06 -.->|false| AB
   P07 -.->|"false or cancel"| AB
   MAIN -.->|"any step false or cancel"| AB
   CLEAN -.->|"any step false or cancel"| AB
-  P34 -.->|"false or cancel"| AB
-  P35 -.->|false| AB
+  P35 -.->|"false or cancel"| AB
+  P36 -.->|false| AB
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])

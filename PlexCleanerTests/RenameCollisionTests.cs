@@ -326,6 +326,8 @@ public sealed class RenameCollisionTests : IDisposable
         string mediaFile = CreateFile("name.avi");
         string outputFile = Path.ChangeExtension(mediaFile, ".mkv");
 
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 0\n");
+
         // The fake writes its output and a newcomer at the output name, after the collision check
         FakeTools.WriteScript(
             Tools.MkvMerge.GetToolPath(),

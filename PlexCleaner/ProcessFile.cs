@@ -38,6 +38,7 @@ public class ProcessFile
 
     // Null until a step's first call reads what an earlier run left, a later call follows this run
     private bool? _coverArtRemains;
+    private bool _containerVerified;
     private bool? _trackFlagsDoNotStick;
 
     public ProcessFile(string mediaFile)
@@ -235,6 +236,11 @@ public class ProcessFile
         // ReMux the file
         Log.Information("Remux file matched by extension : {FileName}", FileInfo.FullName);
         if (IsRenameCollision(Path.ChangeExtension(FileInfo.FullName, ".mkv")))
+        {
+            return false;
+        }
+
+        if (conditional && !await VerifyContainerAsync(killToken, stopToken))
         {
             return false;
         }
@@ -583,7 +589,12 @@ public class ProcessFile
         _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
         _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;
         SetInvalid("Verify failed");
-        _ = await SaveStateAsync(killToken, stopToken);
+
+        // Only an MKV file has a sidecar
+        if (SidecarFile.IsMkvFile(FileInfo))
+        {
+            _ = await SaveStateAsync(killToken, stopToken);
+        }
 
         // Always returns false to signal the repair did not succeed
         return false;
@@ -2287,6 +2298,37 @@ public class ProcessFile
         return (_lastVerifyResult == VerifyResult.Clean, canRepair);
     }
 
+    // Runs before the first rewrite, since MkvMerge and FfMpeg drop a damaged part and exit clean
+    public async Task<bool> VerifyContainerAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // Conditional
+        // A quick scan reads only the start of the file
+        if (
+            _containerVerified
+            || !Program.Config.ProcessOptions.Verify
+            || Program.Options.QuickScan
+            || _sidecarFile.State.HasFlag(SidecarFile.StatesType.Verified)
+        )
+        {
+            return true;
+        }
+
+        VerifyResult verifyResult = await Tools.FfProbe.VerifyContainerAsync(
+            FileInfo.FullName,
+            killToken,
+            stopToken
+        );
+        _containerVerified = verifyResult == VerifyResult.Clean;
+
+        // The next run scans a file again that a signal or a tool error left unchecked
+        return verifyResult == VerifyResult.ContainerError && ToolErrorScope.SignalCount == 0
+            ? await SetVerifyFailedAsync("container damage", killToken, stopToken)
+            : _containerVerified;
+    }
+
     private async Task<VerifyResult> VerifySubtitlesAsync(
         CancellationToken killToken,
         CancellationToken stopToken
@@ -3246,6 +3288,7 @@ public class ProcessFile
                 // Detected non-monotonic DTS, run the timestamp repair ladder
                 return await RepairTimestampsAndSetStateAsync(killToken, stopToken);
             case VerifyResult.SubtitleError:
+            case VerifyResult.ContainerError:
             case VerifyResult.DecodeError:
                 // Genuine decode corruption, not repairable here, leave the state unchanged
                 return true;

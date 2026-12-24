@@ -744,6 +744,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 - Re-multiplex the media file if required to fix inconsistencies.
   - `ReMux`
 - Verify the media container and stream integrity.
+  - A file whose container is damaged or cut off fails before any step rewrites it, and the original is kept.
   - Every audio and subtitle track that remains is checked. A file with a damaged subtitle track fails without a repair.
   - `MaximumBitrate`, `Verify`
 - If verification fails, attempt automatic repair.

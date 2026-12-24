@@ -489,13 +489,13 @@ public abstract partial class MediaTool
     protected async Task<VerifyResult> ExecuteVerifyAsync(
         Command command,
         string fileName,
-        bool subtitles,
+        VerifyResult failure,
         CancellationToken killToken,
         CancellationToken stopToken,
         [CallerMemberName] string operation = ""
     )
     {
-        VerifyClassifier.Accumulator classifier = new(subtitles);
+        VerifyClassifier.Accumulator classifier = new(failure);
         Metrics.OpStarted(Metrics.Operation.Verify);
         if (
             await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken, operation)
@@ -514,7 +514,6 @@ public abstract partial class MediaTool
         }
 
         // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
-        VerifyResult failure = subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError;
         VerifyResult verifyResult = exitCode == 0 ? classifier.Result : failure;
         if (verifyResult == failure)
         {

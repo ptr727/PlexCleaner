@@ -201,7 +201,7 @@ public partial class FfMpeg
             ExecuteVerifyAsync(
                 GetVerifyMediaCommand(GetToolPath(), fileName, audioTracks),
                 fileName,
-                false,
+                VerifyResult.DecodeError,
                 killToken,
                 stopToken
             );
@@ -215,7 +215,7 @@ public partial class FfMpeg
             ExecuteVerifyAsync(
                 GetVerifyTrackCommand(GetToolPath(), fileName, trackId),
                 fileName,
-                false,
+                VerifyResult.DecodeError,
                 killToken,
                 stopToken
             );

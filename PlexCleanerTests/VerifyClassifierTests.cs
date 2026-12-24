@@ -35,7 +35,7 @@ public class VerifyClassifierTests
     [Fact]
     public void Summary_NoJudgedLine_IsTheLastIgnoredLine()
     {
-        VerifyClassifier.Accumulator accumulator = new(true);
+        VerifyClassifier.Accumulator accumulator = new(VerifyResult.SubtitleError);
         accumulator.Add("[matroska @ 0x1] first");
         accumulator.Add("[matroska @ 0x1] second");
         _ = accumulator.Result.Should().Be(VerifyResult.Clean);
@@ -100,13 +100,31 @@ public class VerifyClassifierTests
     {
         VerifyClassifier.Accumulator media = new();
         media.Add(line);
-        VerifyClassifier.Accumulator subtitles = new(true);
+        VerifyClassifier.Accumulator subtitles = new(VerifyResult.SubtitleError);
         subtitles.Add(line);
 
         _ = media.Result.Should().Be(subtitle ? VerifyResult.Clean : VerifyResult.DecodeError);
         _ = subtitles
             .Result.Should()
             .Be(subtitle ? VerifyResult.SubtitleError : VerifyResult.Clean);
+    }
+
+    [Theory]
+    [InlineData("[matroska,webm @ 0x55ce] File ended prematurely", true)]
+    [InlineData(
+        "[matroska,webm @ 0x55ce] 0x00 at pos 48247280 (0x2e031f0) invalid as first byte of an EBML number",
+        true
+    )]
+    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] stream 0, offset 0x150: partial file", true)]
+    [InlineData("[h264 @ 0x5f38] Invalid NAL unit size (0 > 8772).", false)]
+    [InlineData("[ac3 @ 0x5f38] expacc 125 is out-of-range", false)]
+    public void Accumulator_Container_JudgesOnlyDemuxerLines(string line, bool damaged)
+    {
+        VerifyClassifier.Accumulator container = new(VerifyResult.ContainerError);
+        container.Add(line);
+        _ = container
+            .Result.Should()
+            .Be(damaged ? VerifyResult.ContainerError : VerifyResult.Clean);
     }
 
     [Fact]

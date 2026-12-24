@@ -153,6 +153,107 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.Count.Should().Be(count);
     }
 
+    [Theory]
+    [InlineData("exit 0", SidecarFile.StatesType.None, true, SidecarFile.StatesType.None, 1)]
+    [InlineData(
+        "echo '[matroska,webm @ 0x1] File ended prematurely' >&2",
+        SidecarFile.StatesType.None,
+        false,
+        SidecarFile.StatesType.VerifyFailed,
+        1
+    )]
+    [InlineData("kill -9 $$", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
+    [InlineData(
+        "exit 1",
+        SidecarFile.StatesType.Verified,
+        true,
+        SidecarFile.StatesType.Verified,
+        0
+    )]
+    public async Task VerifyContainer_FailsADamagedFileOnce(
+        string script,
+        SidecarFile.StatesType state,
+        bool passes,
+        SidecarFile.StatesType expected,
+        int runs
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory, state);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        string ffProbe = Tools.FfProbe.GetToolPath();
+        FakeTools.WriteScript(ffProbe, $"echo run >> \"$0.runs\"\n{script}\n");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        // A clean container is scanned once, and an unjudged one again
+        bool first = await VerifyContainerAsync(processFile);
+        if (expected != SidecarFile.StatesType.VerifyFailed)
+        {
+            _ = await VerifyContainerAsync(processFile);
+        }
+
+        _ = first.Should().Be(passes);
+        _ = processFile.State.Should().Be(expected);
+        _ = FakeTools
+            .ReadSidecarState(SidecarFile.GetSidecarName(mediaFile))
+            .Should()
+            .Be((int)expected);
+        string runFile = $"{ffProbe}.runs";
+        string[] lines = File.Exists(runFile)
+            ? await File.ReadAllLinesAsync(runFile, TestContext.Current.CancellationToken)
+            : [];
+        _ = lines.Should().HaveCount(runs);
+    }
+
+    private static Task<bool> VerifyContainerAsync(ProcessFile processFile) =>
+        processFile.VerifyContainerAsync(
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+    // MkvMerge drops the end of a file that is cut off and exits clean
+    [Fact]
+    public async Task ProcessFile_DamagedContainer_IsNotRemuxed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        bool reMux = Program.Config.ProcessOptions.ReMux;
+        Program.Config.ProcessOptions.ReMux = true;
+        Program.Config.VerifyOptions.DeleteInvalidFiles = false;
+        try
+        {
+            string mediaFile = CreateFile("name.mp4");
+            string mkvMerge = Tools.MkvMerge.GetToolPath();
+            FakeTools.WriteScript(mkvMerge, "echo run > \"$0.run\"\n");
+            FakeTools.WriteScript(
+                Tools.FfProbe.GetToolPath(),
+                "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 0, offset 0x150: partial file' >&2\n"
+            );
+
+            ProcessFileResult fileResult = await Process.ProcessFileAsync(
+                mediaFile,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            );
+
+            _ = fileResult.Result.Should().BeFalse();
+            _ = fileResult.State.Should().HaveFlag(SidecarFile.StatesType.VerifyFailed);
+            _ = File.Exists($"{mkvMerge}.run").Should().BeFalse();
+            _ = Directory.GetFiles(_directory, "name.*").Should().Equal(mediaFile);
+        }
+        finally
+        {
+            Program.Config.ProcessOptions.ReMux = reMux;
+        }
+    }
+
     // The verify reads the old file while another program replaces it
     [Fact]
     public async Task VerifyAndRepair_MediaReplacedDuringVerify_IsNotSavedAsVerified()

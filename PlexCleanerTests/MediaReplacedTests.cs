@@ -221,6 +221,7 @@ public sealed class MediaReplacedTests : IDisposable
         await File.WriteAllTextAsync(mediaFile, "old", TestContext.Current.CancellationToken);
         WriteReplacingMkvMerge(mediaFile, exitCode);
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 1\n");
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 0\n");
         ProcessFile processFile = new(mediaFile);
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
 
