@@ -663,7 +663,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            "echo >> \"$0.step\"\ncase \"$*\" in *\"-map 0:\"*) kill -9 $$ ;; esac\nexit 183\n"
+            "echo >> \"$0.step\"\ncase \"$*\" in *\"-map 0:\"[0-9]*) kill -9 $$ ;; esac\nexit 183\n"
         );
 
         _ = (
@@ -682,6 +682,64 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = (await File.ReadAllLinesAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
             .Should()
             .HaveCount(4);
+    }
+
+    [Theory]
+    [InlineData(
+        "echo '[pgssub @ 0x1] Unknown subtitle segment type 0x78, length 9' >&2",
+        true,
+        SidecarFile.StatesType.VerifyFailed,
+        true
+    )]
+    [InlineData("kill -9 $$", true, SidecarFile.StatesType.None, false)]
+    [InlineData("exit 0", false, SidecarFile.StatesType.None, false)]
+    public async Task VerifyAndRepair_SubtitleVerifyFails_FailsWithoutARepair(
+        string ffProbe,
+        bool executable,
+        SidecarFile.StatesType state,
+        bool deleted
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        processFile.FfProbeProps.Subtitle.Add(new SubtitleProps(processFile.FfProbeProps));
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), ffProbe + "\n", executable);
+        string ffMpeg = Tools.FfMpeg.GetToolPath();
+        FakeTools.WriteScript(ffMpeg, "touch \"$0.ran\"\n");
+        string mkvMerge = Tools.MkvMerge.GetToolPath();
+        FakeTools.WriteScript(mkvMerge, "touch \"$0.ran\"\n");
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = processFile.State.Should().Be(state);
+        _ = File.Exists(ffMpeg + ".ran").Should().BeFalse();
+        _ = File.Exists(mkvMerge + ".ran").Should().BeFalse();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyAndRepairAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .Be(deleted);
     }
 
     [Fact]
@@ -1423,9 +1481,17 @@ public sealed class VerifyToolErrorTests : IDisposable
     public async Task RepairTimestamps_ToolError_KeepsFiles()
     {
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
-        string mediaFile = CreateFile("name.mkv");
-        string sidecarFile = CreateFile("name.PlexCleaner");
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        string sidecarFile = Path.ChangeExtension(mediaFile, ".PlexCleaner");
         ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
 
         _ = (
             await processFile.RepairTimestampsAsync(

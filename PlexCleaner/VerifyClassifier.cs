@@ -10,6 +10,12 @@ internal static partial class VerifyClassifier
         "non monotonically increasing dts to muxer",
     ];
 
+    // FfMpeg names the decoder that logs a line, and probing decodes subtitles in every run
+    [GeneratedRegex(
+        @"^\[(ass|cc_dec|dvbsub|dvdsub|libzvbi_teletextdec|mov_text|pgssub|srt|ssa|subrip|text|webvtt|xsub) @ "
+    )]
+    private static partial Regex SubtitleDecoderRegex();
+
     // Mask pointer addresses and standalone numbers so lines differing only by those collapse to one
     // key; word boundaries keep digits inside identifiers like h264 or mpeg2 so distinct codecs stay apart
     [GeneratedRegex(@"0x[0-9a-fA-F]+|\b[0-9]+\b")]
@@ -30,7 +36,8 @@ internal static partial class VerifyClassifier
         return accumulator.Result;
     }
 
-    public sealed class Accumulator
+    // Judges either the subtitle decoder lines or all others
+    public sealed class Accumulator(bool subtitles = false)
     {
         // Backstop against a pathological file with many distinct error types
         private const int MaxErrorLines = 50;
@@ -46,7 +53,7 @@ internal static partial class VerifyClassifier
         public IReadOnlyList<string> Errors => _errors;
 
         public VerifyResult Result =>
-            HasErrors ? VerifyResult.DecodeError
+            HasErrors ? (subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError)
             : _timestamp ? VerifyResult.TimestampOnly
             : VerifyResult.Clean;
 
@@ -54,6 +61,11 @@ internal static partial class VerifyClassifier
         {
             line = line.Trim();
             if (line.Length == 0)
+            {
+                return;
+            }
+
+            if (SubtitleDecoderRegex().IsMatch(line) != subtitles)
             {
                 return;
             }

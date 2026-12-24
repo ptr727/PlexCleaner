@@ -828,7 +828,11 @@ The encoder output can still match the selection, so the `process` command does 
 
 ### Verify and Repair
 
-`VerifyAndRepairAsync()` verifies the media streams with FfMpeg and repairs what fails. `VerifyClassifier` reads the FfMpeg error output. A non-monotonic DTS line alone yields `TimestampOnly`, any other error line or a non-zero exit yields `DecodeError`, and no line yields `Clean`. A run a signal terminates also yields `DecodeError`, so the repair ladder still runs. Outside Windows, the file is never deleted on it. Outside Windows, a failed or skipped repair after such a run also leaves the state unchanged, so the next run verifies the file again. An FfMpeg run that fails to launch, is cancelled, or whose execution throws yields `ToolError`, which leaves the media unchecked. On the first verify the file then fails with its state unchanged. A repair also leaves the state unchanged when it fails while any of its tool runs did not run to a result. Such a run fails to launch, is cancelled, throws, or is terminated by a signal outside Windows. The next run then repairs again, so a repair tool that crashes on the same input repeats the repair on every run.
+`VerifyAndRepairAsync()` verifies every track of the file and repairs what fails. It runs after `RemoveUnwantedLanguageTracksAsync()` and `RemoveDuplicateTracksAsync()`, so in the `process` command it reads only the tracks that stay.
+
+`VerifySubtitlesAsync()` runs first. FfProbe decodes every subtitle track with `-count_frames`, and an error line from a subtitle decoder yields `SubtitleError`. No repair step fixes a subtitle, so the file fails with `VerifyFailed` and no repair runs. The check covers only whether a track decodes, never what its text says. FfMpeg is not used here, since its null muxer reports false timestamp errors for PGS tracks.
+
+`VerifyMediaStreamsAsync()` then decodes the video track and every audio track with FfMpeg. `VerifyClassifier` reads the FfMpeg error output and ignores the subtitle decoder lines, which FfMpeg logs while it probes the file. A non-monotonic DTS line alone yields `TimestampOnly`, any other error line or a non-zero exit yields `DecodeError`, and no line yields `Clean`. A run a signal terminates also yields `DecodeError`, so the repair ladder still runs. Outside Windows, the file is never deleted on it. Outside Windows, a failed or skipped repair after such a run also leaves the state unchanged, so the next run verifies the file again. An FfMpeg run that fails to launch, is cancelled, or whose execution throws yields `ToolError`, which leaves the media unchecked. On the first verify the file then fails with its state unchanged. A repair also leaves the state unchanged when it fails while any of its tool runs did not run to a result. Such a run fails to launch, is cancelled, throws, or is terminated by a signal outside Windows. The next run then repairs again, so a repair tool that crashes on the same input repeats the repair on every run.
 
 ```mermaid
 flowchart TD
@@ -842,7 +846,10 @@ flowchart TD
   V4 -->|fail| NOREP
   V4 --> V5["VerifyHdrProfile(): warns only"]
   V5 --> V6["VerifyBitrateAsync(): MaximumBitrate, skipped with --quickscan, sets or clears BitrateExceeded"]
-  V6 --> V7["VerifyMediaStreamsAsync(): FfMpeg decode"]
+  V6 --> VS["VerifySubtitlesAsync(): FfProbe decode, skipped with no subtitle track"]
+  VS -->|SubtitleError| NOREP
+  VS -->|"ToolError, FfProbe did not launch, was cancelled, or threw"| TE
+  VS -->|Clean| V7["VerifyMediaStreamsAsync(): FfMpeg decode of the video and every audio track"]
   V7 -->|Clean| PASS
   V7 -->|"TimestampOnly, or DecodeError including any non-zero exit"| REP["Verify fails, repair possible"]
   V7 -->|"ToolError, FfMpeg did not launch, was cancelled, or threw"| TE["Verify fails, the media unchecked"]

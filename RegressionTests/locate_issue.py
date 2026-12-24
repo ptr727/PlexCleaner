@@ -49,8 +49,8 @@ def sh(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-# PlexCleaner's exact VerifyMedia args (no -map: default stream selection; -xerror aborts on first
-# error). stats is -nostats for a plain reproduction check, -stats for timestamped locating.
+# PlexCleaner's exact VerifyMedia args, where -xerror aborts on the first error.
+# The stats value is -nostats for a plain reproduction check, -stats for timestamped locating.
 def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
     return [
         "-nostdin",
@@ -69,6 +69,10 @@ def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
         "2G",
         "-i",
         input_path,
+        "-map",
+        "0:V",
+        "-map",
+        "0:a?",
         "-max_muxing_queue_size",
         "1024",
         "-enc_time_base:v",

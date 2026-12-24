@@ -157,7 +157,12 @@ public partial class FfMpeg
                 // The default 1/framerate encoder time base rounds close frames onto one tick, a false non-monotonic DTS
                 // The demuxer time base keeps decoded timestamps at native precision, so only a real repeat is reported
                 .OutputOptions(options =>
-                    (trackId is { } id ? options.Map($"0:{id}") : options)
+                    (
+                        trackId is { } id
+                            ? options.Map($"0:{id}")
+                            // The capital V leaves out cover art
+                            : options.Map("0:V").Map("0:a?")
+                    )
                         .Default()
                         .EncoderTimeBaseVideo("demux")
                         .NullOutput()

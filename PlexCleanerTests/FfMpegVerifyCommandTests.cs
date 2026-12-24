@@ -75,14 +75,17 @@ public class FfMpegVerifyCommandTests
     [Theory]
     [InlineData(null, false)]
     [InlineData(2L, true)]
-    public void GetVerifyMediaCommand_MapsOnlyAGivenTrack(long? trackId, bool mapped)
+    public void GetVerifyMediaCommand_MapsAGivenTrackOrVideoAndAllAudio(long? trackId, bool mapped)
     {
         string arguments = FfMpeg
             .Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", trackId)
             .Arguments;
 
         _ = arguments.Contains("-map 0:2 ", StringComparison.Ordinal).Should().Be(mapped);
-        _ = arguments.Contains("-map", StringComparison.Ordinal).Should().Be(mapped);
+        _ = arguments
+            .Contains("-map 0:V -map 0:a? ", StringComparison.Ordinal)
+            .Should()
+            .Be(!mapped);
     }
 
     [Theory]
@@ -109,6 +112,14 @@ public class FfMpegVerifyCommandTests
             Program.Options.QuickScan = quickScan;
         }
     }
+
+    [Fact]
+    public void GetVerifySubtitlesCommand_DecodesEverySubtitleTrack() =>
+        _ = FfProbe
+            .Tool.GetVerifySubtitlesCommand("ffprobe", "media.mkv")
+            .Arguments.Should()
+            .Contain("-loglevel error -select_streams s -count_frames")
+            .And.NotContain("-read_intervals");
 
     [Fact]
     public void GetVerifyMediaCommand_ExitsOnError()

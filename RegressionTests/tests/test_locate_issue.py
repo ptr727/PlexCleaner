@@ -19,6 +19,7 @@ class LocateIssueTests(unittest.TestCase):
         self.assertIn("-stats", args)
         self.assertEqual(args[args.index("-i") + 1], "/in.mkv")
         self.assertEqual(args[-2:], ["null", "-"])
+        self.assertIn("0:a?", args)
 
     def test_region_window(self) -> None:
         self.assertEqual(locate_issue.region_window(205.7, 40, False), (165, 245))

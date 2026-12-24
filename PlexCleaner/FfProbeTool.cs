@@ -305,6 +305,62 @@ public partial class FfProbe
             return true;
         }
 
+        internal static Command GetVerifySubtitlesCommand(string toolPath, string fileName) =>
+            Builder
+                .Create(toolPath)
+                .GlobalOptions(options => options.Default().HideBanner().LogLevelError())
+                // Counting frames decodes the selected tracks
+                .FfProbeOptions(options =>
+                    options
+                        .SeekStop(
+                            Program.Options.QuickScan ? Program.QuickScanTimeSpan : TimeSpan.Zero
+                        )
+                        .SelectStreams("s")
+                        .CountFrames()
+                        .ShowEntries("stream=index")
+                        .InputFile(fileName)
+                )
+                .Build();
+
+        public async Task<VerifyResult> VerifySubtitlesAsync(
+            string fileName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
+        {
+            Command command = GetVerifySubtitlesCommand(GetToolPath(), fileName);
+            VerifyClassifier.Accumulator classifier = new(true);
+            Metrics.OpStarted(Metrics.Operation.Verify);
+            if (
+                await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken)
+                is not { } exitCode
+            )
+            {
+                Metrics.OpAborted(Metrics.Operation.Verify);
+                return VerifyResult.ToolError;
+            }
+            Metrics.OpCompleted(Metrics.Operation.Verify);
+
+            // Any other non-zero exit is a file that FfProbe cannot read, which the media verify judges
+            VerifyResult verifyResult = classifier.Result;
+            if (EndedBySignal(exitCode))
+            {
+                ToolErrorScope.RecordSignal();
+                verifyResult = VerifyResult.SubtitleError;
+            }
+            if (verifyResult == VerifyResult.SubtitleError)
+            {
+                _ = LogFailedExecution(
+                    exitCode,
+                    CleanForLog(string.Join(" | ", classifier.Errors)),
+                    fileName,
+                    nameof(VerifySubtitlesAsync),
+                    stopToken
+                );
+            }
+            return verifyResult;
+        }
+
         public async Task<MediaProps?> GetMediaPropsAsync(
             string fileName,
             CancellationToken killToken,

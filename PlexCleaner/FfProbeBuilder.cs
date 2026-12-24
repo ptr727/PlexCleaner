@@ -56,6 +56,8 @@ public partial class FfProbe
 
         public FfProbeOptions ShowFormat() => Add("-show_format");
 
+        public FfProbeOptions CountFrames() => Add("-count_frames");
+
         public FfProbeOptions AnalyzeFrames() => Add("-analyze_frames");
 
         public FfProbeOptions SelectStreams() => Add("-select_streams");

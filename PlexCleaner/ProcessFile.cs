@@ -2272,12 +2272,53 @@ public class ProcessFile
         // Verify bitrate, sets or clears the BitrateExceeded state
         _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
 
+        // Verify the subtitle tracks first, a file with a damaged one fails whatever a repair does
+        _lastVerifyResult = await VerifySubtitlesAsync(killToken, stopToken);
+        if (_lastVerifyResult != VerifyResult.Clean)
+        {
+            return (false, canRepair);
+        }
+
         // Verify media streams, VerifyAndRepairAsync() stops on a tool error before it reads canRepair
         canRepair = true;
         _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
 
         // Deterministic: pass only when clean, a timestamp-only or decode result is a repairable failure
         return (_lastVerifyResult == VerifyResult.Clean, canRepair);
+    }
+
+    private async Task<VerifyResult> VerifySubtitlesAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        if (FfProbeProps.Subtitle.Count == 0)
+        {
+            return VerifyResult.Clean;
+        }
+
+        VerifyResult verifyResult = await Tools.FfProbe.VerifySubtitlesAsync(
+            FileInfo.FullName,
+            killToken,
+            stopToken
+        );
+        if (verifyResult == VerifyResult.SubtitleError)
+        {
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to verify subtitle tracks : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
+        }
+        else if (verifyResult == VerifyResult.ToolError)
+        {
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to run subtitle verification : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
+        }
+        return verifyResult;
     }
 
     public static async Task<VerifyResult> VerifyMediaStreamsAsync(
@@ -2500,7 +2541,7 @@ public class ProcessFile
             }
 
             // A VerifyFailed carried in from an earlier run returns no verdict from this run
-            if (canRepair)
+            if (canRepair || _lastVerifyResult == VerifyResult.SubtitleError)
             {
                 SetInvalid("Verify failed");
             }
@@ -3178,7 +3219,11 @@ public class ProcessFile
         }
 
         // Classify the current verify state
-        _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
+        _lastVerifyResult = await VerifySubtitlesAsync(killToken, stopToken);
+        if (_lastVerifyResult == VerifyResult.Clean)
+        {
+            _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
+        }
 
         // Cancel requested
         if (stopToken.IsCancellationRequested)
@@ -3199,6 +3244,7 @@ public class ProcessFile
             case VerifyResult.TimestampOnly:
                 // Detected non-monotonic DTS, run the timestamp repair ladder
                 return await RepairTimestampsAndSetStateAsync(killToken, stopToken);
+            case VerifyResult.SubtitleError:
             case VerifyResult.DecodeError:
                 // Genuine decode corruption, not repairable here, leave the state unchanged
                 return true;
