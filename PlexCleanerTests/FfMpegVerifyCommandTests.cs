@@ -131,6 +131,14 @@ public class FfMpegVerifyCommandTests
             .Contain("-loglevel error -select_streams s -count_frames")
             .And.NotContain("-read_intervals");
 
+    // The container check matches the level prefix, so a run without it finds no damage
+    [Fact]
+    public void GetVerifyContainerCommand_CountsPacketsWithLevelPrefix() =>
+        _ = FfProbe
+            .Tool.GetVerifyContainerCommand("ffprobe", "media.mkv")
+            .Arguments.Should()
+            .Contain("-loglevel level+warning -count_packets");
+
     [Fact]
     public void GetVerifyMediaCommand_ExitsOnError()
     {
