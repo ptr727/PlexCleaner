@@ -5,6 +5,16 @@ namespace PlexCleaner;
 
 internal static class Metrics
 {
+    internal enum Operation
+    {
+        CaptionScan,
+        BitrateScan,
+        InterlaceScan,
+        Verify,
+        ReEncode,
+        DeInterlace,
+    }
+
     private static readonly Meter s_meter = new("PlexCleaner.Process");
 
     // Cumulative for the process lifetime, not reset between runs.
@@ -51,6 +61,11 @@ internal static class Metrics
     private static long s_runInflight;
     private static long s_runStartTimestamp;
 
+    private static readonly long[] s_runOperations = new long[Enum.GetValues<Operation>().Length];
+
+    // Set only while folders are monitored, since no other command has a queue.
+    private static Func<int>? s_pendingFolders;
+
     // The current file's size, set in the file's flow so OpStarted and OpCompleted can weight by it.
     private static readonly AsyncLocal<long> s_currentFileSize = new();
 
@@ -75,6 +90,15 @@ internal static class Metrics
             tool => new KeyValuePair<string, object?>("tool", tool.ToString())
         );
 
+    private static readonly KeyValuePair<string, object?>[] s_operationTags =
+    [
+        .. Enum.GetValues<Operation>()
+            .Select(operation => new KeyValuePair<string, object?>(
+                "operation",
+                operation.ToString()
+            )),
+    ];
+
     static Metrics()
     {
         _ = s_meter.CreateObservableGauge(
@@ -86,6 +110,16 @@ internal static class Metrics
             "plexcleaner.files.inflight",
             () => Interlocked.Read(ref s_runInflight),
             description: "Files currently processing"
+        );
+        _ = s_meter.CreateObservableGauge(
+            "plexcleaner.operations.inflight",
+            MeasureOperations,
+            description: "Heavy operations currently running, tagged by operation"
+        );
+        _ = s_meter.CreateObservableGauge(
+            "plexcleaner.monitor.folders.pending",
+            MeasurePendingFolders,
+            description: "Changed folders waiting to be processed, in monitor mode"
         );
         _ = s_meter.CreateObservableGauge(
             "plexcleaner.threads.configured",
@@ -131,6 +165,10 @@ internal static class Metrics
         _ = Interlocked.Exchange(ref s_runWorkTotal, 0);
         _ = Interlocked.Exchange(ref s_runWorkCompleted, 0);
         _ = Interlocked.Exchange(ref s_runInflight, 0);
+        for (int i = 0; i < s_runOperations.Length; i++)
+        {
+            _ = Interlocked.Exchange(ref s_runOperations[i], 0);
+        }
         _ = Interlocked.Exchange(ref s_runStartTimestamp, Stopwatch.GetTimestamp());
     }
 
@@ -147,16 +185,30 @@ internal static class Metrics
     }
 
     // A heavy full-file operation started, count the current file's size as work to do.
-    internal static void OpStarted() =>
-        Interlocked.Add(ref s_runWorkTotal, s_currentFileSize.Value);
+    internal static void OpStarted(Operation operation)
+    {
+        _ = Interlocked.Increment(ref s_runOperations[(int)operation]);
+        _ = Interlocked.Add(ref s_runWorkTotal, s_currentFileSize.Value);
+    }
 
     // The heavy operation finished, count the same size as work done.
-    internal static void OpCompleted() =>
-        Interlocked.Add(ref s_runWorkCompleted, s_currentFileSize.Value);
+    internal static void OpCompleted(Operation operation)
+    {
+        _ = Interlocked.Decrement(ref s_runOperations[(int)operation]);
+        _ = Interlocked.Add(ref s_runWorkCompleted, s_currentFileSize.Value);
+    }
 
     // The heavy operation never ran, roll its size back out of the total so progress can still converge.
-    internal static void OpAborted() =>
-        Interlocked.Add(ref s_runWorkTotal, -s_currentFileSize.Value);
+    internal static void OpAborted(Operation operation)
+    {
+        _ = Interlocked.Decrement(ref s_runOperations[(int)operation]);
+        _ = Interlocked.Add(ref s_runWorkTotal, -s_currentFileSize.Value);
+    }
+
+    internal static void MonitorStarted(Func<int> pendingFolders) =>
+        Volatile.Write(ref s_pendingFolders, pendingFolders);
+
+    internal static void MonitorStopped() => Volatile.Write(ref s_pendingFolders, null);
 
     internal static void FileCompleted(TimeSpan wall)
     {
@@ -213,6 +265,16 @@ internal static class Metrics
         double eta = elapsed * (1.0 - ratio) / ratio;
         return double.IsFinite(eta) ? eta : null;
     }
+
+    private static IEnumerable<Measurement<long>> MeasureOperations() =>
+        s_operationTags.Select(
+            (tag, index) => new Measurement<long>(Interlocked.Read(ref s_runOperations[index]), tag)
+        );
+
+    private static IEnumerable<Measurement<int>> MeasurePendingFolders() =>
+        Volatile.Read(ref s_pendingFolders) is { } pendingFolders
+            ? [new Measurement<int>(pendingFolders())]
+            : [];
 
     private static IEnumerable<Measurement<double>> Measure(double? value) =>
         value is { } measured ? [new Measurement<double>(measured)] : [];

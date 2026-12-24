@@ -34,12 +34,15 @@ public class Monitor
         CancellationToken stopToken
     )
     {
+        // Read without the lock, since a slow disk can hold it while the files in a folder are checked
+        Metrics.MonitorStarted(() => _watchFolders.Count);
         try
         {
             return await WatchFoldersAsync(folders, killToken, stopToken);
         }
         finally
         {
+            Metrics.MonitorStopped();
             _watcher.ForEach(item =>
             {
                 item.EnableRaisingEvents = false;

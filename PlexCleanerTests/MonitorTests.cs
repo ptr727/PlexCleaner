@@ -564,6 +564,32 @@ public sealed class MonitorTests : IDisposable
         _ = (await monitorTask).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task MonitorFolders_Publishes_The_Pending_Folder_Count()
+    {
+        const string Gauge = "plexcleaner.monitor.folders.pending";
+        string first = NewEmptyFolder("first");
+        string second = NewEmptyFolder("second");
+        string watched = NewEmptyFolder("watched");
+        Monitor monitor = new() { SettleTime = TimeSpan.FromHours(1) };
+        using CancellationTokenSource cancelSource = new();
+        Task<bool> monitorTask = monitor.MonitorFoldersAsync(
+            [watched],
+            CancellationToken.None,
+            cancelSource.Token
+        );
+
+        _ = MetricsTests.ReadGauge(Gauge).Should().Equal((null, 0L));
+        monitor.OnChanged(Changed(WatcherChangeTypes.Changed, first));
+        monitor.OnChanged(Changed(WatcherChangeTypes.Changed, second));
+        monitor.OnChanged(Changed(WatcherChangeTypes.Changed, second));
+        _ = MetricsTests.ReadGauge(Gauge).Should().Equal((null, 2L));
+
+        await cancelSource.CancelAsync();
+        _ = (await monitorTask).Should().BeTrue();
+        _ = MetricsTests.ReadGauge(Gauge).Should().BeEmpty();
+    }
+
     // A watcher event starts with the path the watcher was given
     [Fact]
     public async Task MonitorFolders_RelativePath_Deletes_The_Folder_It_Emptied()

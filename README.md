@@ -908,6 +908,8 @@ The ETA is a rough estimate. It is not shown until the first heavy operation fin
 
 `threads.configured` is the configured thread count. `files.inflight` is the number of files being processed.
 
+`operations.inflight` counts the heavy operations running now, by kind, such as `CaptionScan` or `Verify`. In `monitor` mode, `monitor.folders.pending` counts the changed folders that wait to settle or wait for the current pass to end.
+
 Read the meter with [`dotnet-counters`][dotnet-counters-link]:
 
 - Local: `dotnet-counters monitor -p <pid> --counters PlexCleaner.Process`

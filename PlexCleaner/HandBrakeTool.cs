@@ -149,7 +149,10 @@ public partial class HandBrake
                 .Build();
 
             // Execute command
-            Metrics.OpStarted();
+            Metrics.Operation operation = deInterlace
+                ? Metrics.Operation.DeInterlace
+                : Metrics.Operation.ReEncode;
+            Metrics.OpStarted(operation);
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
                 true,
@@ -159,10 +162,10 @@ public partial class HandBrake
             );
             if (result == null)
             {
-                Metrics.OpAborted();
+                Metrics.OpAborted(operation);
                 return false;
             }
-            Metrics.OpCompleted();
+            Metrics.OpCompleted(operation);
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
