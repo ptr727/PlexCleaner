@@ -182,7 +182,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         SidecarFile.StatesType.None,
         false,
         SidecarFile.StatesType.VerifyFailed,
-        1
+        2
+    )]
+    [InlineData(
+        "[ $(wc -l < \"$0.runs\") -gt 1 ] || echo '[matroska,webm @ 0x1] Read error' >&2",
+        SidecarFile.StatesType.None,
+        true,
+        SidecarFile.StatesType.None,
+        2
     )]
     [InlineData("kill -9 $$", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
     [InlineData("exit 1", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
@@ -282,11 +289,9 @@ public sealed class VerifyToolErrorTests : IDisposable
 
     // Reading this process memory from its start fails, as a bad disk sector does
     [Fact]
-    public async Task ProcessFile_InvalidMediaCannotBeRead_IsKept()
+    public async Task VerifyContainer_MediaCannotBeRead_IsToolError()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "The unreadable file is in /proc");
-        Program.Config.VerifyOptions.DeleteInvalidFiles = true;
-        Program.Config.VerifyOptions.RegisterInvalidFiles = false;
         string mediaFile = Path.Combine(_directory, "name.mp4");
         _ = File.CreateSymbolicLink(mediaFile, "/proc/self/mem");
         FakeTools.WriteScript(
@@ -297,10 +302,49 @@ public sealed class VerifyToolErrorTests : IDisposable
         ProcessFile processFile = new(mediaFile);
 
         _ = (await VerifyContainerAsync(processFile)).Should().BeFalse();
+
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
+        _ = ToolErrorScope.Count.Should().Be(1);
+    }
+
+    // Both tools reject a file on a failing disk, which says nothing about the media
+    [Fact]
+    public async Task RemuxByExtension_RejectedMediaCannotBeRead_IsKept()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The unreadable file is in /proc");
+        Program.Config.VerifyOptions.DeleteInvalidFiles = true;
+        Program.Config.VerifyOptions.RegisterInvalidFiles = false;
+        List<string> reMuxExtensions = [.. Program.Config.ProcessOptions.ReMuxExtensions];
+        string mediaFile = Path.Combine(_directory, "name.avi");
+        _ = File.CreateSymbolicLink(mediaFile, "/proc/self/mem");
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 0\n");
+        FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), "exit 2\n");
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 1\n");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(mediaFile);
+        try
+        {
+            _ = Program.Config.ProcessOptions.ReMuxExtensions.Add(".avi");
+            _ = (
+                await processFile.RemuxByExtensionAsync(
+                    false,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeFalse();
+        }
+        finally
+        {
+            Program.Config.ProcessOptions.ReMuxExtensions.Clear();
+            Program.Config.ProcessOptions.ReMuxExtensions.UnionWith(reMuxExtensions);
+        }
         _ = processFile.InvalidReason.Should().NotBeNull();
         _ = (
             await processFile.HandleFailedFileAsync(
-                MediaTool.OperationName(nameof(ProcessFile.VerifyContainerAsync)),
+                MediaTool.OperationName(nameof(ProcessFile.RemuxByExtensionAsync)),
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )

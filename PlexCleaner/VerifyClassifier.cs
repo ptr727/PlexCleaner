@@ -16,12 +16,16 @@ internal static partial class VerifyClassifier
     )]
     private static partial Regex SubtitleDecoderRegex();
 
-    // FfProbe names the demuxer that logs a line, both demuxers report a file that is cut off
-    // An attachment with no name, type, or data loses no packet
+    // The demuxer lines that mean lost packets, most others only name metadata they ignore
     [GeneratedRegex(
-        @"^\[(matroska,webm|mov,mp4,m4a,3gp,3g2,mj2) @ [^\]]*\] (?!incomplete attachment)"
+        @"^\[matroska,webm @ [^\]]*\] .*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
     )]
-    private static partial Regex DemuxerRegex();
+    private static partial Regex MatroskaDamageRegex();
+
+    [GeneratedRegex(
+        @"^\[mov,mp4,m4a,3gp,3g2,mj2 @ [^\]]*\] .*(partial file|moov atom not found|error reading header|broken header|STSC and STCO|not at top-level|wrong sample count|unaligned chunk|wrong chunk count|is too large)"
+    )]
+    private static partial Regex Mp4DamageRegex();
 
     // Mask pointer addresses and standalone numbers so lines differing only by those collapse to one
     // key; word boundaries keep digits inside identifiers like h264 or mpeg2 so distinct codecs stay apart
@@ -80,7 +84,7 @@ internal static partial class VerifyClassifier
 
         private bool IsJudged(string line) =>
             failure == VerifyResult.ContainerError
-                ? DemuxerRegex().IsMatch(line)
+                ? MatroskaDamageRegex().IsMatch(line) || Mp4DamageRegex().IsMatch(line)
                 : SubtitleDecoderRegex().IsMatch(line) == (failure == VerifyResult.SubtitleError);
 
         public void Add(string line)

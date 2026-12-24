@@ -2285,7 +2285,10 @@ public class ProcessFile
         _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
 
         // Verify the subtitle tracks first, a file with a damaged one fails whatever a repair does
-        _lastVerifyResult = await VerifySubtitlesAsync(killToken, stopToken);
+        _lastVerifyResult = await ConfirmReadableAsync(
+            await VerifySubtitlesAsync(killToken, stopToken),
+            stopToken
+        );
         if (_lastVerifyResult != VerifyResult.Clean)
         {
             return (false, canRepair);
@@ -2293,7 +2296,10 @@ public class ProcessFile
 
         // Verify media streams, VerifyAndRepairAsync() stops on a tool error before it reads canRepair
         canRepair = true;
-        _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
+        _lastVerifyResult = await ConfirmReadableAsync(
+            await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken),
+            stopToken
+        );
 
         // Deterministic: pass only when clean, a timestamp-only or decode result is a repairable failure
         return (_lastVerifyResult == VerifyResult.Clean, canRepair);
@@ -2317,11 +2323,16 @@ public class ProcessFile
             return true;
         }
 
-        VerifyResult verifyResult = await Tools.FfProbe.VerifyContainerAsync(
-            FileInfo.FullName,
-            killToken,
-            stopToken
-        );
+        VerifyResult verifyResult = await ScanContainerAsync();
+        if (verifyResult == VerifyResult.ContainerError)
+        {
+            // Damage shows in every scan, and a read error that clears does not
+            verifyResult = await ConfirmReadableAsync(verifyResult, stopToken);
+            if (verifyResult == VerifyResult.ContainerError)
+            {
+                verifyResult = await ScanContainerAsync();
+            }
+        }
         _containerVerified = verifyResult == VerifyResult.Clean;
 
         // The next run scans a file again that a signal or a tool error left unchecked
@@ -2332,6 +2343,9 @@ public class ProcessFile
             && !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
             ? await SetVerifyFailedAsync("container damage", killToken, stopToken)
             : _containerVerified;
+
+        Task<VerifyResult> ScanContainerAsync() =>
+            Tools.FfProbe.VerifyContainerAsync(FileInfo.FullName, killToken, stopToken);
     }
 
     private async Task<VerifyResult> VerifySubtitlesAsync(
@@ -2427,6 +2441,11 @@ public class ProcessFile
         {
             return false;
         }
+        // The read can take minutes, so the check for replaced media comes after it
+        if (InvalidReason != null)
+        {
+            _ = await CanReadMediaAsync(stopToken);
+        }
         string? keepReason = KeepFailedFileReason(stopToken);
         if (keepReason != null)
         {
@@ -2451,22 +2470,12 @@ public class ProcessFile
                 );
                 return false;
             }
-            if (Program.Config.VerifyOptions.DeleteInvalidFiles)
+            if (
+                Program.Config.VerifyOptions.DeleteInvalidFiles
+                && DeleteFailedFile($"{InvalidReason}, {failedOperation}")
+            )
             {
-                if (!await CanReadMediaAsync(stopToken))
-                {
-                    Log.Information(
-                        "Keeping failed file : {Reason:l} : {FileName}",
-                        stopToken.IsCancellationRequested ? "Cancelled" : "Read error",
-                        FileInfo.FullName
-                    );
-                    InvalidReason = null;
-                    return false;
-                }
-                if (DeleteFailedFile($"{InvalidReason}, {failedOperation}"))
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
@@ -2487,11 +2496,25 @@ public class ProcessFile
         {
             return false;
         }
-        catch (IOException e) when (Log.Logger.LogAndHandle(e))
+        catch (Exception e)
+            when (e is IOException or UnauthorizedAccessException && Log.Logger.LogAndHandle(e))
         {
+            ToolErrorScope.Record();
             return false;
         }
     }
+
+    private async Task<VerifyResult> ConfirmReadableAsync(
+        VerifyResult verifyResult,
+        CancellationToken stopToken
+    ) =>
+        verifyResult
+            is VerifyResult.ContainerError
+                or VerifyResult.SubtitleError
+                or VerifyResult.DecodeError
+        && !await CanReadMediaAsync(stopToken)
+            ? VerifyResult.ToolError
+            : verifyResult;
 
     private async Task SetProcessFailedAsync(
         string failedOperation,
