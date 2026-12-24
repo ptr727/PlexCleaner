@@ -90,6 +90,11 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The `process` summary logs the `Error files` count once.
     - The `custom` command exits with 1 when a plugin fails any file. It exited with 0 before. `process` and the other per-file commands still exit with 0 on per-file errors.
     - The settings, settings schema, sidecar, results, and tool information files are written to a temporary file and renamed over the target. An interrupted write leaves the old content or the new, unless the file cannot be replaced and is written in place.
+  - The runtime metrics are easier to read.
+    - **`threads.active` is now `threads.configured`.** It always reported the configured thread count. Update anything that reads the old name.
+    - `eta.seconds` has no value until an estimate exists. It read 0 before, as if no time was left.
+    - `progress.ratio` has no value until a heavy operation starts. A pass that needed none read 0 to the end before.
+    - The documented Docker command is `docker exec -it "<container>" counters`. Without `-it` it showed no metrics and left a session behind that blocked the next reader. The wrapper now refuses to start the live monitor without a terminal, and prints the commands to use.
 - Version 3.23:
   - Added a minimum version for every media tool, and PlexCleaner exits with an error at startup when an installed tool is older.
     - The minimums are FFmpeg 8.0, HandBrake 1.10.0, MediaInfo 25.07, MKVToolNix 94.0, and 7-Zip 25.01.
@@ -128,7 +133,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Instruments include the run file total and input byte total, in-flight and active-thread counts, the `work.total`/`work.completed` byte gauges and the `progress.ratio` and `eta.seconds` derived from them, cumulative per-outcome counters (completed, modified, errors, verify-failed, and a per-`State`-flag tally), and the `file.duration` and per-tool `tool.duration` histograms. Metrics are aggregate only, with bounded `state` and `tool` tags and no filename tags.
     - The run-scoped gauges reset at the start of every processing pass, so monitor mode and back-to-back commands each report their own run, while the counters stay cumulative for rate display.
     - Instruments are inert until a listener observes them, so the feature is always on with no configuration flag and negligible idle overhead.
-    - The meter is OpenTelemetry and `dotnet-monitor` compatible, and the Docker image ships a `counters` wrapper, so reading the metrics is `docker exec "<container>" counters`.
+    - The meter is OpenTelemetry and `dotnet-monitor` compatible, and the Docker image ships a `counters` wrapper, so reading the metrics is `docker exec -it "<container>" counters`.
 - Version 3.21:
   - Repair non-monotonic DTS muxer warnings losslessly instead of failing repair permanently.
     - `ffmpeg -f null` can exit `0` yet emit `Application provided invalid, non monotonically increasing dts to muxer` for files that may decode and play correctly.
