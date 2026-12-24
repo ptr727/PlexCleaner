@@ -115,21 +115,22 @@ public sealed class InterlaceRescanTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            $$"""
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            case $step in
-            1)
-            {{(skipped ? InterlacedIdet + "\nexit 69" : ProgressiveIdet)}}
-            ;;
-            {{repair}}
-            {{rescanStep}})
-            {{rescanIdet}}
-            ;;
-            esac
-            exit 0
+            FakeTools.EveryTrackDamaged
+                + $$"""
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                case $step in
+                1)
+                {{(skipped ? InterlacedIdet + "\nexit 69" : ProgressiveIdet)}}
+                ;;
+                {{repair}}
+                {{rescanStep}})
+                {{rescanIdet}}
+                ;;
+                esac
+                exit 0
 
-            """
+                """
         );
 
         return (ffMpeg, handBrake, sidecar, snapshot, rescanStep);

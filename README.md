@@ -136,7 +136,7 @@ Common examples of issues resolved by the `process` command:
 
 **Performance & Integrity:**
 
-- Corrupt media streams -> Verify integrity and attempt automatic repair.
+- Corrupt media streams -> Verify integrity and attempt automatic repair, re-encoding only the damaged tracks where possible.
 - Non-monotonic DTS timestamps -> Losslessly rewrite the packet timestamps using `setts`.
 - Matroska files that fail player Direct Play despite passing tool checks -> Detect an unusable seek index (SeekHead/Cues) and re-multiplex.
 - High bitrate content -> Warn when exceeding network capacity (WiFi/100Mbps Ethernet).
@@ -784,6 +784,7 @@ Options:
     - Interlaced frame detection.
     - Closed caption detection.
     - Bitrate calculation.
+  - A repair still decodes each whole track to find the damaged ones.
   - Improves processing times, but there is some risk of missing information present in later parts of the stream.
 - `--resultsfile`:
   - Write processing results to a JSON file.

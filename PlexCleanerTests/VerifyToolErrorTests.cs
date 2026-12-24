@@ -532,13 +532,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            $$"""
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            [ $step -eq 1 ] && {{firstVerify}}
-            exit 1
+            FakeTools.EveryTrackDamaged
+                + $$"""
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                [ $step -eq 1 ] && {{firstVerify}}
+                exit 1
 
-            """,
+                """,
             true
         );
 
@@ -602,13 +603,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            $$"""
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            [ $step -eq 1 ] && exit 183
-            {{reEncode}}
+            FakeTools.EveryTrackDamaged
+                + $$"""
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                [ $step -eq 1 ] && exit 183
+                {{reEncode}}
 
-            """,
+                """,
             true
         );
 
@@ -640,6 +642,46 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = processFile.Modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().BeTrue();
         _ = File.Exists(sidecarFile).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task VerifyAndRepair_TrackDecodeSignalExit_StillReEncodesAndKeepsState()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(FakeTools.CopyUnverifiedSample(_directory));
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), "exit 2\n");
+        FakeTools.WriteScript(Tools.HandBrake.GetToolPath(), "exit 1\n");
+        string ffMpeg = Tools.FfMpeg.GetToolPath();
+        FakeTools.WriteScript(
+            ffMpeg,
+            "echo >> \"$0.step\"\ncase \"$*\" in *\"-map 0:\"*) kill -9 $$ ;; esac\nexit 183\n"
+        );
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = ToolErrorScope.SignalCount.Should().Be(2);
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
+        _ = processFile.Modified.Should().BeFalse();
+        // The verify, the decode of each track, and the full re-encode
+        _ = (await File.ReadAllLinesAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
+            .Should()
+            .HaveCount(4);
     }
 
     [Fact]
@@ -1289,14 +1331,15 @@ public sealed class VerifyToolErrorTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            """
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            [ $step -gt 2 ] && exit 1
-            echo "non monotonically increasing dts to muxer" >&2
-            exit 0
+            FakeTools.EveryTrackDamaged
+                + """
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                [ $step -gt 2 ] && exit 1
+                echo "non monotonically increasing dts to muxer" >&2
+                exit 0
 
-            """,
+                """,
             true
         );
 
@@ -1499,16 +1542,17 @@ public sealed class VerifyToolErrorTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            $$"""
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            for a; do out=$a; done
-            case $step in
-            1) exit 1 ;;
-            2) chmod u+x "{{mkvMerge}}" && : > "$out" ;;
-            esac
+            FakeTools.EveryTrackDamaged
+                + $$"""
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                for a; do out=$a; done
+                case $step in
+                1) exit 1 ;;
+                2) chmod u+x "{{mkvMerge}}" && : > "$out" ;;
+                esac
 
-            """,
+                """,
             true
         );
 

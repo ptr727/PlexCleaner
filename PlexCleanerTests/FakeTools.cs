@@ -18,6 +18,10 @@ internal static class FakeTools
         );
     }
 
+    // Prefixes a FfMpeg script that counts its runs, so every track reads as damaged without a counted run
+    public const string EveryTrackDamaged =
+        "case \"$*\" in *-xerror*\"-map 0:\"*) exit 1 ;; esac\n";
+
     // The sample sidecar supplies the media props, so only the step under test needs a tool
     public static string CopyUnverifiedSample(
         string directory,

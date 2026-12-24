@@ -44,6 +44,10 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The repair rewrites only the audio tracks that need it. It stretched a TrueHD track in the same file before, by 200 ms for each second.
     - Subtitle lines that start at the same time no longer keep a file from this repair.
     - The repeated millisecond timestamps of a healthy TrueHD track no longer count as a timestamp fault. A video fault that shows only after decode is then not re-encoded.
+  - A repair re-encodes only the damaged tracks and copies the others. It re-encoded every video and audio track before, so damaged audio also cost a video re-encode.
+    - Each video and audio track is decoded by itself to find the damaged ones. The log names the tracks it re-encodes and the tracks it copies.
+    - An audio repair still re-encodes video that is not H.264, H.265, or AV1.
+    - Every track is re-encoded as before when the result does not verify clean. The same applies when the start or end of a track moves by more than 40 ms.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.

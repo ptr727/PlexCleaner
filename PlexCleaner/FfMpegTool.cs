@@ -139,16 +139,28 @@ public partial class FfMpeg
         protected override string GetArchiveFolder(string updateFile) =>
             Path.GetFileNameWithoutExtension(updateFile);
 
-        internal static Command GetVerifyMediaCommand(string toolPath, string fileName) =>
+        internal static Command GetVerifyMediaCommand(
+            string toolPath,
+            string fileName,
+            long? trackId = null
+        ) =>
             Builder
                 .Create(toolPath)
                 // Exit on error
                 .GlobalOptions(options => options.Default().ExitOnError())
-                .InputOptions(options => options.Default().QuickScan().InputFile(fileName))
+                // A track that decodes clean by itself is copied whole, so a quick scan cannot judge it
+                .InputOptions(options =>
+                    (trackId is null ? options.Default().QuickScan() : options.Default()).InputFile(
+                        fileName
+                    )
+                )
                 // The default 1/framerate encoder time base rounds close frames onto one tick, a false non-monotonic DTS
                 // The demuxer time base keeps decoded timestamps at native precision, so only a real repeat is reported
                 .OutputOptions(options =>
-                    options.Default().EncoderTimeBaseVideo("demux").NullOutput()
+                    (trackId is { } id ? options.Map($"0:{id}") : options)
+                        .Default()
+                        .EncoderTimeBaseVideo("demux")
+                        .NullOutput()
                 )
                 .Build();
 
@@ -158,13 +170,20 @@ public partial class FfMpeg
         protected internal override bool EndedBySignal(int exitCode) =>
             base.EndedBySignal(exitCode) || (!OperatingSystem.IsWindows() && exitCode == 255);
 
+        public Task<VerifyResult> VerifyMediaAsync(
+            string fileName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        ) => VerifyMediaAsync(fileName, null, killToken, stopToken);
+
         public async Task<VerifyResult> VerifyMediaAsync(
             string fileName,
+            long? trackId,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            Command command = GetVerifyMediaCommand(GetToolPath(), fileName);
+            Command command = GetVerifyMediaCommand(GetToolPath(), fileName, trackId);
 
             // Execute command: ffmpeg can exit 0 yet report stream errors on stderr
             // Classify stderr line by line as it streams to keep memory bounded, e.g. non-monotonic-DTS file emits a warning per packet

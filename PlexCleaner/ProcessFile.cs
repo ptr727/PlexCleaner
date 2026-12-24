@@ -2753,16 +2753,6 @@ public class ProcessFile
             Log.Warning("Repairing previously repaired media : {FileName}", FileInfo.FullName);
         }
 
-        // TODO: Analyze the error output and conditionally repair only the audio or video track
-        // [aac @ 000001d3c5652440] noise_facs_q 32 is invalid
-        // [ac3 @ 000002167861a840] error decoding the audio block
-        // [h264 @ 00000270a07f6ac0] Missing reference picture, default is 65514
-        // [h264 @ 000001979ebaa7c0] mmco: unref short failure
-        // [h264 @ 00000152da828940] number of reference frames (0+5) exceeds max (4; probably corrupt input), discarding one
-        // [NULL @ 000002a2115acac0] Invalid NAL unit size (-1148261185 > 8772).
-        // [h264 @ 000002a21166bd00] Invalid NAL unit size (-1148261185 > 8772).
-        // [matroska,webm @ 0000029a256d9280] Length 7 indicated by an EBML number's first byte 0x02 at pos 1601277 (0x186efd) exceeds max length 4.
-
         // TODO: HandBrake sometimes fails with what looks like a remux error
         // ERROR: avformatMux: track 1, av_interleaved_write_frame failed with error 'Invalid argument'
         // M[15:35:43] libhb: work result = 4
@@ -2799,8 +2789,23 @@ public class ProcessFile
             return (false, false);
         }
 
-        // Tier 2: re-encode rebuilds the streams, fixing decode corruption and timestamp breaks a remux
-        // cannot. Repair to temp file, only if verify is successful replace original file
+        // Tier 2: re-encode only the damaged tracks, a healthy track keeps its quality
+        if (await FindDamagedTracksAsync(killToken, stopToken) is not { } damagedTracks)
+        {
+            return (false, false);
+        }
+        if (await TryTrackRepairAsync(damagedTracks, killToken, stopToken))
+        {
+            Log.Information("Repair succeeded : {FileName}", FileInfo.FullName);
+            return (true, true);
+        }
+        if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
+        {
+            return (false, false);
+        }
+
+        // Tier 3: re-encode every track, which fixes decode corruption and timestamp breaks a remux cannot
+        // Repair to temp file, only if verify is successful replace original file
         string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp12");
         Debug.Assert(FileInfo.FullName != tempName);
 
@@ -2885,6 +2890,135 @@ public class ProcessFile
 
         // Caller will update state
         return (true, true);
+    }
+
+    // Verify stops at the first error and decodes one audio track, so decode every track by itself
+    // Returns null when a decode did not run
+    private async Task<SelectMediaProps?> FindDamagedTracksAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // Selected has the ReEncode action
+        // NotSelected is copied
+        SelectMediaProps selectMediaProps = new(FfProbeProps, false);
+        List<TrackProps> trackList = [.. FfProbeProps.Video, .. FfProbeProps.Audio];
+        foreach (TrackProps trackProps in trackList)
+        {
+            VerifyResult verifyResult = await Tools.FfMpeg.VerifyMediaAsync(
+                FileInfo.FullName,
+                trackProps.Id,
+                killToken,
+                stopToken
+            );
+            if (verifyResult == VerifyResult.ToolError)
+            {
+                return null;
+            }
+            if (verifyResult != VerifyResult.Clean)
+            {
+                selectMediaProps.Move(trackProps, true);
+            }
+        }
+
+        SelectVideoForAudioReEncode(selectMediaProps);
+        selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Keep);
+        selectMediaProps.SetActions(TrackProps.ActionsType.ReEncode);
+        return selectMediaProps;
+    }
+
+    private async Task<bool> TryTrackRepairAsync(
+        SelectMediaProps damagedTracks,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        if (damagedTracks.Selected.Count == 0)
+        {
+            Log.Information(
+                "No track fails to decode by itself, reencoding all tracks : {FileName}",
+                FileInfo.FullName
+            );
+            return false;
+        }
+        if (damagedTracks.NotSelected.Video.Count + damagedTracks.NotSelected.Audio.Count == 0)
+        {
+            Log.Information(
+                "No video or audio track can be copied, reencoding all tracks : {FileName}",
+                FileInfo.FullName
+            );
+            return false;
+        }
+
+        // Encode to a temp file, only replace the original if the re-verify is clean
+        string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp15");
+        Debug.Assert(FileInfo.FullName != tempName);
+
+        Log.Information(
+            "Attempting media repair by reencoding the damaged tracks using FfMpeg : {FileName}",
+            FileInfo.FullName
+        );
+        damagedTracks.WriteLine("ReEncode", "Passthrough");
+        if (
+            !await Tools.FfMpeg.ConvertToMkvAsync(
+                FileInfo.FullName,
+                damagedTracks,
+                tempName,
+                killToken,
+                stopToken
+            )
+            || !await Convert.ReMuxAsync(tempName, killToken, stopToken)
+            || !await Convert.RestoreLanguageTagsAsync(
+                tempName,
+                MkvMergeProps,
+                killToken,
+                stopToken
+            )
+            || await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
+                != VerifyResult.Clean
+        )
+        {
+            File.Delete(tempName);
+            return false;
+        }
+
+        if (!await TrackSpansKeptAsync(tempName, killToken, stopToken))
+        {
+            File.Delete(tempName);
+            return false;
+        }
+
+        return ReplaceMedia(tempName);
+    }
+
+    // A clean verify does not prove that a track still plays at the same time
+    private async Task<bool> TrackSpansKeptAsync(
+        string repaired,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // A snippet is shorter than the original by design
+        if (Program.Options.TestSnippets)
+        {
+            return true;
+        }
+        if (
+            await GetTrackSpansAsync(FileInfo.FullName, killToken, stopToken) is not { } before
+            || await GetTrackSpansAsync(repaired, killToken, stopToken) is not { } after
+        )
+        {
+            return false;
+        }
+        if (!before.Matches(after, SyncToleranceSeconds))
+        {
+            Log.Information(
+                "Reencoding the damaged tracks changed the track timing : {FileName}",
+                FileInfo.FullName
+            );
+            return false;
+        }
+        return true;
     }
 
     // Returns false only on cancel, the scan reports and never blocks the HandBrake run
@@ -3298,20 +3432,40 @@ public class ProcessFile
     )
     {
         PacketTimes packetTimes = new();
-        return await Tools.FfProbe.GetAnalysisPacketsAsync(
+        return await ReadPacketsAsync(fileName, packetTimes.Add, killToken, stopToken)
+            ? packetTimes
+            : null;
+    }
+
+    private static async Task<TrackSpans?> GetTrackSpansAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        TrackSpans trackSpans = new();
+        return await ReadPacketsAsync(fileName, trackSpans.Add, killToken, stopToken)
+            ? trackSpans
+            : null;
+    }
+
+    private static Task<bool> ReadPacketsAsync(
+        string fileName,
+        Action<FfMpegToolJsonSchema.Packet> addPacket,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        Tools.FfProbe.GetAnalysisPacketsAsync(
             fileName,
             packet =>
             {
-                packetTimes.Add(packet);
+                addPacket(packet);
                 return true;
             },
             false,
             killToken,
             stopToken
-        )
-            ? packetTimes
-            : null;
-    }
+        );
 
     public async Task<bool> SetLastWriteTimeUtcAsync(
         DateTime lastWriteTimeUtc,
@@ -3669,6 +3823,14 @@ public class ProcessFile
         // Keep all subtitles
         selectMediaProps.Add(FfProbeProps.Subtitle, false);
 
+        SelectVideoForAudioReEncode(selectMediaProps);
+        selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Keep);
+        selectMediaProps.SetActions(TrackProps.ActionsType.ReEncode);
+        return selectMediaProps;
+    }
+
+    private void SelectVideoForAudioReEncode(SelectMediaProps selectMediaProps)
+    {
         // If we are encoding audio, the video track may need to be reencoded at the same time
         // [matroska @ 00000195b3585c80] Timestamps are unset in a packet for stream 0.
         // [matroska @ 00000195b3585c80] Can't write packet with unknown timestamp
@@ -3693,10 +3855,6 @@ public class ProcessFile
                 );
             }
         }
-
-        selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Keep);
-        selectMediaProps.SetActions(TrackProps.ActionsType.ReEncode);
-        return selectMediaProps;
     }
 
     internal static SelectMediaProps FindDuplicateTracks(MediaProps mkvMergeProps)

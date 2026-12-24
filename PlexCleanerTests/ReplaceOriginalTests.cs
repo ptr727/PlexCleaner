@@ -39,6 +39,7 @@ public sealed class ReplaceOriginalTests : IDisposable
 
     public void Dispose()
     {
+        Program.Options.TestSnippets = false;
         Program.Config.ToolsOptions = _toolsOptions;
         Tools.FfProbe.Info = _ffProbeInfo;
         Tools.MkvMerge.Info = _mkvMergeInfo;
@@ -183,6 +184,83 @@ public sealed class ReplaceOriginalTests : IDisposable
         _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
             .Should()
             .Equal(original);
+        _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(2.0, false, "name.tmp15")]
+    [InlineData(1.9, false, "name.tmp15 name.tmp12")]
+    [InlineData(1.9, true, "name.tmp15")]
+    public async Task VerifyAndRepair_DamagedAudio_CopiesVideoUnlessTimingChanged(
+        double repairedEnd,
+        bool testSnippets,
+        string encodes
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        Program.Config.VerifyOptions.AutoRepair = true;
+        Program.Options.TestSnippets = testSnippets;
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = await CreateProcessFileAsync();
+        long videoId = processFile.FfProbeProps.Video[0].Id;
+        long audioId = processFile.FfProbeProps.Audio[0].Id;
+        FakeTools.WriteSampleToolData(_directory);
+        _ = WriteFakeTools("*.tmp4|*.tmp11", 0);
+        string packets = FakeTools.WritePackets(
+            _directory,
+            "packets",
+            [("audio", audioId, 0.0, 100), ("audio", audioId, 2.0, 100)]
+        );
+        string repaired = FakeTools.WritePackets(
+            _directory,
+            "repaired",
+            [("audio", audioId, 0.0, 100), ("audio", audioId, repairedEnd, 100)]
+        );
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            $$"""
+            case "$*" in
+            *-show_packets*.tmp15*) cat "{{repaired}}" ;;
+            *-show_packets*) cat "{{packets}}" ;;
+            *) cat "{{Path.Combine(_directory, "FfProbeInfoData.json")}}" ;;
+            esac
+
+            """
+        );
+
+        // Only a decode of the video track, or of an encoder output, verifies clean
+        string ffMpeg = Tools.FfMpeg.GetToolPath();
+        FakeTools.WriteScript(
+            ffMpeg,
+            $$"""
+            case "$*" in
+            *-xerror*name.tmp1[25]*) ;;
+            *-xerror*"-map 0:{{videoId}} "*) ;;
+            *-xerror*) echo "[ac3 @ 0x0] expacc 125 is out-of-range" >&2; exit 183 ;;
+            *) for a; do case $a in *.tmp*) echo ffmpeg > "$a"; echo "$(basename "$a") $*" >> "$0.log" ;; esac; done ;;
+            esac
+
+            """
+        );
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        string[] log = await File.ReadAllLinesAsync(
+            ffMpeg + ".log",
+            TestContext.Current.CancellationToken
+        );
+        _ = string.Join(' ', log.Select(line => line.Split(' ')[0])).Should().Be(encodes);
+        _ = log[0].Should().Contain("-c:v:0 copy").And.NotContain("-c:a:0 copy");
+        _ = processFile
+            .State.Should()
+            .HaveFlag(SidecarFile.StatesType.Verified | SidecarFile.StatesType.Repaired);
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
 

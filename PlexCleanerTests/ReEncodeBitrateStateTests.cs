@@ -304,16 +304,17 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            """
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            case $step in
-            1|2) exit 1 ;;
-            3) for a; do case $a in *.tmp12) echo ffmpeg > "$a" ;; esac; done ;;
-            esac
-            exit 0
+            FakeTools.EveryTrackDamaged
+                + """
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                case $step in
+                1|2) exit 1 ;;
+                3) for a; do case $a in *.tmp12) echo ffmpeg > "$a" ;; esac; done ;;
+                esac
+                exit 0
 
-            """
+                """
         );
 
         _ = (
@@ -386,15 +387,16 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            """
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            case $step in
-            1|2|3) exit 1 ;;
-            esac
-            exit 0
+            FakeTools.EveryTrackDamaged
+                + """
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                case $step in
+                1|2|3) exit 1 ;;
+                esac
+                exit 0
 
-            """
+                """
         );
 
         _ = (
