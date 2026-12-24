@@ -37,6 +37,7 @@ public sealed class PacketTimesTests
 
     [Theory]
     [InlineData(1.040, true)]
+    [InlineData(1.0404, false)]
     [InlineData(1.041, false)]
     public void Matches_ShiftAtTolerance_Inclusive(double shifted, bool matches) =>
         Times(1.0).Matches(Times(shifted), Tolerance).Should().Be(matches);
@@ -73,13 +74,20 @@ public sealed class PacketTimesTests
         new PacketTimes().Matches(new PacketTimes(), Tolerance).Should().BeFalse();
 
     [Fact]
-    public void Add_DtsOnly_UsesDts()
+    public void Matches_PtsAddedToDtsOnlyPacket_ComparesDts()
     {
         PacketTimes original = Times((0, double.NaN, 1.0));
 
-        _ = original.Matches(Times((0, 1.0, double.NaN)), Tolerance).Should().BeTrue();
-        _ = original.Matches(Times((0, double.NaN, 1.5)), Tolerance).Should().BeFalse();
+        _ = original.Matches(Times((0, 1.12, 1.0)), Tolerance).Should().BeTrue();
+        _ = original.Matches(Times((0, 1.0, 1.12)), Tolerance).Should().BeFalse();
     }
+
+    [Fact]
+    public void Matches_NoSharedClock_False() =>
+        Times((0, double.NaN, 1.0))
+            .Matches(Times((0, 1.0, double.NaN)), Tolerance)
+            .Should()
+            .BeFalse();
 
     [Fact]
     public void Add_CoverArtWithoutTime_Skipped() =>
