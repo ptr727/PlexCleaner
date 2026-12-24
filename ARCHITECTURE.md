@@ -1258,7 +1258,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 - Language-based grouping with flag preservation
 - Preferred audio codec selection via `FindPreferredAudio()`
 - Keeps every track with a flag other than `Default` and `Original`, plus one other track of each type, per language
-- Keeps every subtitle of one kind, text or image, when the tag does not state a script, as with a plain `zh`
+- Keeps every subtitle of one kind, text or image, when the tag states no script and the language has no default one. A plain `zh` is such a tag
 - `Language.IsScriptUnknown()` reads the script and its default from the LanguageTags library
 - Keeps a backup audio track when the kept format is not in `BackupAudioFormats`
 - `Default` does not count, since it marks a choice between tracks and not a different kind of track

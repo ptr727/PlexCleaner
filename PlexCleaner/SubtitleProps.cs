@@ -4,8 +4,10 @@ namespace PlexCleaner;
 
 public class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subtitle, mediaProps)
 {
-    // The Matroska codec id of every text format has this prefix, and of no image format
-    public bool IsText => Codec.StartsWith("S_TEXT/", StringComparison.OrdinalIgnoreCase);
+    // Blu-ray text subtitles are the one text format with a Matroska codec id outside S_TEXT
+    public bool IsText =>
+        Codec.StartsWith("S_TEXT/", StringComparison.OrdinalIgnoreCase)
+        || Codec.Equals("S_HDMV/TEXTST", StringComparison.OrdinalIgnoreCase);
 
     // Required
     // Format = track.Codec;
