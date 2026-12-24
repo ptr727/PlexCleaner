@@ -120,7 +120,8 @@ def count_audio_tracks(media_dir: Path, name: str) -> int:
     if r.returncode != 0:
         print(f"    ffprobe exit {r.returncode}: audio tracks not checked", file=sys.stderr)
         return 0
-    return len(r.stdout.split())
+    # An MPEG-TS track prints once more under its program
+    return len(set(r.stdout.split()))
 
 
 def decode_stderr(media_dir: Path, name: str) -> str:

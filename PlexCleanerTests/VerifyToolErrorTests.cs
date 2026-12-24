@@ -1,3 +1,4 @@
+using System.Globalization;
 using AwesomeAssertions;
 using PlexCleaner;
 using Serilog.Events;
@@ -175,6 +176,229 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.Count.Should().Be(count);
     }
 
+    [Theory]
+    [InlineData("exit 0", SidecarFile.StatesType.None, true, SidecarFile.StatesType.None, 1)]
+    [InlineData(
+        "echo '[matroska,webm @ 0x1] File ended prematurely' >&2",
+        SidecarFile.StatesType.None,
+        false,
+        SidecarFile.StatesType.VerifyFailed,
+        2
+    )]
+    [InlineData(
+        "[ $(wc -l < \"$0.runs\") -gt 1 ] || echo '[matroska,webm @ 0x1] Read error' >&2",
+        SidecarFile.StatesType.None,
+        true,
+        SidecarFile.StatesType.None,
+        2
+    )]
+    [InlineData("kill -9 $$", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
+    [InlineData(
+        "echo 'name.avi: Invalid data found when processing input' >&2; kill -9 $$",
+        SidecarFile.StatesType.None,
+        false,
+        SidecarFile.StatesType.None,
+        2
+    )]
+    [InlineData("exit 1", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
+    [InlineData(
+        "echo 'name.avi: Invalid data found when processing input' >&2; exit 1",
+        SidecarFile.StatesType.None,
+        true,
+        SidecarFile.StatesType.None,
+        1
+    )]
+    [InlineData(
+        "exit 1",
+        SidecarFile.StatesType.Verified,
+        true,
+        SidecarFile.StatesType.Verified,
+        0
+    )]
+    public async Task VerifyContainer_FailsADamagedFileOnce(
+        string script,
+        SidecarFile.StatesType state,
+        bool passes,
+        SidecarFile.StatesType expected,
+        int runs
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory, state);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        string ffProbe = Tools.FfProbe.GetToolPath();
+        FakeTools.WriteScript(ffProbe, $"echo run >> \"$0.runs\"\n{script}\n");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        // A clean container is scanned once, and an unjudged one again
+        bool first = await VerifyContainerAsync(processFile);
+        if (expected != SidecarFile.StatesType.VerifyFailed)
+        {
+            _ = await VerifyContainerAsync(processFile);
+        }
+
+        _ = first.Should().Be(passes);
+        _ = processFile.State.Should().Be(expected);
+        _ = FakeTools
+            .ReadSidecarState(SidecarFile.GetSidecarName(mediaFile))
+            .Should()
+            .Be((int)expected);
+        string runFile = $"{ffProbe}.runs";
+        string[] lines = File.Exists(runFile)
+            ? await File.ReadAllLinesAsync(runFile, TestContext.Current.CancellationToken)
+            : [];
+        _ = lines.Should().HaveCount(runs);
+    }
+
+    private static Task<bool> VerifyContainerAsync(ProcessFile processFile) =>
+        processFile.VerifyContainerAsync(
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+    // Only a verdict of this run can delete a file
+    [Theory]
+    [InlineData(SidecarFile.StatesType.None, true)]
+    [InlineData(SidecarFile.StatesType.VerifyFailed, false)]
+    public async Task VerifyContainer_CarriedVerifyFailed_GivesNoVerdict(
+        SidecarFile.StatesType state,
+        bool verdict
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(FakeTools.CopyUnverifiedSample(_directory, state));
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            "echo '[matroska,webm @ 0x1] File ended prematurely' >&2\n"
+        );
+
+        _ = (await VerifyContainerAsync(processFile)).Should().BeFalse();
+
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.VerifyFailed);
+        _ = (processFile.InvalidReason != null).Should().Be(verdict);
+    }
+
+    // Reading this process memory from its start fails, as a bad disk sector does
+    [Fact]
+    public async Task VerifyContainer_MediaCannotBeRead_IsToolError()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The unreadable file is in /proc");
+        string mediaFile = Path.Combine(_directory, "name.mp4");
+        _ = File.CreateSymbolicLink(mediaFile, "/proc/self/mem");
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 0, offset 0x150: partial file' >&2\n"
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(mediaFile);
+
+        _ = (await VerifyContainerAsync(processFile)).Should().BeFalse();
+
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
+        _ = ToolErrorScope.Count.Should().Be(1);
+    }
+
+    // Both tools reject a file on a failing disk, which says nothing about the media
+    [Fact]
+    public async Task RemuxByExtension_RejectedMediaCannotBeRead_IsKept()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The unreadable file is in /proc");
+        Program.Config.VerifyOptions.DeleteInvalidFiles = true;
+        Program.Config.VerifyOptions.RegisterInvalidFiles = false;
+        List<string> reMuxExtensions = [.. Program.Config.ProcessOptions.ReMuxExtensions];
+        string mediaFile = Path.Combine(_directory, "name.avi");
+        _ = File.CreateSymbolicLink(mediaFile, "/proc/self/mem");
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "exit 0\n");
+        FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), "exit 2\n");
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 1\n");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(mediaFile);
+        try
+        {
+            _ = Program.Config.ProcessOptions.ReMuxExtensions.Add(".avi");
+            _ = (
+                await processFile.RemuxByExtensionAsync(
+                    false,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeFalse();
+        }
+        finally
+        {
+            Program.Config.ProcessOptions.ReMuxExtensions.Clear();
+            Program.Config.ProcessOptions.ReMuxExtensions.UnionWith(reMuxExtensions);
+        }
+        _ = processFile.InvalidReason.Should().NotBeNull();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.RemuxByExtensionAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = File.Exists(mediaFile).Should().BeTrue();
+    }
+
+    // MkvMerge drops the end of a file that is cut off and exits clean
+    [Fact]
+    public async Task ProcessFile_DamagedContainer_IsNotRemuxed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        bool reMux = Program.Config.ProcessOptions.ReMux;
+        Program.Config.ProcessOptions.ReMux = true;
+        Program.Config.VerifyOptions.DeleteInvalidFiles = false;
+        try
+        {
+            string mediaFile = CreateFile("name.mp4");
+            string mkvMerge = Tools.MkvMerge.GetToolPath();
+            FakeTools.WriteScript(mkvMerge, "echo run > \"$0.run\"\n");
+            FakeTools.WriteScript(
+                Tools.FfProbe.GetToolPath(),
+                "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 0, offset 0x150: partial file' >&2\n"
+            );
+
+            ProcessFileResult fileResult = await Process.ProcessFileAsync(
+                mediaFile,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            );
+
+            _ = fileResult.Result.Should().BeFalse();
+            _ = fileResult.State.Should().HaveFlag(SidecarFile.StatesType.VerifyFailed);
+            _ = File.Exists($"{mkvMerge}.run").Should().BeFalse();
+            _ = Directory.GetFiles(_directory, "name.*").Should().Equal(mediaFile);
+        }
+        finally
+        {
+            Program.Config.ProcessOptions.ReMux = reMux;
+        }
+    }
+
     // The verify reads the old file while another program replaces it
     [Fact]
     public async Task VerifyAndRepair_MediaReplacedDuringVerify_IsNotSavedAsVerified()
@@ -347,13 +571,14 @@ public sealed class VerifyToolErrorTests : IDisposable
         string ffMpeg = Tools.FfMpeg.GetToolPath();
         FakeTools.WriteScript(
             ffMpeg,
-            """
-            step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
-            echo $step > "$0.step"
-            [ $step -eq 1 ] && exit 183
-            exit 0
+            FakeTools.RepeatFailedVerify()
+                + """
+                step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
+                echo $step > "$0.step"
+                [ $step -eq 1 ] && exit 183
+                exit 0
 
-            """
+                """
         );
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
 
@@ -591,7 +816,11 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = (await File.ReadAllTextAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
             .Trim()
             .Should()
-            .Be(autoRepair ? "2" : "1");
+            .Be(
+                (1 + (deleted ? 1 : 0) + (autoRepair ? 1 : 0)).ToString(
+                    CultureInfo.InvariantCulture
+                )
+            );
 
         _ = processFile.Modified.Should().BeFalse();
         _ = File.Exists(mediaFile).Should().Be(!deleted);
@@ -629,6 +858,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         FakeTools.WriteScript(
             ffMpeg,
             FakeTools.EveryTrackDamaged
+                + FakeTools.RepeatFailedVerify()
                 + $$"""
                 step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
                 echo $step > "$0.step"
@@ -703,10 +933,94 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.SignalCount.Should().Be(2);
         _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
         _ = processFile.Modified.Should().BeFalse();
-        // The verify, the decode of each track, and the full re-encode
+        // The two verify runs, the decode of each track, and the full re-encode
         _ = (await File.ReadAllLinesAsync(ffMpeg + ".step", TestContext.Current.CancellationToken))
             .Should()
-            .HaveCount(4);
+            .HaveCount(5);
+    }
+
+    // A read error can clear before the second run
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VerifyAndRepair_FailureThatClears_PassesWithoutARepair(bool subtitle)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = await CreateFailingVerifyAsync(
+            subtitle,
+            "[ -e \"$0.ran\" ] && exit 0\ntouch \"$0.ran\"\n"
+        );
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.Verified);
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = processFile.Modified.Should().BeFalse();
+        _ = ToolErrorScope.Count.Should().Be(0);
+        _ = File.Exists(Tools.MkvMerge.GetToolPath() + ".ran").Should().BeFalse();
+    }
+
+    // Reading this process memory from its start fails, as a bad disk sector does
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VerifyAndRepair_MediaCannotBeRead_KeepsStateWithoutARepair(bool subtitle)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The unreadable file is in /proc");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = await CreateFailingVerifyAsync(subtitle, "");
+        string mediaFile = Path.Combine(_directory, "name.mkv");
+        File.Delete(mediaFile);
+        _ = File.CreateSymbolicLink(mediaFile, "/proc/self/mem");
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = ToolErrorScope.Count.Should().Be(1);
+        _ = File.Exists(Tools.MkvMerge.GetToolPath() + ".ran").Should().BeFalse();
+    }
+
+    private async Task<ProcessFile> CreateFailingVerifyAsync(bool subtitle, string guard)
+    {
+        ProcessFile processFile = new(FakeTools.CopyUnverifiedSample(_directory));
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        if (subtitle)
+        {
+            processFile.FfProbeProps.Subtitle.Add(new SubtitleProps(processFile.FfProbeProps));
+        }
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            guard + "echo '[pgssub @ 0x1] Unknown subtitle segment type 0x78, length 9' >&2\n"
+        );
+        FakeTools.WriteScript(
+            Tools.FfMpeg.GetToolPath(),
+            subtitle ? "exit 0\n" : guard + "exit 183\n"
+        );
+        FakeTools.WriteScript(Tools.MkvMerge.GetToolPath(), "touch \"$0.ran\"\n");
+        return processFile;
     }
 
     [Theory]
@@ -1643,6 +1957,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         FakeTools.WriteScript(
             ffMpeg,
             FakeTools.EveryTrackDamaged
+                + FakeTools.RepeatFailedVerify()
                 + $$"""
                 step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
                 echo $step > "$0.step"

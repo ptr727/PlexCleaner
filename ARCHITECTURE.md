@@ -328,7 +328,7 @@ flowchart TD
   P02 -->|"orphan sidecar deleted"| SKP
   P02 --> G4{"SidecarFile.IsSidecarFile()"}
   G4 -->|yes| IGN
-  G4 -->|no| P03["RemuxByExtension(): ReMux, ReMuxExtensions"]
+  G4 -->|no| P03["RemuxByExtension(): ReMux, ReMuxExtensions, Verify"]
   P03 --> P04["DeleteNonMkvFile(): DeleteUnwantedExtensions"]
   P04 -->|"not MKV, deleted or skipped"| SKP(["Result true, not ignored"])
   P04 --> P05["IsSidecarWriteable()"]
@@ -337,50 +337,51 @@ flowchart TD
   P06 --> P07["GetMediaProps(): see Sidecar Refresh"]
   P07 --> MAIN
   subgraph MAIN["Media steps"]
-    P08["RemuxNonMkvContainer(): ReMux"] --> P09["RemuxRemoveExtraVideoTracks(): ReMux"]
-    P09 --> P10["VerifyTrackCounts()"]
-    P10 --> P11["RemoveCoverArt(): ReMux"]
-    P11 --> P12["RemoveTags(): RemoveTags"]
-    P12 --> P13["VerifyMediaInfo()"]
-    P13 --> P14["RepairMetadataErrors(): AutoRepair"]
-    P14 --> P15["RepairMatroskaStructure(): Verify"]
-    P15 --> P16["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P16 --> P17["DeInterlace(): DeInterlace"]
-    P17 --> P18["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P18 --> P19["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P19 --> P20["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P20 --> P21["RepairDefaultFlags(): SetTrackFlags"]
-    P21 --> P22["ReEncode(): ReEncode"]
-    P22 --> P23["VerifyAndRepair(): Verify, AutoRepair"]
+    P08["VerifyContainer(): Verify"] --> P09["RemuxNonMkvContainer(): ReMux"]
+    P09 --> P10["RemuxRemoveExtraVideoTracks(): ReMux"]
+    P10 --> P11["VerifyTrackCounts()"]
+    P11 --> P12["RemoveCoverArt(): ReMux"]
+    P12 --> P13["RemoveTags(): RemoveTags"]
+    P13 --> P14["VerifyMediaInfo()"]
+    P14 --> P15["RepairMetadataErrors(): AutoRepair"]
+    P15 --> P16["RepairMatroskaStructure(): Verify"]
+    P16 --> P17["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P17 --> P18["DeInterlace(): DeInterlace"]
+    P18 --> P19["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P19 --> P20["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P20 --> P21["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P21 --> P22["RepairDefaultFlags(): SetTrackFlags"]
+    P22 --> P23["ReEncode(): ReEncode"]
+    P23 --> P24["VerifyAndRepair(): Verify, AutoRepair"]
   end
-  P23 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
+  P24 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
   G6 -->|yes| CLEAN
-  G6 -->|no| P34
+  G6 -->|no| P35
   subgraph CLEAN["Cleanup re-run"]
-    P24["DeInterlaceAfterRepair(): DeInterlace"] --> P25["RemoveCoverArt(): ReMux"]
-    P25 --> P26["RemoveTags(): RemoveTags"]
-    P26 --> P27["RepairMetadataErrors(): AutoRepair"]
-    P27 --> P28["RepairMatroskaStructure(): Verify"]
-    P28 --> P29["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P29 --> P30["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P30 --> P31["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P31 --> P32["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P32 --> P33["RepairDefaultFlags(): SetTrackFlags"]
+    P25["DeInterlaceAfterRepair(): DeInterlace"] --> P26["RemoveCoverArt(): ReMux"]
+    P26 --> P27["RemoveTags(): RemoveTags"]
+    P27 --> P28["RepairMetadataErrors(): AutoRepair"]
+    P28 --> P29["RepairMatroskaStructure(): Verify"]
+    P29 --> P30["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P30 --> P31["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P31 --> P32["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P32 --> P33["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P33 --> P34["RepairDefaultFlags(): SetTrackFlags"]
   end
-  P33 --> P34["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
-  P34 --> P35["VerifyMediaInfo()"]
-  P35 --> OK(["Result true"])
+  P34 --> P35["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
+  P35 --> P36["VerifyMediaInfo()"]
+  P36 --> OK(["Result true"])
   P03 -.->|"false or cancel"| AB
   P06 -.->|false| AB
   P07 -.->|"false or cancel"| AB
   MAIN -.->|"any step false or cancel"| AB
   CLEAN -.->|"any step false or cancel"| AB
-  P34 -.->|"false or cancel"| AB
-  P35 -.->|false| AB
+  P35 -.->|"false or cancel"| AB
+  P36 -.->|false| AB
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])
-  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows, a sidecar save that failed, or another program replaced the media?"}
+  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows, a sidecar save that failed, invalid media that cannot be read in full, or another program replaced the media?"}
   HF -->|"yes, keep the file as it is"| RET
   HF -->|no| HI{"Judged invalid in this run?"}
   HI -->|"yes, RegisterInvalidFiles on"| RET
@@ -391,9 +392,9 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does an FfProbe verify run that exits non-zero and names no damage. So does a sidecar save that fails, or one refused because the media was replaced. It counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. A failing disk or a lost network share makes healthy media look damaged. So a verify that finds damage counts as a failed run when `CanReadMediaAsync()` cannot read the whole file. `HandleFailedFileAsync()` makes the same read for every invalid file before it acts on it. Outside Windows, `ProcessFilesAsync()` counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does an FfProbe verify run that exits non-zero and names no damage. So does a sidecar save that fails, or one refused because the media was replaced. `ProcessFilesAsync()` counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
-Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
+Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A container check, a verify, or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
 Every other failed file is kept and takes the single terminal state `ProcessFailed`. That covers a processing failure, a policy failure such as an audio-only file, and an invalid file with neither option on. In the `process` command, `GetMediaPropsAsync()` fails a file whose sidecar holds `ProcessFailed` before any other step runs. So no later run processes it again until the media changes, or the FfProbe, MkvMerge, or MediaInfo version the sidecar records changes with `SidecarUpdateOnToolChange` on. An explicit command such as `verify`, and a plugin, still reach the file. Without a sidecar, for a file that is not MKV, or for one the media tools reject, nothing keeps the state. So the next run processes the file again. A plugin's `RepairTimestampsAsync()` that verifies clean or repairs clears `ProcessFailed`, and so does a `VerifyAndRepairAsync()` that newly sets `Verified` or repairs. A `Verified` already saved skips the verify and leaves the flag. So does the `verify` command, which saves no state.
 
@@ -485,7 +486,9 @@ flowchart TD
   A1 -->|no| AOK(["Continue"])
   A1 -->|yes| A2{"IsRenameCollision(): another file holds the .mkv name?"}
   A2 -->|yes| AF(["Fail, the file is not deleted"])
-  A2 -->|no| AR(["Convert.ReMuxToMkvRejectedAsync()"])
+  A2 -->|no| A3{"process command, and VerifyContainerAsync() fails?"}
+  A3 -->|yes| AV(["Fail"])
+  A3 -->|no| AR(["Convert.ReMuxToMkvRejectedAsync()"])
 ```
 
 `RemuxNonMkvContainerAsync()` remuxes an `.mkv` file whose container is not Matroska, in place under the same name.
@@ -828,7 +831,11 @@ The encoder output can still match the selection, so the `process` command does 
 
 ### Verify and Repair
 
+`VerifyContainerAsync()` checks the container before the first step that rewrites the file, with the `Verify` option on. A remux or a re-encode drops a damaged part, and the shorter file then verifies clean. MkvMerge is no detector, since it drops the end of a file that is cut off with a clean exit. FfProbe reads the whole file with `-count_packets` and decodes nothing. It exits clean on damage too, so an error line of the Matroska or MP4 demuxer that means lost packets yields `ContainerError`. A line about metadata alone does not, and neither does one about stray bytes ahead of the first packet. `ConfirmDamageAsync()` has to confirm the damage, as described below. The file then fails with `VerifyFailed`, and the original stays. A non-zero exit with no such line, and a run a signal terminates outside Windows, leave the state unchanged and keep the file. A file FfProbe finds no known container in passes, and the remux then judges it. `RemuxByExtensionAsync()` runs the same check before its own remux in the `process` command, and a clean file is read once. A file already `Verified` is not checked, nor is any file with `--quickscan`. Damage in a container of another type is not detected.
+
 `VerifyAndRepairAsync()` verifies every track of the file and repairs what fails. It runs after `RemoveUnwantedLanguageTracksAsync()` and `RemoveDuplicateTracksAsync()`, so in the `process` command it reads only the tracks that stay.
+
+`ConfirmDamageAsync()` wraps the container, subtitle, and media stream checks of a file, since a read error looks like damage to the tools. When a check finds damage, it reads the whole file, runs the check again, and reads the file once more. A read that fails yields `ToolError`, which leaves the state unchanged and keeps the file. The result of the second run stands, so a read error that clears does not fail the file. Outside Windows, no check is confirmed once a signal has ended a tool run of the file.
 
 `VerifySubtitlesAsync()` runs first. FfProbe decodes every subtitle track with `-count_frames`, and an error line from a subtitle decoder yields `SubtitleError`. No repair step fixes a subtitle, so the file fails with `VerifyFailed` and no repair runs. The check covers only whether a track decodes, never what its text says, and it sees only a failure the decoder logs. FfProbe exits clean on damaged media, so a non-zero exit with no such line yields `ToolError`. That leaves the state unchanged and keeps the file. A run a signal terminates outside Windows leaves the state unchanged too. FfMpeg is not used here, since its null muxer reports false timestamp errors for PGS tracks. A track whose codec FfProbe does not know, such as `S_TEXT/WEBVTT`, is not decoded and passes.
 
@@ -847,12 +854,12 @@ flowchart TD
   V4 --> V5["VerifyHdrProfile(): warns only"]
   V5 --> V6["VerifyBitrateAsync(): MaximumBitrate, skipped with --quickscan, sets or clears BitrateExceeded"]
   V6 --> VS["VerifySubtitlesAsync(): FfProbe decode, skipped with no subtitle track"]
-  VS -->|SubtitleError| NOREP
-  VS -->|"ToolError, FfProbe did not launch, was cancelled, threw, or exited non-zero with no subtitle decoder line"| TE
+  VS -->|"SubtitleError, confirmed by a second run"| NOREP
+  VS -->|"ToolError, the damaged file cannot be read in full, or FfProbe did not launch, was cancelled, threw, or exited non-zero with no subtitle decoder line"| TE
   VS -->|Clean| V7["VerifyMediaStreamsAsync(): FfMpeg decode of the video and every audio track"]
   V7 -->|Clean| PASS
-  V7 -->|"TimestampOnly, or DecodeError including any non-zero exit"| REP["Verify fails, repair possible"]
-  V7 -->|"ToolError, FfMpeg did not launch, was cancelled, or threw"| TE["Verify fails, the media unchecked"]
+  V7 -->|"TimestampOnly, or DecodeError confirmed by a second run, including any non-zero exit"| REP["Verify fails, repair possible"]
+  V7 -->|"ToolError, the damaged file cannot be read in full, or FfMpeg did not launch, was cancelled, or threw"| TE["Verify fails, the media unchecked"]
   PASS --> P1{"Verified already set, an interlace rescan pending, or a tool error ended the bitrate analysis?"}
   P1 -->|yes| OK(["Continue"])
   P1 -->|no| P2["Set Verified, clear VerifyFailed, PostDecodeTimestamps and ProcessFailed, save state"]
@@ -956,6 +963,7 @@ The table lists the `StatesType` flags each step sets, and the flags it clears. 
 | `HandleFailedFile()` | `ProcessFailed` | |
 | `MakeExtensionLowercase()` | `FileReNamed` | |
 | `RemuxByExtension()`, `RemuxNonMkvContainer()`, `RemuxRemoveExtraVideoTracks()` | `ReMuxed` | |
+| `VerifyContainer()` | `VerifyFailed` | `Verified`, `Repaired` |
 | `RemoveCoverArt()` | `ReMuxed`, `RemovedCoverArt`, `RemovedAttachments`, `ClearedTags` | |
 | `RemoveTags()` | `RemovedAttachments`, `ClearedTags` | |
 | `RepairMetadataErrors()` | `SetLanguage`, `ReMuxed`, `SetFlags`, `VerifyFailed` | `Verified`, `Repaired` |

@@ -14,6 +14,9 @@ public enum VerifyResult
     // A subtitle track does not decode, and no repair step fixes a subtitle
     SubtitleError,
 
+    // The container is damaged or cut off, and a rewrite only drops the lost part
+    ContainerError,
+
     // A verify tool did not launch, was cancelled, threw, or gave no verdict, so the media is unchecked
     ToolError,
 }

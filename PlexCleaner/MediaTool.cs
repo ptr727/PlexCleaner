@@ -489,13 +489,13 @@ public abstract partial class MediaTool
     protected async Task<VerifyResult> ExecuteVerifyAsync(
         Command command,
         string fileName,
-        bool subtitles,
+        VerifyResult failure,
         CancellationToken killToken,
         CancellationToken stopToken,
         [CallerMemberName] string operation = ""
     )
     {
-        VerifyClassifier.Accumulator classifier = new(subtitles);
+        VerifyClassifier.Accumulator classifier = new(failure);
         Metrics.OpStarted(Metrics.Operation.Verify);
         if (
             await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken, operation)
@@ -515,11 +515,15 @@ public abstract partial class MediaTool
         }
 
         // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
-        VerifyResult failure = subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError;
         VerifyResult verifyResult = exitCode == 0 ? classifier.Result : failure;
-        if (subtitles && exitCode != 0 && !classifier.HasErrors)
+        if (!signal && classifier.IsUnknownContainer)
         {
-            // FfProbe exits clean on damaged media, so this run says nothing about the file
+            // The remux judges a file that FfProbe cannot open
+            verifyResult = VerifyResult.Clean;
+        }
+        else if (failure != VerifyResult.DecodeError && exitCode != 0 && !classifier.HasErrors)
+        {
+            // FfProbe exits clean on damage in media it can open, so this run says nothing about the file
             verifyResult = VerifyResult.ToolError;
             if (!signal)
             {

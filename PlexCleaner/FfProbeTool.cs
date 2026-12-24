@@ -276,7 +276,30 @@ public partial class FfProbe
             ExecuteVerifyAsync(
                 GetVerifySubtitlesCommand(GetToolPath(), fileName),
                 fileName,
-                true,
+                VerifyResult.SubtitleError,
+                killToken,
+                stopToken
+            );
+
+        internal static Command GetVerifyContainerCommand(string toolPath, string fileName) =>
+            Builder
+                .Create(toolPath)
+                .GlobalOptions(options => options.Default().HideBanner().LogLevelError())
+                // Counting packets reads the whole file without decoding it
+                .FfProbeOptions(options =>
+                    options.CountPackets().ShowEntries("stream=index").InputFile(fileName)
+                )
+                .Build();
+
+        public Task<VerifyResult> VerifyContainerAsync(
+            string fileName,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        ) =>
+            ExecuteVerifyAsync(
+                GetVerifyContainerCommand(GetToolPath(), fileName),
+                fileName,
+                VerifyResult.ContainerError,
                 killToken,
                 stopToken
             );

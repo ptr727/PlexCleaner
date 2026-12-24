@@ -58,6 +58,8 @@ public partial class FfProbe
 
         public FfProbeOptions CountFrames() => Add("-count_frames");
 
+        public FfProbeOptions CountPackets() => Add("-count_packets");
+
         public FfProbeOptions AnalyzeFrames() => Add("-analyze_frames");
 
         public FfProbeOptions SelectStreams() => Add("-select_streams");

@@ -38,6 +38,7 @@ public class ProcessFile
 
     // Null until a step's first call reads what an earlier run left, a later call follows this run
     private bool? _coverArtRemains;
+    private bool _containerVerified;
     private bool? _trackFlagsDoNotStick;
 
     public ProcessFile(string mediaFile)
@@ -239,8 +240,14 @@ public class ProcessFile
             return false;
         }
 
-        // ReMux the file, use the new filename, the media props are not read yet
+        // The media props are not read yet, so record the file that the check and the remux read
         _sidecarFile.RecordMediaRead();
+        if (conditional && !await VerifyContainerAsync(killToken, stopToken))
+        {
+            return false;
+        }
+
+        // ReMux the file, use the new filename
         (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
             FileInfo.FullName,
             languageProps: null,
@@ -583,7 +590,12 @@ public class ProcessFile
         _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
         _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;
         SetInvalid("Verify failed");
-        _ = await SaveStateAsync(killToken, stopToken);
+
+        // Only an MKV file has a sidecar
+        if (SidecarFile.IsMkvFile(FileInfo))
+        {
+            _ = await SaveStateAsync(killToken, stopToken);
+        }
 
         // Always returns false to signal the repair did not succeed
         return false;
@@ -2273,7 +2285,10 @@ public class ProcessFile
         _bitrateToolError = !await VerifyBitrateAsync(killToken, stopToken);
 
         // Verify the subtitle tracks first, a file with a damaged one fails whatever a repair does
-        _lastVerifyResult = await VerifySubtitlesAsync(killToken, stopToken);
+        _lastVerifyResult = await ConfirmDamageAsync(
+            () => VerifySubtitlesAsync(killToken, stopToken),
+            stopToken
+        );
         if (_lastVerifyResult != VerifyResult.Clean)
         {
             return (false, canRepair);
@@ -2281,10 +2296,47 @@ public class ProcessFile
 
         // Verify media streams, VerifyAndRepairAsync() stops on a tool error before it reads canRepair
         canRepair = true;
-        _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
+        _lastVerifyResult = await ConfirmDamageAsync(
+            () => VerifyMediaStreamsAsync(FileInfo, killToken, stopToken),
+            stopToken
+        );
 
         // Deterministic: pass only when clean, a timestamp-only or decode result is a repairable failure
         return (_lastVerifyResult == VerifyResult.Clean, canRepair);
+    }
+
+    // Runs before the first rewrite, since MkvMerge and FfMpeg drop a damaged part and exit clean
+    public async Task<bool> VerifyContainerAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // Conditional
+        // A quick scan reads only the start of the file
+        if (
+            _containerVerified
+            || !Program.Config.ProcessOptions.Verify
+            || Program.Options.QuickScan
+            || _sidecarFile.State.HasFlag(SidecarFile.StatesType.Verified)
+        )
+        {
+            return true;
+        }
+
+        VerifyResult verifyResult = await ConfirmDamageAsync(
+            () => Tools.FfProbe.VerifyContainerAsync(FileInfo.FullName, killToken, stopToken),
+            stopToken
+        );
+        _containerVerified = verifyResult == VerifyResult.Clean;
+
+        // The next run scans a file again that a signal or a tool error left unchecked
+        // A VerifyFailed carried in from an earlier run returns no verdict from this run
+        return
+            verifyResult == VerifyResult.ContainerError
+            && ToolErrorScope.SignalCount == 0
+            && !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
+            ? await SetVerifyFailedAsync("container damage", killToken, stopToken)
+            : _containerVerified;
     }
 
     private async Task<VerifyResult> VerifySubtitlesAsync(
@@ -2380,6 +2432,11 @@ public class ProcessFile
         {
             return false;
         }
+        // The read can take minutes, so the check for replaced media comes after it
+        if (InvalidReason != null)
+        {
+            _ = await CanReadMediaAsync(stopToken);
+        }
         string? keepReason = KeepFailedFileReason(stopToken);
         if (keepReason != null)
         {
@@ -2415,6 +2472,55 @@ public class ProcessFile
 
         await SetProcessFailedAsync(failedOperation, killToken, stopToken);
         return false;
+    }
+
+    // A failing disk or a lost network share makes healthy media look damaged to the tools
+    private async Task<bool> CanReadMediaAsync(CancellationToken stopToken)
+    {
+        try
+        {
+            await using FileStream stream = File.OpenRead(FileInfo.FullName);
+            await stream.CopyToAsync(Stream.Null, stopToken);
+            return true;
+        }
+        catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception e)
+            when (e is IOException or UnauthorizedAccessException && Log.Logger.LogAndHandle(e))
+        {
+            ToolErrorScope.Record();
+            return false;
+        }
+    }
+
+    // Damage shows in every run, and a read error that clears does not
+    private async Task<VerifyResult> ConfirmDamageAsync(
+        Func<Task<VerifyResult>> verify,
+        CancellationToken stopToken
+    )
+    {
+        VerifyResult firstResult = await verify();
+        if (!IsDamage(firstResult) || ToolErrorScope.SignalCount > 0)
+        {
+            return firstResult;
+        }
+        if (!await CanReadMediaAsync(stopToken))
+        {
+            return VerifyResult.ToolError;
+        }
+        Log.Information("Verifying again to confirm damage : {FileName}", FileInfo.FullName);
+        VerifyResult secondResult = await verify();
+        return IsDamage(secondResult) && !await CanReadMediaAsync(stopToken)
+            ? VerifyResult.ToolError
+            : secondResult;
+
+        static bool IsDamage(VerifyResult verifyResult) =>
+            verifyResult
+                is VerifyResult.ContainerError
+                    or VerifyResult.SubtitleError
+                    or VerifyResult.DecodeError;
     }
 
     private async Task SetProcessFailedAsync(
@@ -3246,6 +3352,7 @@ public class ProcessFile
                 // Detected non-monotonic DTS, run the timestamp repair ladder
                 return await RepairTimestampsAndSetStateAsync(killToken, stopToken);
             case VerifyResult.SubtitleError:
+            case VerifyResult.ContainerError:
             case VerifyResult.DecodeError:
                 // Genuine decode corruption, not repairable here, leave the state unchanged
                 return true;

@@ -16,6 +16,18 @@ internal static partial class VerifyClassifier
     )]
     private static partial Regex SubtitleDecoderRegex();
 
+    // The demuxer lines that mean lost packets, most others only name metadata they ignore
+    // No packet starts in the first 100 bytes, so stray bytes there lose nothing
+    [GeneratedRegex(
+        @"^\[matroska,webm @ [^\]]*\] (?!Duplicate element|.* at pos [0-9]{1,2} ).*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
+    )]
+    private static partial Regex MatroskaDamageRegex();
+
+    [GeneratedRegex(
+        @"^\[mov,mp4,m4a,3gp,3g2,mj2 @ [^\]]*\] .*(partial file|moov atom not found|error reading header|broken header|STSC and STCO|not at top-level|wrong sample count|unaligned chunk|wrong chunk count|is too large)"
+    )]
+    private static partial Regex Mp4DamageRegex();
+
     // Mask pointer addresses and standalone numbers so lines differing only by those collapse to one
     // key; word boundaries keep digits inside identifiers like h264 or mpeg2 so distinct codecs stay apart
     [GeneratedRegex(@"0x[0-9a-fA-F]+|\b[0-9]+\b")]
@@ -36,8 +48,8 @@ internal static partial class VerifyClassifier
         return accumulator.Result;
     }
 
-    // Judges either the subtitle decoder lines or all others
-    public sealed class Accumulator(bool subtitles = false)
+    // Judges only the lines that belong to the failure it looks for
+    public sealed class Accumulator(VerifyResult failure = VerifyResult.DecodeError)
     {
         // Backstop against a pathological file with many distinct error types
         private const int MaxErrorLines = 50;
@@ -57,10 +69,24 @@ internal static partial class VerifyClassifier
 
         private string LastIgnored { get; set; } = "";
 
+        // FfProbe reads no container it knows, so there is no container damage to judge
+        public bool IsUnknownContainer =>
+            failure == VerifyResult.ContainerError
+            && !HasErrors
+            && LastIgnored.EndsWith(
+                "Invalid data found when processing input",
+                StringComparison.Ordinal
+            );
+
         public VerifyResult Result =>
-            HasErrors ? (subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError)
+            HasErrors ? failure
             : _timestamp ? VerifyResult.TimestampOnly
             : VerifyResult.Clean;
+
+        private bool IsJudged(string line) =>
+            failure == VerifyResult.ContainerError
+                ? MatroskaDamageRegex().IsMatch(line) || Mp4DamageRegex().IsMatch(line)
+                : SubtitleDecoderRegex().IsMatch(line) == (failure == VerifyResult.SubtitleError);
 
         public void Add(string line)
         {
@@ -70,7 +96,7 @@ internal static partial class VerifyClassifier
                 return;
             }
 
-            if (SubtitleDecoderRegex().IsMatch(line) != subtitles)
+            if (!IsJudged(line))
             {
                 LastIgnored = line;
                 return;
