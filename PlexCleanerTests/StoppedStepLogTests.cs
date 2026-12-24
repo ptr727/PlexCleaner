@@ -93,6 +93,14 @@ public sealed class StoppedStepLogTests : IDisposable
                     CancellationToken.None,
                     stopToken
                 );
+            case "CreateSidecar":
+                File.Delete(SidecarFile.GetSidecarName(fileName));
+                return await new ProcessFile(fileName).GetMediaPropsAsync(
+                    CancellationToken.None,
+                    stopToken
+                );
+            case "InterlaceScan":
+                return await processFile.DeInterlaceAsync(false, CancellationToken.None, stopToken);
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step, null);
         }
@@ -105,6 +113,8 @@ public sealed class StoppedStepLogTests : IDisposable
     [InlineData("ReMuxSelected", "Failed to remux using MkvMerge")]
     [InlineData("ReEncode", "Failed to reencode using FfMpeg")]
     [InlineData("GetMediaProps", "Failed to get media tool info")]
+    [InlineData("CreateSidecar", "Failed to read media properties")]
+    [InlineData("InterlaceScan", "Failed to count interlaced frames")]
     public async Task Step_LogsAnError_OnlyWhenNotStopped(string step, string message)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
@@ -135,7 +145,6 @@ public sealed class StoppedStepLogTests : IDisposable
                 .Should()
                 .BeFalse()
         );
-        Program.Config.ProcessOptions.UseSidecarFiles = true;
         IReadOnlyList<LogEvent> failed = await LogCapture.CaptureAsync(async () =>
             _ = (await RunStepAsync(step, processFile, TestContext.Current.CancellationToken))
                 .Should()

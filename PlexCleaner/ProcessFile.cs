@@ -3751,14 +3751,12 @@ public class ProcessFile
         );
         if (!counted)
         {
-            // Cancel requested
-            if (stopToken.IsCancellationRequested)
-            {
-                return (false, idetInfo);
-            }
-
             // Error
-            Log.Error("Failed to count interlaced frames : {FileName}", FileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to count interlaced frames : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
             return (false, idetInfo);
         }
 
