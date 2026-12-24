@@ -192,10 +192,13 @@ public sealed partial class SignalTests : IDisposable
     {
         string path = Path.Combine(_binDirectory, name);
         File.WriteAllText(path, $"#!/bin/sh\n{body}");
-        File.SetUnixFileMode(
-            path,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(
+                path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            );
+        }
     }
 
     private StringBuilder Start(bool loop)

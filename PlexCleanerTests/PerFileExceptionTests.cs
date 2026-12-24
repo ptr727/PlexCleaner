@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using System.Runtime.Versioning;
 using AwesomeAssertions;
 using PlexCleaner;
 using Serilog.Events;
@@ -157,6 +158,7 @@ public sealed class PerFileExceptionTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task ProcessFile_StepThrows_FailsAndKeepsFile()
     {
         Assert.SkipWhen(

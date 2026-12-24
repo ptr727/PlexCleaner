@@ -216,15 +216,7 @@ internal sealed partial class Lifetime
             PosixSignal.SIGHUP => 1,
             PosixSignal.SIGINT => 2,
             PosixSignal.SIGTERM => 15,
-            PosixSignal.SIGQUIT
-            or PosixSignal.SIGCHLD
-            or PosixSignal.SIGCONT
-            or PosixSignal.SIGWINCH
-            or PosixSignal.SIGTTIN
-            or PosixSignal.SIGTTOU
-            or PosixSignal.SIGTSTP
-            or PosixSignal.SIGKILL
-            or _ => throw new ArgumentOutOfRangeException(nameof(signal), signal, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(signal), signal, null),
         };
 
     [LibraryImport("libc", EntryPoint = "signal")]
