@@ -282,13 +282,13 @@ The working loop when the collection changes:
 
 ## Python tooling
 
-The Python utilities are standalone and stdlib-only (subprocess, json, argparse, pathlib, re). They are linted with ruff, type-checked with mypy, and tested with the `unittest` suite under [`tests/`][tests]. The configuration is in [`pyproject.toml`][pyproject]. Run them via `uvx`, which needs no install:
+The Python utilities are standalone and stdlib-only (subprocess, json, argparse, pathlib, re). They are linted with ruff, type-checked with mypy, and tested with the `unittest` suite under [`tests/`][tests]. The configuration is in [`pyproject.toml`][pyproject]. Run them through uv, which needs no project install:
 
 ```shell
 uvx ruff@latest check .
 uvx ruff@latest format --check .
-uvx mypy@latest
-uvx coverage@latest run -m unittest discover -s tests
+uv run --no-project --isolated --with mypy mypy
+uv run --no-project --isolated --with coverage coverage run -m unittest discover -s tests
 ```
 
 These run the latest tools and are available as VSCode tasks. CI runs them through the hub's reusable validator, mypy and coverage at their latest and ruff at the version the validator pins. Python source is LF, matching the repository's default line-ending convention.

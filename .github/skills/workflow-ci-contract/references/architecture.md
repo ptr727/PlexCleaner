@@ -78,7 +78,7 @@ PRs validate fast and never publish: a paths-filter smoke-builds only changed ta
 flowchart TD
   pr[pull request] --> ch[changes paths-filter]
   ch -->|target changed| sb["smoke-build changed targets, a Docker image linux/amd64 only"]
-  ch -->|workflow-only or docs| skip[smoke-build skipped]
+  ch -->|workflow-only, or docs in no target entry| skip[smoke-build skipped]
   val[validation job] --> agg["Check pull request workflow status job (D1)"]
   sb --> agg
   skip --> agg
@@ -106,7 +106,7 @@ Choose a model by asking these questions in order, and take the first that answe
 
 `dispatch-only` is then the model of a project that ships only on demand. A source-only repository declaring no build-target type, a Home Assistant integration, and every operational repository take it.
 
-A `bot-push` publisher decides what is code-affecting through its `on.push.paths` list. The list is inclusion-only, and a path joins it when it starts affecting the shipped output. So an Actions bump matches no path and publishes nothing. One imprecision is an open question rather than a requirement. `Directory.Packages.props` and `uv.lock` also pin test-only dependencies, so a test-only bump republishes.
+A `bot-push` publisher decides what publishes through its `on.push.paths` list. The list is inclusion-only, and a path joins it when it ships in a target or starts affecting the shipped output (D1.1). So an Actions bump matches no path and publishes nothing. One imprecision is an open question rather than a requirement. `Directory.Packages.props` and `uv.lock` also pin test-only dependencies, so a test-only bump republishes.
 
 ```mermaid
 flowchart TD
