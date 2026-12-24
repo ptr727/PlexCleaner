@@ -111,31 +111,49 @@ public class VerifyClassifierTests
     }
 
     [Theory]
-    [InlineData("[matroska,webm @ 0x55ce] File ended prematurely", true)]
+    [InlineData("[matroska,webm @ 0x55ce] [error] File ended prematurely", true)]
     [InlineData(
-        "[matroska,webm @ 0x55ce] 0x00 at pos 48247280 (0x2e031f0) invalid as first byte of an EBML number",
+        "[matroska,webm @ 0x55ce] [error] 0x00 at pos 48247280 (0x2e031f0) invalid as first byte of an EBML number",
         true
     )]
-    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] stream 0, offset 0x150: partial file", true)]
+    [InlineData(
+        "[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] [error] stream 0, offset 0x150: partial file",
+        true
+    )]
     [InlineData("[h264 @ 0x5f38] Invalid NAL unit size (0 > 8772).", false)]
     [InlineData("[ac3 @ 0x5f38] expacc 125 is out-of-range", false)]
-    [InlineData("[matroska,webm @ 0x55ce] Read error", true)]
+    [InlineData("[matroska,webm @ 0x55ce] [error] Read error", true)]
     [InlineData(
-        "[matroska,webm @ 0x55ce] Element at 0x5 ending at 0x9 exceeds containing master element ending at 0x7",
+        "[matroska,webm @ 0x55ce] [error] Element at 0x5 ending at 0x9 exceeds containing master element ending at 0x7",
         true
     )]
-    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] moov atom not found", true)]
+    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] [error] moov atom not found", true)]
     [InlineData(
-        "[matroska,webm @ 0x55ce] 0x00 at pos 4711 (0x1267) invalid as first byte of an EBML number",
+        "[matroska,webm @ 0x55ce] [error] 0x00 at pos 4711 (0x1267) invalid as first byte of an EBML number",
         true
     )]
     [InlineData(
-        "[matroska,webm @ 0x55ce] Length 5 indicated by an EBML number's first byte 0x0a at pos 35 (0x23) exceeds max length 4.",
+        "[matroska,webm @ 0x55ce] [error] Length 5 indicated by an EBML number's first byte 0x0a at pos 35 (0x23) exceeds max length 4.",
         false
     )]
-    [InlineData("[matroska,webm @ 0x55ce] Duplicate element", false)]
-    [InlineData("[matroska,webm @ 0x55ce] incomplete attachment", false)]
-    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] Referenced QT chapter track not found", false)]
+    [InlineData(
+        "[matroska,webm @ 0x55ce] [error] 0x00 at pos 0 (0x0) invalid as first byte of an EBML number",
+        true
+    )]
+    [InlineData(
+        "[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] [warning] Packet corrupt (stream = 0, dts = 36352).",
+        true
+    )]
+    [InlineData(
+        "[matroska,webm @ 0x55ce] [warning] Found unknown-length element 0x1 other than a cluster at 0x2.",
+        false
+    )]
+    [InlineData("[matroska,webm @ 0x55ce] [error] Duplicate element", false)]
+    [InlineData("[matroska,webm @ 0x55ce] [error] incomplete attachment", false)]
+    [InlineData(
+        "[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] [error] Referenced QT chapter track not found",
+        false
+    )]
     [InlineData("name.avi: Invalid data found when processing input", false)]
     public void Accumulator_Container_JudgesOnlyDemuxerLines(string line, bool damaged)
     {

@@ -248,7 +248,7 @@ public sealed class MediaReplacedTests : IDisposable
         await File.WriteAllTextAsync(mediaFile, "old", TestContext.Current.CancellationToken);
         FakeTools.WriteScript(
             Tools.FfProbe.GetToolPath(),
-            $"echo replaced > \"{mediaFile}\"\necho '[matroska,webm @ 0x1] File ended prematurely' >&2\n"
+            $"echo replaced > \"{mediaFile}\"\necho '[matroska,webm @ 0x1] [error] File ended prematurely' >&2\n"
         );
         ProcessFile processFile = new(mediaFile);
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
