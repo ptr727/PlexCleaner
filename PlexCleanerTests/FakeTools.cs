@@ -25,6 +25,10 @@ internal static class FakeTools
     public const string EveryTrackDamaged =
         "case \"$*\" in *-xerror*\"-map 0:\"[0-9]*) exit 1 ;; esac\n";
 
+    // A verify that fails runs twice, so the second run fails like the counted step without a count of its own
+    public static string RepeatFailedVerify(int step = 1) =>
+        $"if [ \"$(cat \"$0.step\" 2>/dev/null)\" = {step} ] && [ ! -e \"$0.again\" ]; then touch \"$0.again\"; exit 183; fi\n";
+
     // The sample sidecar supplies the media props, so only the step under test needs a tool
     public static string CopyUnverifiedSample(
         string directory,

@@ -116,6 +116,7 @@ public sealed class InterlaceRescanTests : IDisposable
         FakeTools.WriteScript(
             ffMpeg,
             FakeTools.EveryTrackDamaged
+                + FakeTools.RepeatFailedVerify(2)
                 + $$"""
                 step=$(($(cat "$0.step" 2>/dev/null || echo 0) + 1))
                 echo $step > "$0.step"

@@ -26,7 +26,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Media is judged invalid when verify or repair fails, the media tools cannot read the file, or neither MkvMerge nor FFmpeg can remux it.
     - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
     - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as above.
-    - A file that cannot be read in full is not judged invalid. A failing disk or a lost network share makes healthy media look damaged, so such a file could be deleted before.
+    - A failed verify counts only when the whole file can be read and the verify fails again. A failing disk or a lost network share makes healthy media look damaged, so such a file could be deleted before.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
     - A tool that reports a full disk, or a sidecar write that fails, leaves the file as it is, and the next run retries it. It was marked `ProcessFailed`, or judged invalid, before.
     - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
