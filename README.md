@@ -1135,7 +1135,6 @@ The third-party tools, libraries, and actions this project depends on.
 - [shfmt][shfmt-link]: Shell script formatter.
 - [System.CommandLine][system-commandline-link]: Command-line parsing library for .NET.
 - [Ubuntu][ubuntu-link]: Linux distribution.
-- [Utf8JsonAsyncStreamReader][utf8jsonasync-link]: Streaming JSON reader for .NET.
 - [uv][uv-link]: Python package and project manager.
 - [vsdbg][vsdbg-link]: Command-line debugger for .NET.
 - [xUnit.Net][xunit-link]: Test framework for .NET.
@@ -1248,7 +1247,6 @@ Licensed under the [MIT License][license]\
 [system-commandline-link]: https://github.com/dotnet/command-line-api
 [ubuntu-hub-link]: https://hub.docker.com/_/ubuntu
 [ubuntu-link]: https://ubuntu.com/
-[utf8jsonasync-link]: https://github.com/gragra33/Utf8JsonAsyncStreamReader
 [uv-link]: https://docs.astral.sh/uv/
 [visualstudio-link]: https://visualstudio.microsoft.com/downloads/
 [vscode-link]: https://code.visualstudio.com/download
