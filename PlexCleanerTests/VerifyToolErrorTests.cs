@@ -97,6 +97,28 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.Count.Should().Be(0);
     }
 
+    [Fact]
+    public async Task VerifyMedia_ToolWritesStdOut_IsClean()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake FfMpeg is a shell script");
+        FakeTools.WriteScript(
+            Tools.FfMpeg.GetToolPath(),
+            "sleep 0.2\necho output || exit 1\n",
+            true
+        );
+
+        _ = (
+            await Tools.FfMpeg.VerifyMediaAsync(
+                CreateFile("name.mkv"),
+                1,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .Be(VerifyResult.Clean);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(183)]

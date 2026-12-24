@@ -556,9 +556,10 @@ public abstract partial class MediaTool
                 }
             );
 
+            // PipeTarget.Null closes the pipe, and a tool that then writes to it fails
             CommandTask<CommandResult> task = RunTool(
                 command,
-                PipeTarget.Null,
+                PipeTarget.ToStream(Stream.Null),
                 stdErrTarget,
                 killToken,
                 stopToken

@@ -92,7 +92,7 @@ def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
 
 
 def decode_stderr(media_dir: Path, name: str) -> str:
-    """Verify-decode name with the image ffmpeg using PlexCleaner's exact args; return stderr."""
+    """Verify-decode name with the image ffmpeg and ``verify_args``; return stderr."""
     uid, gid = os.getuid(), os.getgid()
     r = sh(
         [
@@ -162,7 +162,7 @@ def region_window(t: float, pad: int, repair_failed: bool) -> tuple[int, int]:
 
     Reduce processes a clip with ``--testsnippets``, so its repair re-encodes only the first
     ``SNIPPET_SECONDS``, which matches PlexCleaner's ``Program.SnippetTimeSpan``.
-    A source with a damaged subtitle track gets no repair, so either window reproduces it.
+    The time for a damaged subtitle track is always 0, so its window needs a hand-set entry.
     A source that ends ``RepairFailed`` needs the defect inside that snippet to fail again.
     Its lead is at most half the snippet, since a keyframe snap or a late stats time shifts it.
     Any other source leads by more than the snippet, so the snippet stays clear and repairs clean.
