@@ -516,6 +516,16 @@ class LogComparisonTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("::error::no Debug track dump in the results run", text)
 
+    def test_dumps_without_any_track_are_unverified(self) -> None:
+        old = self.write_run("old", dump())
+        new = self.write_run("new", dump(track("Video", "V_VP9")))
+        for pair, side in (((old, old), "baseline or results"), ((old, new), "baseline")):
+            with self.subTest(side=side):
+                code, text = self.compare(*pair)
+                self.assertEqual(code, 1)
+                self.assertIn(f"::error::no Debug track dump in the {side} run", text)
+                self.assertNotIn("tracks expected", text)
+
     def test_missing_log_is_unverified(self) -> None:
         baseline = self.write_run("base", dump(track("Video", "V_VP9")))
         candidate = self.write_run("cand", dump(track("Video", "V_VP9")))
