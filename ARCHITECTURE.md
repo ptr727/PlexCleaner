@@ -391,7 +391,7 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does an FfProbe verify run that exits non-zero and names no damage. So does a sidecar save that fails, or one refused because the media was replaced. It counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
 Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
@@ -848,7 +848,7 @@ flowchart TD
   V5 --> V6["VerifyBitrateAsync(): MaximumBitrate, skipped with --quickscan, sets or clears BitrateExceeded"]
   V6 --> VS["VerifySubtitlesAsync(): FfProbe decode, skipped with no subtitle track"]
   VS -->|SubtitleError| NOREP
-  VS -->|"ToolError, FfProbe did not launch, was cancelled, or threw"| TE
+  VS -->|"ToolError, FfProbe did not launch, was cancelled, threw, or exited non-zero with no subtitle decoder line"| TE
   VS -->|Clean| V7["VerifyMediaStreamsAsync(): FfMpeg decode of the video and every audio track"]
   V7 -->|Clean| PASS
   V7 -->|"TimestampOnly, or DecodeError including any non-zero exit"| REP["Verify fails, repair possible"]

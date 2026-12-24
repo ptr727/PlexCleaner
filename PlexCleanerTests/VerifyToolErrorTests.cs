@@ -761,6 +761,8 @@ public sealed class VerifyToolErrorTests : IDisposable
             .BeFalse();
 
         _ = processFile.State.Should().Be(state);
+        _ = ToolErrorScope.SignalCount.Should().Be(ffProbe is "kill -9 $$" ? 1 : 0);
+        _ = ToolErrorScope.Count.Should().Be(ffProbe is "exit 0" or "exit 1" ? 1 : 0);
         _ = File.Exists(ffMpeg + ".ran").Should().BeFalse();
         _ = File.Exists(mkvMerge + ".ran").Should().BeFalse();
         _ = (

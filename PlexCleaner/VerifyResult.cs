@@ -14,6 +14,6 @@ public enum VerifyResult
     // A subtitle track does not decode, and no repair step fixes a subtitle
     SubtitleError,
 
-    // A verify tool failed to launch, was cancelled, or its execution threw, so the media is unchecked
+    // A verify tool did not launch, was cancelled, threw, or gave no verdict, so the media is unchecked
     ToolError,
 }

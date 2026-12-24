@@ -508,7 +508,8 @@ public abstract partial class MediaTool
         }
         Metrics.OpCompleted(Metrics.Operation.Verify);
 
-        if (EndedBySignal(exitCode))
+        bool signal = EndedBySignal(exitCode);
+        if (signal)
         {
             ToolErrorScope.RecordSignal();
         }
@@ -519,8 +520,11 @@ public abstract partial class MediaTool
         if (subtitles && exitCode != 0 && !classifier.HasErrors)
         {
             // FfProbe exits clean on damaged media, so this run says nothing about the file
-            ToolErrorScope.Record();
             verifyResult = VerifyResult.ToolError;
+            if (!signal)
+            {
+                ToolErrorScope.Record();
+            }
         }
         if (verifyResult == failure || exitCode != 0)
         {
