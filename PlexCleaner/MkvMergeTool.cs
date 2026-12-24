@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using CliWrap;
 using CliWrap.Buffered;
@@ -9,9 +10,6 @@ using ptr727.Utilities;
 // mkvmerge [global options] {-o out} [options1] {file1} [[options2] {file2}] [@options-file.json]
 
 // https://codeberg.org/mbunkus/mkvtoolnix/wiki/About-track-UIDs,-track-numbers-and-track-IDs
-
-// TODO: There is currently no option to suppress progress output
-// https://help.mkvtoolnix.download/t/option-to-suppress-progress-reporting-but-keep-static-output/1320
 
 // Error output goes to stdout not stderr
 
@@ -287,13 +285,12 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            return result != null && IsOutputWritten(result, inputName, stopToken);
         }
 
         public async Task<bool> ReMuxToMkvAsync(
@@ -316,13 +313,12 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            return result != null && IsOutputWritten(result, inputName, stopToken);
         }
 
         public async Task<bool> RemoveSubtitlesAsync(
@@ -345,13 +341,12 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, inputName, stopToken));
+            return result != null && IsOutputWritten(result, inputName, stopToken);
         }
 
         public async Task<bool> MergeToMkvAsync(
@@ -389,13 +384,39 @@ public partial class MkvMerge
             // Execute command
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
-                true,
+                false,
                 true,
                 killToken,
                 stopToken
             );
-            return result != null
-                && (result.ExitCode is 0 or 1 || LogFailedResult(result, sourceOne, stopToken));
+            return result != null && IsOutputWritten(result, sourceOne, stopToken);
+        }
+
+        // MkvMerge exits 1 when it wrote the output with warnings, such as for a damaged part it left out
+        internal bool IsOutputWritten(
+            BufferedCommandResult result,
+            string fileName,
+            CancellationToken stopToken,
+            [CallerMemberName] string operation = ""
+        )
+        {
+            if (result.ExitCode is not (0 or 1))
+            {
+                return LogFailedResult(result, fileName, stopToken, operation);
+            }
+            if (result.ExitCode == 1)
+            {
+                string output = GetErrorOutput(result).Trim();
+                Log.Warning(
+                    "{ToolType} : Warning writing media : {Operation:l} : Lines: {Lines} : {Warning} : {FileName}",
+                    GetToolType(),
+                    OperationName(operation),
+                    output.Split('\n').Length,
+                    CleanForLog(Summarize(output)),
+                    fileName
+                );
+            }
+            return true;
         }
 
         [GeneratedRegex(

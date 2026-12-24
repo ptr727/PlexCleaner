@@ -9,7 +9,10 @@ public partial class MkvMerge
     public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         public GlobalOptions Default() =>
-            DisableTrackStatisticsTags().NormalizeLanguageIetfExtended();
+            Quiet().DisableTrackStatisticsTags().NormalizeLanguageIetfExtended();
+
+        // Print only warnings and errors, since progress lines push them out of the output summary
+        public GlobalOptions Quiet() => Add("--quiet");
 
         public GlobalOptions NormalizeLanguageIetf(string option) =>
             Add("--normalize-language-ietf").Add(option);
