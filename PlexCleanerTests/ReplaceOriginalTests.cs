@@ -39,6 +39,7 @@ public sealed class ReplaceOriginalTests : IDisposable
 
     public void Dispose()
     {
+        Program.Options.TestSnippets = false;
         Program.Config.ToolsOptions = _toolsOptions;
         Tools.FfProbe.Info = _ffProbeInfo;
         Tools.MkvMerge.Info = _mkvMergeInfo;
@@ -187,15 +188,18 @@ public sealed class ReplaceOriginalTests : IDisposable
     }
 
     [Theory]
-    [InlineData(2.0, "name.tmp15")]
-    [InlineData(1.9, "name.tmp15 name.tmp12")]
+    [InlineData(2.0, false, "name.tmp15")]
+    [InlineData(1.9, false, "name.tmp15 name.tmp12")]
+    [InlineData(1.9, true, "name.tmp15")]
     public async Task VerifyAndRepair_DamagedAudio_CopiesVideoUnlessTimingChanged(
         double repairedEnd,
+        bool testSnippets,
         string encodes
     )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.VerifyOptions.AutoRepair = true;
+        Program.Options.TestSnippets = testSnippets;
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         ProcessFile processFile = await CreateProcessFileAsync();
         long videoId = processFile.FfProbeProps.Video[0].Id;

@@ -3004,13 +3004,13 @@ public class ProcessFile
             return true;
         }
         if (
-            await GetPacketTimesAsync(FileInfo.FullName, killToken, stopToken) is not { } before
-            || await GetPacketTimesAsync(repaired, killToken, stopToken) is not { } after
+            await GetTrackSpansAsync(FileInfo.FullName, killToken, stopToken) is not { } before
+            || await GetTrackSpansAsync(repaired, killToken, stopToken) is not { } after
         )
         {
             return false;
         }
-        if (!before.SpansMatch(after, SyncToleranceSeconds))
+        if (!before.Matches(after, SyncToleranceSeconds))
         {
             Log.Information(
                 "Reencoding the damaged tracks changed the track timing : {FileName}",
@@ -3432,20 +3432,40 @@ public class ProcessFile
     )
     {
         PacketTimes packetTimes = new();
-        return await Tools.FfProbe.GetAnalysisPacketsAsync(
+        return await ReadPacketsAsync(fileName, packetTimes.Add, killToken, stopToken)
+            ? packetTimes
+            : null;
+    }
+
+    private static async Task<TrackSpans?> GetTrackSpansAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        TrackSpans trackSpans = new();
+        return await ReadPacketsAsync(fileName, trackSpans.Add, killToken, stopToken)
+            ? trackSpans
+            : null;
+    }
+
+    private static Task<bool> ReadPacketsAsync(
+        string fileName,
+        Action<FfMpegToolJsonSchema.Packet> addPacket,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        Tools.FfProbe.GetAnalysisPacketsAsync(
             fileName,
             packet =>
             {
-                packetTimes.Add(packet);
+                addPacket(packet);
                 return true;
             },
             false,
             killToken,
             stopToken
-        )
-            ? packetTimes
-            : null;
-    }
+        );
 
     public async Task<bool> SetLastWriteTimeUtcAsync(
         DateTime lastWriteTimeUtc,

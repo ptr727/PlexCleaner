@@ -8,15 +8,10 @@ public sealed class PacketTimesTests
 {
     private const double Tolerance = 0.040;
 
-    private static PacketTimes Times(params (long Stream, double Pts, double Dts)[] packets) =>
-        Timed([.. packets.Select(item => (item.Stream, item.Pts, item.Dts, double.NaN))]);
-
-    private static PacketTimes Timed(
-        params (long Stream, double Pts, double Dts, double Duration)[] packets
-    )
+    private static PacketTimes Times(params (long Stream, double Pts, double Dts)[] packets)
     {
         PacketTimes packetTimes = new();
-        foreach ((long stream, double pts, double dts, double duration) in packets)
+        foreach ((long stream, double pts, double dts) in packets)
         {
             packetTimes.Add(
                 new()
@@ -24,7 +19,6 @@ public sealed class PacketTimesTests
                     StreamIndex = stream,
                     PtsTime = pts,
                     DtsTime = dts,
-                    DurationTime = duration,
                 }
             );
         }
@@ -60,51 +54,6 @@ public sealed class PacketTimesTests
     [InlineData(0.0, 1.0, 2.5)]
     public void Matches_StartOrEndShifted_False(double first, double second, double third) =>
         Times(0.0, 1.0, 2.0).Matches(Times(first, second, third), Tolerance).Should().BeFalse();
-
-    [Theory]
-    [InlineData(-0.005, 1.995, true)]
-    [InlineData(0.0, 2.040, true)]
-    [InlineData(0.041, 2.0, false)]
-    [InlineData(0.0, 1.936, false)]
-    public void SpansMatch_ComparesStartAndEnd(double start, double end, bool matches) =>
-        Times(0.0, 0.5, 1.0, 2.0)
-            .SpansMatch(Times(start, 0.7, end), Tolerance)
-            .Should()
-            .Be(matches);
-
-    [Fact]
-    public void SpansMatch_WholeFileMoved_True() =>
-        Times((0, 0.1, 0.1), (0, 2.1, 2.1), (1, 0.3, 0.3), (1, 2.0, 2.0))
-            .SpansMatch(
-                Times((0, 0.0, 0.0), (0, 2.0, 2.0), (1, 0.2, 0.2), (1, 1.9, 1.9)),
-                Tolerance
-            )
-            .Should()
-            .BeTrue();
-
-    [Fact]
-    public void SpansMatch_OneTrackMoved_False() =>
-        Times((0, 0.0, 0.0), (0, 2.0, 2.0), (1, 0.3, 0.3), (1, 2.0, 2.0))
-            .SpansMatch(
-                Times((0, 0.0, 0.0), (0, 2.0, 2.0), (1, 0.2, 0.2), (1, 1.9, 1.9)),
-                Tolerance
-            )
-            .Should()
-            .BeFalse();
-
-    [Fact]
-    public void SpansMatch_ShorterPacketsWithSameEnd_True() =>
-        Timed((1, 0.0, 0.0, 0.085), (1, 1.915, 1.915, 0.085))
-            .SpansMatch(Timed((1, 0.0, 0.0, 0.032), (1, 1.984, 1.984, 0.032)), Tolerance)
-            .Should()
-            .BeTrue();
-
-    [Fact]
-    public void SpansMatch_PresentationOrderNotPacketOrder() =>
-        Times((0, 0.0, -0.08), (0, 0.16, -0.04), (0, 0.04, 0.0))
-            .SpansMatch(Times((0, 0.0, 0.0), (0, 0.04, 0.04), (0, 0.16, 0.08)), Tolerance)
-            .Should()
-            .BeTrue();
 
     [Fact]
     public void Matches_PacketMissing_False() =>
