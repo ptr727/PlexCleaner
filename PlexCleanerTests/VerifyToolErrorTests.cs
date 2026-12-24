@@ -179,14 +179,14 @@ public sealed class VerifyToolErrorTests : IDisposable
     [Theory]
     [InlineData("exit 0", SidecarFile.StatesType.None, true, SidecarFile.StatesType.None, 1)]
     [InlineData(
-        "echo '[matroska,webm @ 0x1] File ended prematurely' >&2",
+        "echo '[matroska,webm @ 0x1] [error] File ended prematurely' >&2",
         SidecarFile.StatesType.None,
         false,
         SidecarFile.StatesType.VerifyFailed,
         2
     )]
     [InlineData(
-        "[ $(wc -l < \"$0.runs\") -gt 1 ] || echo '[matroska,webm @ 0x1] Read error' >&2",
+        "[ $(wc -l < \"$0.runs\") -gt 1 ] || echo '[matroska,webm @ 0x1] [error] Read error' >&2",
         SidecarFile.StatesType.None,
         true,
         SidecarFile.StatesType.None,
@@ -286,7 +286,7 @@ public sealed class VerifyToolErrorTests : IDisposable
             .BeTrue();
         FakeTools.WriteScript(
             Tools.FfProbe.GetToolPath(),
-            "echo '[matroska,webm @ 0x1] File ended prematurely' >&2\n"
+            "echo '[matroska,webm @ 0x1] [error] File ended prematurely' >&2\n"
         );
 
         _ = (await VerifyContainerAsync(processFile)).Should().BeFalse();
@@ -304,7 +304,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = File.CreateSymbolicLink(mediaFile, "/proc/self/mem");
         FakeTools.WriteScript(
             Tools.FfProbe.GetToolPath(),
-            "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 0, offset 0x150: partial file' >&2\n"
+            "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] [error] stream 0, offset 0x150: partial file' >&2\n"
         );
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         ProcessFile processFile = new(mediaFile);
@@ -379,7 +379,7 @@ public sealed class VerifyToolErrorTests : IDisposable
             FakeTools.WriteScript(mkvMerge, "echo run > \"$0.run\"\n");
             FakeTools.WriteScript(
                 Tools.FfProbe.GetToolPath(),
-                "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 0, offset 0x150: partial file' >&2\n"
+                "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] [error] stream 0, offset 0x150: partial file' >&2\n"
             );
 
             ProcessFileResult fileResult = await Process.ProcessFileAsync(

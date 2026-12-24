@@ -17,14 +17,16 @@ internal static partial class VerifyClassifier
     private static partial Regex SubtitleDecoderRegex();
 
     // The demuxer lines that mean lost packets, most others only name metadata they ignore
-    // No packet starts in the first 100 bytes, so stray bytes there lose nothing
+    // No packet starts in the first 100 bytes of the file, so stray bytes there lose nothing
+    // Position 0 is the start of a block's own data, never of the file
     [GeneratedRegex(
-        @"^\[matroska,webm @ [^\]]*\] (?!Duplicate element|.* at pos [0-9]{1,2} ).*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
+        @"^\[matroska,webm @ [^\]]*\] \[error\] (?!Duplicate element|.* at pos [1-9][0-9]? ).*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
     )]
     private static partial Regex MatroskaDamageRegex();
 
+    // A sample cut short is only a warning
     [GeneratedRegex(
-        @"^\[mov,mp4,m4a,3gp,3g2,mj2 @ [^\]]*\] .*(partial file|moov atom not found|error reading header|broken header|STSC and STCO|not at top-level|wrong sample count|unaligned chunk|wrong chunk count|is too large)"
+        @"^\[mov,mp4,m4a,3gp,3g2,mj2 @ [^\]]*\] (\[warning\] Packet corrupt|\[error\] .*(partial file|moov atom not found|error reading header|broken header|STSC and STCO|not at top-level|wrong sample count|unaligned chunk|wrong chunk count|is too large))"
     )]
     private static partial Regex Mp4DamageRegex();
 

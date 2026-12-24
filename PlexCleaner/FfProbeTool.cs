@@ -284,7 +284,8 @@ internal partial class FfProbe
         internal static Command GetVerifyContainerCommand(string toolPath, string fileName) =>
             Builder
                 .Create(toolPath)
-                .GlobalOptions(options => options.Default().HideBanner().LogLevelError())
+                // The level prefix tells a warning from an error
+                .GlobalOptions(options => options.Default().HideBanner().LogLevel("level+warning"))
                 // Counting packets reads the whole file without decoding it
                 .FfProbeOptions(options =>
                     options.CountPackets().ShowEntries("stream=index").InputFile(fileName)
