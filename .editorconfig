@@ -146,6 +146,8 @@ dotnet_diagnostic.IDE2003.severity = warning
 dotnet_diagnostic.IDE2004.severity = warning
 dotnet_diagnostic.IDE2005.severity = warning
 dotnet_diagnostic.IDE2006.severity = warning
+# Reports the style rules that are hidden by default, so the format check covers them
+dotnet_analyzer_diagnostic.category-Style.severity = suggestion
 
 # Repo-wide CA relaxations that apply to every project here, since PlexCleaner is a console app rather than a reusable library.
 # Public API surface rules do not apply to a console app.
