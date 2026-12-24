@@ -478,9 +478,10 @@ public sealed class ReplaceOriginalTests : IDisposable
             TestContext.Current.CancellationToken
         );
         FakeTools.WriteSampleToolData(_directory);
+        long audioId = processFile.FfProbeProps.Audio[0].Id;
         FakeTools.WriteScript(
             Tools.FfProbe.GetToolPath(),
-            WriteTimestampProbeData(processFile.FfProbeProps.Audio[0].Id, originalTime)
+            WriteTimestampProbeData(audioId, originalTime)
         );
         // The remux fails when the setts output is missing, so a skipped rewrite cannot pass
         FakeTools.WriteScript(
@@ -494,9 +495,9 @@ public sealed class ReplaceOriginalTests : IDisposable
         // Only the setts output verifies clean, so a later tier cannot replace the original
         FakeTools.WriteScript(
             Tools.FfMpeg.GetToolPath(),
-            """
+            $$"""
             case "$*" in
-            *-copyts*setts*) for a; do case $a in *.tmp14) echo ffmpeg > "$a" ;; esac; done ;;
+            *-copyts*"-bsf:{{audioId}} "*setts*) for a; do case $a in *.tmp14) echo ffmpeg > "$a" ;; esac; done ;;
             *streamhash*) printf '0,video,MD5=00\n1,audio,MD5=11\n' ;;
             *-xerror*name.tmp14*) ;;
             *-xerror*) echo "non monotonically increasing dts to muxer" >&2 ;;

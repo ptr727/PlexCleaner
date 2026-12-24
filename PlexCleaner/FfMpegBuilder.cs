@@ -1,3 +1,4 @@
+using System.Globalization;
 using CliWrap;
 using CliWrap.Builders;
 
@@ -170,10 +171,8 @@ public partial class FfMpeg
         public OutputOptions BitstreamFilterVideo(string option) =>
             BitstreamFilterVideo().Add(option);
 
-        public OutputOptions BitstreamFilterAudio() => Add("-bsf:a");
-
-        public OutputOptions BitstreamFilterAudio(string option) =>
-            BitstreamFilterAudio().Add(option);
+        public OutputOptions BitstreamFilterStream(long streamIndex, string option) =>
+            Add(string.Create(CultureInfo.InvariantCulture, $"-bsf:{streamIndex}")).Add(option);
 
         public OutputOptions EncoderTimeBaseVideo() => Add("-enc_time_base:v");
 
