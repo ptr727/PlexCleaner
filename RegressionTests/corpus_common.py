@@ -115,6 +115,7 @@ DECODE_SIGNATURES = [
     ("noise_facs_q", "Decode-AAC"),
     ("env_facs_q", "Decode-AAC"),
     ("Input buffer exhausted", "Decode-AAC"),
+    ("error decoding the audio block", "Decode-AC3"),
     ("Unknown subtitle segment", "Subtitle-Corrupt"),
     ("quant_step_size", "TrueHD-QuantStep"),
     ("Output file is empty", "Encode-EmptyOutput"),
