@@ -68,6 +68,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A duplicate with the original language flag was always kept before. The kept track takes over the flag of a removed duplicate.
     - The first audio track was kept beside the preferred one before.
     - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
+    - Subtitles tagged with a plain `zh` are all kept, since the tag does not say if they are Simplified or Traditional Chinese. Only the first was kept before. The same holds for other languages with no default script, such as Serbian.
   - The log states each choice between tracks, with the candidates, their channel counts, and the deciding rule.
     - With `--loglevel Warning --logelevate`, a file that has tracks removed or flags cleared logs these choices too.
   - `BackupAudioFormats` is a new setting that keeps a second audio track per language, for players that cannot play the best one.

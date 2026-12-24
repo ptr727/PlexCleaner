@@ -135,6 +135,9 @@ public class MkvToolJsonSchema
         [JsonPropertyName("flag_text_descriptions")]
         public bool TextDescriptions { get; set; }
 
+        [JsonPropertyName("text_subtitles")]
+        public bool TextSubtitles { get; set; }
+
         [JsonPropertyName("audio_channels")]
         public int AudioChannels { get; set; }
     }
