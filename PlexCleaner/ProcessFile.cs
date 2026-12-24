@@ -1755,9 +1755,10 @@ public class ProcessFile
         )
         {
             // Error
-            Log.Error(
+            Log.Logger.LogErrorUnlessStopped(
                 "Failed to find Closed Captions in video stream : {FileName}",
-                FileInfo.FullName
+                FileInfo.FullName,
+                stopToken
             );
             return (false, null);
         }
@@ -1866,7 +1867,11 @@ public class ProcessFile
         Debug.Assert(FileInfo.FullName != deintName);
         if (!await ConvertUsingHandBrakeAsync(deintName, true, killToken, stopToken))
         {
-            Log.Error("Failed to deinterlace interlaced media : {FileName}", FileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to deinterlace interlaced media : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
             return false;
         }
 
@@ -2020,9 +2025,10 @@ public class ProcessFile
         )
         {
             // Error
-            Log.Error(
+            Log.Logger.LogErrorUnlessStopped(
                 "Failed to remove closed captions using FfMpeg : {FileName}",
-                FileInfo.FullName
+                FileInfo.FullName,
+                stopToken
             );
             File.Delete(tempName);
             return false;
@@ -2088,7 +2094,11 @@ public class ProcessFile
         )
         {
             // Error
-            Log.Error("Failed to remove subtitles : {FileName}", FileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to remove subtitles : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
             File.Delete(tempName);
             return false;
         }
@@ -2392,7 +2402,11 @@ public class ProcessFile
         _sidecarFile.State |= SidecarFile.StatesType.ProcessFailed;
         if (!await SaveStateAsync(killToken, stopToken))
         {
-            Log.Error("Failed to save ProcessFailed state : {FileName}", FileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to save ProcessFailed state : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
         }
     }
 
@@ -2873,10 +2887,11 @@ public class ProcessFile
         {
             return true;
         }
-        if (!stopToken.IsCancellationRequested)
-        {
-            Log.Error("Failed to reencode using HandBrake : {FileName}", FileInfo.FullName);
-        }
+        Log.Logger.LogErrorUnlessStopped(
+            "Failed to reencode using HandBrake : {FileName}",
+            FileInfo.FullName,
+            stopToken
+        );
         return false;
     }
 
@@ -3106,7 +3121,11 @@ public class ProcessFile
         File.Delete(handBrakeName);
         if (!merged)
         {
-            Log.Error("Failed to merge the HandBrake output : {FileName}", FileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to merge the HandBrake output : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
             File.Delete(outputName);
             return false;
         }
@@ -3612,7 +3631,11 @@ public class ProcessFile
         // Get media info, without a sidecar only the media tools can fail
         if (!await RefreshAsync(false, killToken, stopToken))
         {
-            Log.Error("Failed to get media tool info : {FileName}", FileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to get media tool info : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
             if (!Program.Config.ProcessOptions.UseSidecarFiles || _sidecarFile.ToolInfoFailed)
             {
                 SetInvalid("Media tools rejected the file");
@@ -3728,14 +3751,12 @@ public class ProcessFile
         );
         if (!counted)
         {
-            // Cancel requested
-            if (stopToken.IsCancellationRequested)
-            {
-                return (false, idetInfo);
-            }
-
             // Error
-            Log.Error("Failed to count interlaced frames : {FileName}", FileInfo.FullName);
+            Log.Logger.LogErrorUnlessStopped(
+                "Failed to count interlaced frames : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
             return (false, idetInfo);
         }
 
