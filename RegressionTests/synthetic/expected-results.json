@@ -310,17 +310,13 @@
     ]
   },
   "test7.mkv": {
-    "FailedOperation": null,
-    "Modified": true,
+    "FailedOperation": "VerifyContainer",
+    "InvalidReason": "Verify failed",
+    "Modified": false,
     "NewFileName": "test7.mkv",
-    "Result": true,
+    "Result": false,
     "State": [
-      "ClearedTags",
-      "ReMuxed",
-      "ScannedCaptions",
-      "ScannedInterlace",
-      "SetLanguage",
-      "Verified"
+      "VerifyFailed"
     ]
   },
   "test8.mkv": {

@@ -125,6 +125,15 @@ public class VerifyClassifierTests
         true
     )]
     [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] moov atom not found", true)]
+    [InlineData(
+        "[matroska,webm @ 0x55ce] 0x00 at pos 4711 (0x1267) invalid as first byte of an EBML number",
+        true
+    )]
+    [InlineData(
+        "[matroska,webm @ 0x55ce] Length 5 indicated by an EBML number's first byte 0x0a at pos 35 (0x23) exceeds max length 4.",
+        false
+    )]
+    [InlineData("[matroska,webm @ 0x55ce] Duplicate element", false)]
     [InlineData("[matroska,webm @ 0x55ce] incomplete attachment", false)]
     [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] Referenced QT chapter track not found", false)]
     [InlineData("name.avi: Invalid data found when processing input", false)]

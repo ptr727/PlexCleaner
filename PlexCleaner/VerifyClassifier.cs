@@ -17,8 +17,9 @@ internal static partial class VerifyClassifier
     private static partial Regex SubtitleDecoderRegex();
 
     // The demuxer lines that mean lost packets, most others only name metadata they ignore
+    // No packet starts in the first 100 bytes, so stray bytes there lose nothing
     [GeneratedRegex(
-        @"^\[matroska,webm @ [^\]]*\] .*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
+        @"^\[matroska,webm @ [^\]]*\] (?!Duplicate element|.* at pos [0-9]{1,2} ).*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
     )]
     private static partial Regex MatroskaDamageRegex();
 

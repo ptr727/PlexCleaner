@@ -193,6 +193,13 @@ public sealed class VerifyToolErrorTests : IDisposable
         2
     )]
     [InlineData("kill -9 $$", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
+    [InlineData(
+        "echo 'name.avi: Invalid data found when processing input' >&2; kill -9 $$",
+        SidecarFile.StatesType.None,
+        false,
+        SidecarFile.StatesType.None,
+        2
+    )]
     [InlineData("exit 1", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
     [InlineData(
         "echo 'name.avi: Invalid data found when processing input' >&2; exit 1",
