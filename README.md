@@ -744,7 +744,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 - Re-multiplex the media file if required to fix inconsistencies.
   - `ReMux`
 - Verify the media container and stream integrity.
-  - A file whose Matroska or MP4 container is damaged or cut off fails before any step rewrites it, and the original is kept. With `--quickscan` the container is not checked.
+  - A file whose Matroska or MP4 container is damaged or cut off fails before any step rewrites it. The original is kept, unless `DeleteInvalidFiles` is on. With `--quickscan` the container is not checked.
   - Every audio and subtitle track that remains is checked. A file with a damaged subtitle track fails without a repair.
   - A file already marked `Verified` is not checked again. An `S_TEXT/WEBVTT` subtitle track passes unchecked, since FFprobe cannot decode it.
   - `MaximumBitrate`, `Verify`

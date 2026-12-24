@@ -119,7 +119,14 @@ public class VerifyClassifierTests
     [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] stream 0, offset 0x150: partial file", true)]
     [InlineData("[h264 @ 0x5f38] Invalid NAL unit size (0 > 8772).", false)]
     [InlineData("[ac3 @ 0x5f38] expacc 125 is out-of-range", false)]
+    [InlineData("[matroska,webm @ 0x55ce] Read error", true)]
+    [InlineData(
+        "[matroska,webm @ 0x55ce] Element at 0x5 ending at 0x9 exceeds containing master element ending at 0x7",
+        true
+    )]
+    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] moov atom not found", true)]
     [InlineData("[matroska,webm @ 0x55ce] incomplete attachment", false)]
+    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] Referenced QT chapter track not found", false)]
     [InlineData("name.avi: Invalid data found when processing input", false)]
     public void Accumulator_Container_JudgesOnlyDemuxerLines(string line, bool damaged)
     {
