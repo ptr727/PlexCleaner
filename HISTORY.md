@@ -38,8 +38,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - `RegisterInvalidFiles` adds its entries to the settings file as it is on disk. Edits made during a long run, and entries from another instance, were lost before.
     - Two instances that share a settings file no longer drop each other's `FileIgnoreList` entries when they register at the same moment. A `.lock` file beside the settings file guards the update, and it stays there.
   - The Windows tool update records each tool as it completes, so a later failure no longer downloads the earlier tools again.
-  - The lossless timestamp repair compares the time of every packet before and after, and keeps the original when one moved by more than 40 ms.
+  - The lossless timestamp repair compares the time of every packet before and after. When one moved by more than 40 ms, it discards that repair and tries the remux and re-encode repairs instead.
     - Only the start of each track was compared before, since FFprobe reports no track duration for an MKV file. A shift later in the file went unnoticed.
+    - The repair keeps the start time of a file that does not start at zero. Such a file always failed the comparison before.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.

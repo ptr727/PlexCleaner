@@ -27,6 +27,8 @@ public partial class FfMpeg
 
         public GlobalOptions HideBanner() => Add("-hide_banner");
 
+        public GlobalOptions CopyTimestamps() => Add("-copyts");
+
         public GlobalOptions NoStats() => Add("-nostats");
 
         public GlobalOptions ExitOnError() => Add("-xerror");

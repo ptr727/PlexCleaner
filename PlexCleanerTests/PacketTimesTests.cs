@@ -4,7 +4,7 @@ using Xunit;
 
 namespace PlexCleanerTests;
 
-public class PacketTimesTests
+public sealed class PacketTimesTests
 {
     private const double Tolerance = 0.040;
 
