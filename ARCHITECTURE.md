@@ -328,7 +328,7 @@ flowchart TD
   P02 -->|"orphan sidecar deleted"| SKP
   P02 --> G4{"SidecarFile.IsSidecarFile()"}
   G4 -->|yes| IGN
-  G4 -->|no| P03["RemuxByExtension(): ReMux, ReMuxExtensions"]
+  G4 -->|no| P03["RemuxByExtension(): ReMux, ReMuxExtensions, Verify"]
   P03 --> P04["DeleteNonMkvFile(): DeleteUnwantedExtensions"]
   P04 -->|"not MKV, deleted or skipped"| SKP(["Result true, not ignored"])
   P04 --> P05["IsSidecarWriteable()"]
@@ -394,7 +394,7 @@ flowchart TD
 
 `ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. Outside Windows, it counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does a sidecar save that fails, or one refused because the media was replaced. It counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
-Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A verify or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
+Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A container check, a verify, or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
 Every other failed file is kept and takes the single terminal state `ProcessFailed`. That covers a processing failure, a policy failure such as an audio-only file, and an invalid file with neither option on. In the `process` command, `GetMediaPropsAsync()` fails a file whose sidecar holds `ProcessFailed` before any other step runs. So no later run processes it again until the media changes, or the FfProbe, MkvMerge, or MediaInfo version the sidecar records changes with `SidecarUpdateOnToolChange` on. An explicit command such as `verify`, and a plugin, still reach the file. Without a sidecar, for a file that is not MKV, or for one the media tools reject, nothing keeps the state. So the next run processes the file again. A plugin's `RepairTimestampsAsync()` that verifies clean or repairs clears `ProcessFailed`, and so does a `VerifyAndRepairAsync()` that newly sets `Verified` or repairs. A `Verified` already saved skips the verify and leaves the flag. So does the `verify` command, which saves no state.
 
@@ -829,6 +829,8 @@ The encoder output can still match the selection, so the `process` command does 
 
 ### Verify and Repair
 
+`VerifyContainerAsync()` checks the container before the first step that rewrites the file, with the `Verify` option on. A remux or a re-encode drops a damaged part, and the shorter file then verifies clean. MkvMerge is no detector, since it drops the end of a file that is cut off with a clean exit. FfProbe reads the whole file with `-count_packets` and decodes nothing. It exits clean on damage too, so an error line from the Matroska or MP4 demuxer yields `ContainerError`. The file then fails with `VerifyFailed`, and the original stays. A non-zero exit fails the same way, except that a run a signal terminates outside Windows leaves the state unchanged. `RemuxByExtensionAsync()` runs the same check before its own remux in the `process` command, and a clean file is read once. A file already `Verified` is not checked, nor is any file with `--quickscan`. Damage in a container of another type is not detected.
+
 `VerifyAndRepairAsync()` verifies every track of the file and repairs what fails. It runs after `RemoveUnwantedLanguageTracksAsync()` and `RemoveDuplicateTracksAsync()`, so in the `process` command it reads only the tracks that stay.
 
 `VerifySubtitlesAsync()` runs first. FfProbe decodes every subtitle track with `-count_frames`, and an error line from a subtitle decoder yields `SubtitleError`. No repair step fixes a subtitle, so the file fails with `VerifyFailed` and no repair runs. The check covers only whether a track decodes, never what its text says. A non-zero exit fails the same way, except that a run a signal terminates outside Windows leaves the state unchanged. FfMpeg is not used here, since its null muxer reports false timestamp errors for PGS tracks. A track whose codec FfProbe does not know, such as `S_TEXT/WEBVTT`, is not decoded and passes.
@@ -957,6 +959,7 @@ The table lists the `StatesType` flags each step sets, and the flags it clears. 
 | `HandleFailedFile()` | `ProcessFailed` | |
 | `MakeExtensionLowercase()` | `FileReNamed` | |
 | `RemuxByExtension()`, `RemuxNonMkvContainer()`, `RemuxRemoveExtraVideoTracks()` | `ReMuxed` | |
+| `VerifyContainer()` | `VerifyFailed` | `Verified`, `Repaired` |
 | `RemoveCoverArt()` | `ReMuxed`, `RemovedCoverArt`, `RemovedAttachments`, `ClearedTags` | |
 | `RemoveTags()` | `RemovedAttachments`, `ClearedTags` | |
 | `RepairMetadataErrors()` | `SetLanguage`, `ReMuxed`, `SetFlags`, `VerifyFailed` | `Verified`, `Repaired` |
