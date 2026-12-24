@@ -89,6 +89,14 @@ class ClassifyTests(unittest.TestCase):
             cc.classify_signature(errors), {"DTS-NonMonotonic", "Decode-H264-RefPicture"}
         )
 
+    def test_classify_signature_ac3(self) -> None:
+        errors = {
+            "[ac3 @ 0xADDR] expacc 125 is out-of-range",
+            "[ac3 @ 0xADDR] error decoding the audio block",
+            "[aist#0:1/ac3 @ 0xADDR] [dec:ac3 @ 0xADDR] corrupt decoded frame",
+        }
+        self.assertEqual(cc.classify_signature(errors), {"Decode-AC3"})
+
     def test_classify_signature_none(self) -> None:
         self.assertEqual(cc.classify_signature({"unrelated"}), set())
 
