@@ -240,6 +240,34 @@ public sealed class MediaReplacedTests : IDisposable
         _ = File.Exists(Path.ChangeExtension(mediaFile, ".mkv")).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task RemuxByExtension_MediaReplacedDuringContainerCheck_KeepsNewFile()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = Path.Combine(_directory, "name.avi");
+        await File.WriteAllTextAsync(mediaFile, "old", TestContext.Current.CancellationToken);
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            $"echo replaced > \"{mediaFile}\"\necho '[matroska,webm @ 0x1] File ended prematurely' >&2\n"
+        );
+        ProcessFile processFile = new(mediaFile);
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.RemuxByExtensionAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = processFile.InvalidReason.Should().NotBeNull();
+        await HandleFailedFileAsync(processFile, false);
+
+        await AssertReplacementKeptAsync(mediaFile);
+    }
+
     // Only the file that failed the verify is deleted
     [Theory]
     [InlineData(true)]

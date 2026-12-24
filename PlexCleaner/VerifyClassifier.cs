@@ -17,7 +17,10 @@ internal static partial class VerifyClassifier
     private static partial Regex SubtitleDecoderRegex();
 
     // FfProbe names the demuxer that logs a line, both demuxers report a file that is cut off
-    [GeneratedRegex(@"^\[(matroska,webm|mov,mp4,m4a,3gp,3g2,mj2) @ ")]
+    // An attachment with no name, type, or data loses no packet
+    [GeneratedRegex(
+        @"^\[(matroska,webm|mov,mp4,m4a,3gp,3g2,mj2) @ [^\]]*\] (?!incomplete attachment)"
+    )]
     private static partial Regex DemuxerRegex();
 
     // Mask pointer addresses and standalone numbers so lines differing only by those collapse to one
@@ -60,6 +63,15 @@ internal static partial class VerifyClassifier
         public string Summary => HasErrors ? string.Join(" | ", _errors) : LastIgnored;
 
         private string LastIgnored { get; set; } = "";
+
+        // FfProbe reads no container it knows, so there is no container damage to judge
+        public bool IsUnknownContainer =>
+            failure == VerifyResult.ContainerError
+            && !HasErrors
+            && LastIgnored.EndsWith(
+                "Invalid data found when processing input",
+                StringComparison.Ordinal
+            );
 
         public VerifyResult Result =>
             HasErrors ? failure

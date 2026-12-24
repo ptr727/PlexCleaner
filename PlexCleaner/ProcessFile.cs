@@ -251,13 +251,14 @@ public class ProcessFile
             return false;
         }
 
+        // The media props are not read yet, so record the file that the check and the remux read
+        _sidecarFile.RecordMediaRead();
         if (conditional && !await VerifyContainerAsync(killToken, stopToken))
         {
             return false;
         }
 
-        // ReMux the file, use the new filename, the media props are not read yet
-        _sidecarFile.RecordMediaRead();
+        // ReMux the file, use the new filename
         (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
             FileInfo.FullName,
             languageProps: null,
@@ -2333,7 +2334,11 @@ public class ProcessFile
         _containerVerified = verifyResult == VerifyResult.Clean;
 
         // The next run scans a file again that a signal or a tool error left unchecked
-        return verifyResult == VerifyResult.ContainerError && ToolErrorScope.SignalCount == 0
+        // A VerifyFailed carried in from an earlier run returns no verdict from this run
+        return
+            verifyResult == VerifyResult.ContainerError
+            && ToolErrorScope.SignalCount == 0
+            && !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
             ? await SetVerifyFailedAsync("container damage", killToken, stopToken)
             : _containerVerified;
     }
@@ -2455,17 +2460,46 @@ public class ProcessFile
                 );
                 return false;
             }
-            if (
-                Program.Config.VerifyOptions.DeleteInvalidFiles
-                && DeleteFailedFile($"{InvalidReason}, {failedOperation}")
-            )
+            if (Program.Config.VerifyOptions.DeleteInvalidFiles)
             {
-                return true;
+                if (!await CanReadMediaAsync(stopToken))
+                {
+                    Log.Information(
+                        "Keeping failed file : {Reason:l} : {FileName}",
+                        stopToken.IsCancellationRequested ? "Cancelled" : "Read error",
+                        FileInfo.FullName
+                    );
+                    InvalidReason = null;
+                    return false;
+                }
+                if (DeleteFailedFile($"{InvalidReason}, {failedOperation}"))
+                {
+                    return true;
+                }
             }
         }
 
         await SetProcessFailedAsync(failedOperation, killToken, stopToken);
         return false;
+    }
+
+    // A failing disk or a lost network share makes healthy media look damaged to the tools
+    private async Task<bool> CanReadMediaAsync(CancellationToken stopToken)
+    {
+        try
+        {
+            await using FileStream stream = File.OpenRead(FileInfo.FullName);
+            await stream.CopyToAsync(Stream.Null, stopToken);
+            return true;
+        }
+        catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (IOException e) when (Log.Logger.LogAndHandle(e))
+        {
+            return false;
+        }
     }
 
     private async Task SetProcessFailedAsync(
