@@ -282,7 +282,7 @@ The working loop when the collection changes:
 
 ## Python tooling
 
-The Python utilities are standalone and stdlib-only (subprocess, json, argparse, pathlib, re). They are linted with ruff, type-checked with mypy, and tested with the `unittest` suite under [`tests/`][tests]. The configuration is in [`pyproject.toml`][pyproject]. Run them via `uvx`, which needs no install:
+The Python utilities are standalone and stdlib-only (subprocess, json, argparse, pathlib, re). They are linted with ruff, type-checked with mypy, and tested with the `unittest` suite under [`tests/`][tests]. The configuration is in [`pyproject.toml`][pyproject]. Run them through uv, which needs no project install:
 
 ```shell
 uvx ruff@latest check .
