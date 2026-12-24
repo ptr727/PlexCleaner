@@ -6,11 +6,11 @@ using Xunit.Sdk;
 namespace PlexCleanerTests;
 
 [SuppressMessage(
-    "Maintainability",
-    "CA1515:Consider making public types internal",
+    "Performance",
+    "CA1812:Avoid uninstantiated internal classes",
     Justification = "xUnit creates it through reflection"
 )]
-public class FfMpegIdetInfoSerializer : IXunitSerializer
+internal sealed class FfMpegIdetInfoSerializer : IXunitSerializer
 {
     public bool IsSerializable(
         Type type,
@@ -18,7 +18,6 @@ public class FfMpegIdetInfoSerializer : IXunitSerializer
         [NotNullWhen(false)] out string? failureReason
     )
     {
-        ArgumentNullException.ThrowIfNull(type);
         if (type == typeof(FfMpegIdetInfo) && value is FfMpegIdetInfo)
         {
             failureReason = string.Empty;
@@ -34,7 +33,7 @@ public class FfMpegIdetInfoSerializer : IXunitSerializer
         value is FfMpegIdetInfo idetInfo
             ? JsonSerializer.Serialize(idetInfo)
             : throw new InvalidOperationException(
-                $"Invalid type for serialization: {value?.GetType().FullName} is not supported by {nameof(FfMpegIdetInfoSerializer)}."
+                $"Invalid type for serialization: {value.GetType().FullName} is not supported by {nameof(FfMpegIdetInfoSerializer)}."
             );
 
     // Deserializes to FfMpegIdetInfo, the type xUnit asked for, not to this serializer.
@@ -47,6 +46,6 @@ public class FfMpegIdetInfoSerializer : IXunitSerializer
                     $"Deserialization returned null for {type.FullName}: {serializedValue}"
                 )
             : throw new ArgumentException(
-                $"Invalid type for deserialization: {type?.FullName} is not supported by {nameof(FfMpegIdetInfoSerializer)}"
+                $"Invalid type for deserialization: {type.FullName} is not supported by {nameof(FfMpegIdetInfoSerializer)}"
             );
 }

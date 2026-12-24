@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
 using PlexCleaner;
 using PlexCleanerTests;
@@ -163,11 +162,6 @@ public class FfMpegIdetParsingTests
 
     [Theory]
     [MemberData(nameof(Data))]
-    [SuppressMessage(
-        "Usage",
-        "xUnit1045:Avoid using TheoryData type arguments that might not be serializable",
-        Justification = "FfMpegIdetInfoSerializer"
-    )]
     internal void Parse_Idet_Parse_Test(string text, FfMpegIdetInfo idetInfo)
     {
         FfMpegIdetInfo testIdetInfo = new();
