@@ -66,9 +66,9 @@ def null_output(stream_map: str) -> list[str]:
     ]
 
 
-# PlexCleaner's VerifyMedia args with all audio in one output, where -xerror aborts on the first error.
+# PlexCleaner's VerifyMedia args, where -xerror aborts on the first error.
 # The stats value is -nostats for a plain reproduction check, -stats for timestamped locating.
-def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
+def verify_args(input_path: str, audio_tracks: int, stats: str = "-nostats") -> list[str]:
     return [
         "-nostdin",
         "-loglevel",
@@ -87,29 +87,36 @@ def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
         "-i",
         input_path,
         *null_output("0:V?"),
-        *null_output("0:a?"),
+        *(arg for index in range(audio_tracks) for arg in null_output(f"0:a:{index}")),
     ]
+
+
+def image_command(media_dir: Path, tool: str, args: list[str]) -> list[str]:
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--user",
+        f"{os.getuid()}:{os.getgid()}",
+        "--volume",
+        f"{media_dir}:/media:ro",
+        "--entrypoint",
+        tool,
+        IMAGE,
+        *args,
+    ]
+
+
+def count_audio_tracks(media_dir: Path, name: str) -> int:
+    args = ["-v", "quiet", "-select_streams", "a", "-show_entries", "stream=index"]
+    r = sh(image_command(media_dir, "ffprobe", [*args, "-of", "csv=p=0", f"/media/{name}"]))
+    return len(r.stdout.split())
 
 
 def decode_stderr(media_dir: Path, name: str) -> str:
     """Verify-decode name with the image ffmpeg and ``verify_args``; return stderr."""
-    uid, gid = os.getuid(), os.getgid()
-    r = sh(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "--user",
-            f"{uid}:{gid}",
-            "--volume",
-            f"{media_dir}:/media:ro",
-            "--entrypoint",
-            "ffmpeg",
-            IMAGE,
-        ]
-        + verify_args(f"/media/{name}")
-    )
-    return r.stdout
+    args = verify_args(f"/media/{name}", count_audio_tracks(media_dir, name))
+    return sh(image_command(media_dir, "ffmpeg", args)).stdout
 
 
 def reproduced(stderr: str, needles: list[str]) -> bool:
@@ -120,21 +127,9 @@ def reproduced(stderr: str, needles: list[str]) -> bool:
 def full_decode_locate(src: Path, needles: list[str]) -> float | None:
     """Full-decode src (image ffmpeg + -stats, no -xerror); return the approx time (s) of the first
     line matching any needle, using the nearest preceding 'time=' progress stamp. None if unseen."""
-    uid, gid = os.getuid(), os.getgid()
-    args = [a for a in verify_args(f"/media/{src.name}", stats="-stats") if a != "-xerror"]
-    cmd = [
-        "docker",
-        "run",
-        "--rm",
-        "--user",
-        f"{uid}:{gid}",
-        "--volume",
-        f"{src.parent}:/media:ro",
-        "--entrypoint",
-        "ffmpeg",
-        IMAGE,
-        *args,
-    ]
+    audio_tracks = count_audio_tracks(src.parent, src.name)
+    args = verify_args(f"/media/{src.name}", audio_tracks, stats="-stats")
+    cmd = image_command(src.parent, "ffmpeg", [a for a in args if a != "-xerror"])
     last_t = 0.0
     hit: float | None = None
     with started_child(

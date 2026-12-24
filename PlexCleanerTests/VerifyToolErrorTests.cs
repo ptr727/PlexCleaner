@@ -817,7 +817,13 @@ public sealed class VerifyToolErrorTests : IDisposable
         SidecarFile.StatesType.VerifyFailed,
         true
     )]
-    [InlineData("exit 1", true, SidecarFile.StatesType.VerifyFailed, true)]
+    [InlineData(
+        "echo '[pgssub @ 0x1] Unknown subtitle segment type 0x78, length 9' >&2; exit 1",
+        true,
+        SidecarFile.StatesType.VerifyFailed,
+        true
+    )]
+    [InlineData("exit 1", true, SidecarFile.StatesType.None, false)]
     [InlineData("kill -9 $$", true, SidecarFile.StatesType.None, false)]
     [InlineData("exit 0", false, SidecarFile.StatesType.None, false)]
     public async Task VerifyAndRepair_SubtitleVerifyFails_FailsWithoutARepair(
