@@ -26,6 +26,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Media is judged invalid when verify or repair fails, the media tools cannot read the file, or neither MkvMerge nor FFmpeg can remux it.
     - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
     - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as above.
+    - A file is read in full before it is deleted, and kept when the read fails. A failing disk or a lost network share makes healthy media look damaged.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
     - A tool that reports a full disk, or a sidecar write that fails, leaves the file as it is, and the next run retries it. It was marked `ProcessFailed`, or judged invalid, before.
     - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
@@ -52,6 +53,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - The `process` command checks the container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`, and the original is kept.
     - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
     - MkvMerge drops the end of an incomplete download without a warning, so FFprobe reads the whole file once to find the damage.
+    - Only damage in a Matroska or MP4 container is found. With `--quickscan` no container is checked.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.
   - Verify checks every audio track and every subtitle track. It decoded only one audio track before, so damage in another one went unnoticed.

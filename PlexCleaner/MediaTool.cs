@@ -516,9 +516,14 @@ public abstract partial class MediaTool
 
         // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
         VerifyResult verifyResult = exitCode == 0 ? classifier.Result : failure;
-        if (failure != VerifyResult.DecodeError && exitCode != 0 && !classifier.HasErrors)
+        if (classifier.IsUnknownContainer)
         {
-            // FfProbe exits clean on damaged media, so this run says nothing about the file
+            // The remux judges a file that FfProbe cannot open
+            verifyResult = VerifyResult.Clean;
+        }
+        else if (failure != VerifyResult.DecodeError && exitCode != 0 && !classifier.HasErrors)
+        {
+            // FfProbe exits clean on damage in media it can open, so this run says nothing about the file
             verifyResult = VerifyResult.ToolError;
             if (!signal)
             {

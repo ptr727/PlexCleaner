@@ -187,6 +187,13 @@ public sealed class VerifyToolErrorTests : IDisposable
     [InlineData("kill -9 $$", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
     [InlineData("exit 1", SidecarFile.StatesType.None, false, SidecarFile.StatesType.None, 2)]
     [InlineData(
+        "echo 'name.avi: Invalid data found when processing input' >&2; exit 1",
+        SidecarFile.StatesType.None,
+        true,
+        SidecarFile.StatesType.None,
+        1
+    )]
+    [InlineData(
         "exit 1",
         SidecarFile.StatesType.Verified,
         true,
@@ -241,6 +248,69 @@ public sealed class VerifyToolErrorTests : IDisposable
             CancellationToken.None,
             TestContext.Current.CancellationToken
         );
+
+    // Only a verdict of this run can delete a file
+    [Theory]
+    [InlineData(SidecarFile.StatesType.None, true)]
+    [InlineData(SidecarFile.StatesType.VerifyFailed, false)]
+    public async Task VerifyContainer_CarriedVerifyFailed_GivesNoVerdict(
+        SidecarFile.StatesType state,
+        bool verdict
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(FakeTools.CopyUnverifiedSample(_directory, state));
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            "echo '[matroska,webm @ 0x1] File ended prematurely' >&2\n"
+        );
+
+        _ = (await VerifyContainerAsync(processFile)).Should().BeFalse();
+
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.VerifyFailed);
+        _ = (processFile.InvalidReason != null).Should().Be(verdict);
+    }
+
+    // Reading this process memory from its start fails, as a bad disk sector does
+    [Fact]
+    public async Task ProcessFile_InvalidMediaCannotBeRead_IsKept()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The unreadable file is in /proc");
+        Program.Config.VerifyOptions.DeleteInvalidFiles = true;
+        Program.Config.VerifyOptions.RegisterInvalidFiles = false;
+        string mediaFile = Path.Combine(_directory, "name.mp4");
+        _ = File.CreateSymbolicLink(mediaFile, "/proc/self/mem");
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            "echo '[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 0, offset 0x150: partial file' >&2\n"
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(mediaFile);
+
+        _ = (await VerifyContainerAsync(processFile)).Should().BeFalse();
+        _ = processFile.InvalidReason.Should().NotBeNull();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.VerifyContainerAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = File.Exists(mediaFile).Should().BeTrue();
+    }
 
     // MkvMerge drops the end of a file that is cut off and exits clean
     [Fact]
