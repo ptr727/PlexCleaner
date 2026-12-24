@@ -866,7 +866,7 @@ flowchart TD
   T0 -->|"fails otherwise, warns, full ladder"| TR
   T0 --> T1["TryLosslessTimestampRepairAsync(): only when every non-monotonic stream is audio"]
   T1 --> T2["FfMpeg rewrites timestamps to .tmp14, then Convert.ReMuxAsync()"]
-  T2 --> T3["TimestampRepairRegressionGateAsync(): stream hashes equal, start and duration within 40 ms"]
+  T2 --> T3["TimestampRepairRegressionGateAsync(): stream hashes equal, every packet time within 40 ms"]
   T3 --> T4{"Re-verify Clean?"}
   T4 -->|yes| T5["RestoreLanguageTagsAsync(), then ReplaceMedia(): move over the original"]
   T5 --> RS

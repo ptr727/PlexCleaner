@@ -253,57 +253,6 @@ public partial class FfProbe
             }
         }
 
-        public async Task<Dictionary<int, (double Start, double Duration)>?> GetStreamTimingsAsync(
-            string fileName,
-            CancellationToken killToken,
-            CancellationToken stopToken
-        )
-        {
-            // Per-stream start and duration, used to verify a timestamp repair preserved A/V sync
-            Command command = GetBuilder()
-                .GlobalOptions(options => options.Default().HideBanner().LogLevelError())
-                .FfProbeOptions(options =>
-                    options
-                        .ShowStreams()
-                        .ShowEntries(
-                            "stream=index,codec_type,start_time,duration:stream_disposition=attached_pic"
-                        )
-                        .OutputFormatJson()
-                        .InputFile(fileName)
-                )
-                .Build();
-
-            // Execute command
-            BufferedCommandResult? result = await ExecuteAsync(
-                command,
-                false,
-                true,
-                killToken,
-                stopToken
-            );
-            if (result == null)
-            {
-                return null;
-            }
-            if (result.ExitCode != 0)
-            {
-                _ = LogFailedResult(result, fileName, stopToken);
-                return null;
-            }
-
-            // FromJson throws on malformed output
-            try
-            {
-                return FfMpegToolJsonSchema
-                    .StreamTimingsProbe.FromJson(result.StandardOutput)
-                    .MediaStreamTimings();
-            }
-            catch (Exception e) when (Log.Logger.LogAndHandle(e))
-            {
-                return null;
-            }
-        }
-
         public async Task<bool> GetAnalysisPacketsAsync(
             string fileName,
             Func<FfMpegToolJsonSchema.Packet, bool> packetFunc,

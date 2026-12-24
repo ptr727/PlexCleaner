@@ -3250,8 +3250,7 @@ public class ProcessFile
         return (true, false);
     }
 
-    // A timestamp nudge must not shift a stream's start or duration by more than the A/V-sync
-    // perceptibility threshold, so the repair never introduces audible drift
+    // A timestamp nudge must not shift a packet by more than the A/V sync perceptibility threshold
     private const double SyncToleranceSeconds = 0.040;
 
     private static async Task<bool> TimestampRepairRegressionGateAsync(
@@ -3277,8 +3276,7 @@ public class ProcessFile
             return false;
         }
 
-        // Timing must be preserved; the streamhash proves the samples are identical but not where they
-        // play, so verify no stream's start or duration moved beyond the A/V-sync tolerance
+        // The streamhash proves the samples are identical but not where they play
         return await TimestampRepairSyncPreservedAsync(original, repaired, killToken, stopToken);
     }
 
@@ -3288,20 +3286,31 @@ public class ProcessFile
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
-        await Tools.FfProbe.GetStreamTimingsAsync(original, killToken, stopToken) is { } before
-        && await Tools.FfProbe.GetStreamTimingsAsync(repaired, killToken, stopToken) is { } after
-        && before.Count == after.Count
-        && before.All(kvp =>
-            after.TryGetValue(kvp.Key, out (double Start, double Duration) other)
-            && WithinSyncTolerance(kvp.Value.Start, other.Start)
-            && WithinSyncTolerance(kvp.Value.Duration, other.Duration)
-        );
+        await GetPacketTimesAsync(original, killToken, stopToken) is { } before
+        && await GetPacketTimesAsync(repaired, killToken, stopToken) is { } after
+        && before.Matches(after, SyncToleranceSeconds);
 
-    private static bool WithinSyncTolerance(double before, double after) =>
-        // A value present on only one side cannot be verified, so fail closed; both sides missing (NaN)
-        // is symmetric and uncomparable, treat as unchanged; otherwise the shift must be within tolerance
-        double.IsNaN(before) == double.IsNaN(after)
-        && (double.IsNaN(before) || Math.Abs(after - before) <= SyncToleranceSeconds);
+    private static async Task<PacketTimes?> GetPacketTimesAsync(
+        string fileName,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        PacketTimes packetTimes = new();
+        return await Tools.FfProbe.GetAnalysisPacketsAsync(
+            fileName,
+            packet =>
+            {
+                packetTimes.Add(packet);
+                return true;
+            },
+            false,
+            killToken,
+            stopToken
+        )
+            ? packetTimes
+            : null;
+    }
 
     public async Task<bool> SetLastWriteTimeUtcAsync(
         DateTime lastWriteTimeUtc,
