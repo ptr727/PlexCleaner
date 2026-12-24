@@ -28,7 +28,8 @@ public sealed class PacketTimes
         && _timesByStream.All(item =>
             other._timesByStream.TryGetValue(item.Key, out List<double>? otherTimes)
             && item.Value.Count == otherTimes.Count
+            // Matroska times are whole milliseconds, which a double does not subtract exactly
             && item.Value.Zip(otherTimes)
-                .All(pair => Math.Abs(pair.First - pair.Second) <= toleranceSeconds)
+                .All(pair => Math.Round(Math.Abs(pair.First - pair.Second), 3) <= toleranceSeconds)
         );
 }

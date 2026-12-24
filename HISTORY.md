@@ -40,7 +40,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - The Windows tool update records each tool as it completes, so a later failure no longer downloads the earlier tools again.
   - The lossless timestamp repair compares the time of every packet before and after. When one moved by more than 40 ms, it discards that repair and tries the remux and re-encode repairs instead.
     - Only the start of each track was compared before, since FFprobe reports no track duration for an MKV file. A shift later in the file went unnoticed.
-    - The repair keeps the start time of a file that does not start at zero. Such a file always failed the comparison before.
+    - The repair keeps the start time of a file that does not start at zero. It moved the start to zero before, and the comparison failed when that was more than 40 ms.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.

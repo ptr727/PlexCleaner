@@ -35,6 +35,12 @@ public sealed class PacketTimesTests
             .Should()
             .BeTrue();
 
+    [Theory]
+    [InlineData(1.040, true)]
+    [InlineData(1.041, false)]
+    public void Matches_ShiftAtTolerance_Inclusive(double shifted, bool matches) =>
+        Times(1.0).Matches(Times(shifted), Tolerance).Should().Be(matches);
+
     [Fact]
     public void Matches_MiddleShiftedWithSameStartAndEnd_False() =>
         Times(0.0, 1.0, 2.0, 3.0)

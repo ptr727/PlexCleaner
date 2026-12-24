@@ -436,35 +436,23 @@ public sealed class ReplaceOriginalTests : IDisposable
     }
 
     // The packets carry a non-monotonic DTS on the audio stream only, so the lossless tier runs
-    private string WriteTimestampProbeData(long audioId)
+    private string WriteTimestampProbeData(long audioId, double originalTime)
     {
         string packetsFile = FakeTools.WritePackets(
             _directory,
             "packets",
-            [("audio", audioId, 1.0, 100), ("audio", audioId, 0.5, 100)]
+            [("audio", audioId, 1.0, 100), ("audio", audioId, originalTime, 100)]
         );
-
-        JsonArray streams = [];
-        foreach ((int index, string type) in new[] { (0, "video"), (1, "audio") })
-        {
-            streams.Add(
-                new JsonObject
-                {
-                    ["index"] = index,
-                    ["codec_type"] = type,
-                    ["start_time"] = "0.000000",
-                    ["duration"] = "4.000000",
-                }
-            );
-        }
-        string timingsFile = Path.Combine(_directory, "timings.json");
-        File.WriteAllText(timingsFile, new JsonObject { ["streams"] = streams }.ToJsonString());
-
+        string repairedFile = FakeTools.WritePackets(
+            _directory,
+            "repaired",
+            [("audio", audioId, 1.0, 100), ("audio", audioId, 1.001, 100)]
+        );
         string props = Path.Combine(_directory, "FfProbeInfoData.json");
         return $$"""
             case "$*" in
+            *-show_packets*.tmp14*) cat "{{repairedFile}}" ;;
             *-show_packets*) cat "{{packetsFile}}" ;;
-            *start_time*) cat "{{timingsFile}}" ;;
             *) cat "{{props}}" ;;
             esac
 
@@ -472,10 +460,12 @@ public sealed class ReplaceOriginalTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0, true)]
-    [InlineData(2, false)]
-    public async Task RepairTimestamps_LosslessRepair_ReplacesOriginalOnlyAfterLanguageRestore(
+    [InlineData(0, 0.99, true)]
+    [InlineData(2, 0.99, false)]
+    [InlineData(0, 0.5, false)]
+    public async Task RepairTimestamps_LosslessRepair_ReplacesOriginalOnlyWhenSyncKeptAndLanguageRestored(
         int propEditExit,
+        double originalTime,
         bool success
     )
     {
@@ -490,7 +480,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         FakeTools.WriteSampleToolData(_directory);
         FakeTools.WriteScript(
             Tools.FfProbe.GetToolPath(),
-            WriteTimestampProbeData(processFile.FfProbeProps.Audio[0].Id)
+            WriteTimestampProbeData(processFile.FfProbeProps.Audio[0].Id, originalTime)
         );
         // The remux fails when the setts output is missing, so a skipped rewrite cannot pass
         FakeTools.WriteScript(
@@ -506,7 +496,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             Tools.FfMpeg.GetToolPath(),
             """
             case "$*" in
-            *setts*) for a; do case $a in *.tmp14) echo ffmpeg > "$a" ;; esac; done ;;
+            *-copyts*setts*) for a; do case $a in *.tmp14) echo ffmpeg > "$a" ;; esac; done ;;
             *streamhash*) printf '0,video,MD5=00\n1,audio,MD5=11\n' ;;
             *-xerror*name.tmp14*) ;;
             *-xerror*) echo "non monotonically increasing dts to muxer" >&2 ;;
@@ -532,14 +522,14 @@ public sealed class ReplaceOriginalTests : IDisposable
         _ = repaired.Should().Be(success);
         _ = processFile.Modified.Should().Be(success);
         _ = ToolErrorScope.Count.Should().Be(0);
-        _ = (
-            await File.ReadAllLinesAsync(
+        // A shift past the sync tolerance discards the rewrite before the language edit
+        string[] edits = File.Exists(mkvPropEdit + ".log")
+            ? await File.ReadAllLinesAsync(
                 mkvPropEdit + ".log",
                 TestContext.Current.CancellationToken
             )
-        )
-            .Should()
-            .Equal("name.tmp14 mkvmerge");
+            : [];
+        _ = edits.Should().Equal(originalTime > 0.96 ? ["name.tmp14 mkvmerge"] : []);
         SidecarFile.StatesType expected = success
             ? SidecarFile.StatesType.Verified | SidecarFile.StatesType.Repaired
             : SidecarFile.StatesType.VerifyFailed | SidecarFile.StatesType.RepairFailed;
