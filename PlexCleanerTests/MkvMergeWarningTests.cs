@@ -40,6 +40,20 @@ public sealed class MkvMergeWarningTests
     }
 
     [Fact]
+    public void GlobalOptions_Default_PrintsOnlyWarningsAndErrors()
+    {
+        string arguments = MkvMerge
+            .Builder.Create("mkvmerge")
+            .GlobalOptions(options => options.Default())
+            .InputOptions(options => options.Default().InputFile("in.mkv"))
+            .OutputOptions(options => options.OutputFile("out.mkv"))
+            .Build()
+            .Arguments;
+
+        _ = arguments.Should().StartWith("--quiet ");
+    }
+
+    [Fact]
     public void IsOutputWritten_ExitOne_AcceptsAndLogsTheWarnings()
     {
         (bool written, IReadOnlyList<LogEvent> events) = IsOutputWritten(1, Output);

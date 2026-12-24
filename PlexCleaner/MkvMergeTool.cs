@@ -11,9 +11,6 @@ using ptr727.Utilities;
 
 // https://codeberg.org/mbunkus/mkvtoolnix/wiki/About-track-UIDs,-track-numbers-and-track-IDs
 
-// TODO: There is currently no option to suppress progress output
-// https://help.mkvtoolnix.download/t/option-to-suppress-progress-reporting-but-keep-static-output/1320
-
 // Error output goes to stdout not stderr
 
 namespace PlexCleaner;
