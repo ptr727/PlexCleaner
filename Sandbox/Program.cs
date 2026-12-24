@@ -20,7 +20,7 @@ namespace Sandbox;
 }
 */
 
-public class Program
+internal class Program
 {
     private const string JsonConfigFile = "Sandbox.json";
 

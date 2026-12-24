@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public static class Extensions
+internal static class Extensions
 {
     extension(ILogger logger)
     {
@@ -38,5 +38,5 @@ public static class Extensions
         public ILogger LogOverrideContext() => logger.ForContext<LogOverride>();
     }
 
-    public class LogOverride;
+    internal class LogOverride;
 }

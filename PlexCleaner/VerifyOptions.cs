@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace PlexCleaner;
 
 // v1
-public record VerifyOptions1
+internal record VerifyOptions1
 {
     protected const int Version = 1;
 
@@ -41,7 +41,7 @@ public record VerifyOptions1
 }
 
 // v2
-public record VerifyOptions2 : VerifyOptions1
+internal record VerifyOptions2 : VerifyOptions1
 {
     protected new const int Version = 2;
 

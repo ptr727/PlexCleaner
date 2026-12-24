@@ -1,13 +1,24 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using ptr727.Utilities;
 using Serilog.Events;
 
 namespace PlexCleaner;
 
+[SuppressMessage(
+    "Maintainability",
+    "CA1515:Consider making public types internal",
+    Justification = "Plugin assemblies compile against this type"
+)]
 public class SidecarFile
 {
+    [SuppressMessage(
+        "Maintainability",
+        "CA1515:Consider making public types internal",
+        Justification = "Plugin assemblies compile against this type"
+    )]
     [Flags]
     public enum StatesType
     {
@@ -82,9 +93,9 @@ public class SidecarFile
         MediaInfoProps = null!;
     }
 
-    public MediaProps FfProbeProps { get; private set; }
-    public MediaProps MkvMergeProps { get; private set; }
-    public MediaProps MediaInfoProps { get; private set; }
+    internal MediaProps FfProbeProps { get; private set; }
+    internal MediaProps MkvMergeProps { get; private set; }
+    internal MediaProps MediaInfoProps { get; private set; }
 
     public StatesType State { get; set; }
 
@@ -704,26 +715,26 @@ public class SidecarFile
         }
     }
 
-    public static bool IsSidecarFile(FileInfo sidecarFileInfo) =>
+    internal static bool IsSidecarFile(FileInfo sidecarFileInfo) =>
         IsSidecarExtension(sidecarFileInfo.Extension);
 
-    public static bool IsSidecarExtension(string extension) =>
+    internal static bool IsSidecarExtension(string extension) =>
         extension.Equals(SidecarExtension, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsMkvFile(string mkvName) => IsMkvExtension(Path.GetExtension(mkvName));
 
-    public static bool IsMkvFile(FileInfo mkvFileInfo) => IsMkvExtension(mkvFileInfo.Extension);
+    internal static bool IsMkvFile(FileInfo mkvFileInfo) => IsMkvExtension(mkvFileInfo.Extension);
 
-    public static bool IsMkvExtension(string extension) =>
+    internal static bool IsMkvExtension(string extension) =>
         extension.Equals(MkvExtension, StringComparison.OrdinalIgnoreCase);
 
     public static string GetSidecarName(string mkvName) =>
         Path.ChangeExtension(mkvName, SidecarExtension);
 
-    public static string GetSidecarName(FileInfo mkvFileInfo) =>
+    internal static string GetSidecarName(FileInfo mkvFileInfo) =>
         Path.ChangeExtension(mkvFileInfo.FullName, SidecarExtension);
 
-    public static string GetMkvName(FileInfo sidecarFileInfo) =>
+    internal static string GetMkvName(FileInfo sidecarFileInfo) =>
         Path.ChangeExtension(sidecarFileInfo.FullName, MkvExtension);
 
     public void WriteLine()

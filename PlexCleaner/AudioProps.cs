@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public class AudioProps(MediaProps mediaProps) : TrackProps(TrackType.Audio, mediaProps)
+internal class AudioProps(MediaProps mediaProps) : TrackProps(TrackType.Audio, mediaProps)
 {
     // Only set for MkvMerge
     public int Channels { get; set; }

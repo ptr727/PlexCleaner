@@ -6,9 +6,9 @@ namespace PlexCleaner;
 // https://github.com/FFmpeg/FFmpeg/blob/master/doc/fftools-common-opts.texi
 // https://github.com/FFmpeg/FFmpeg/blob/master/doc/ffprobe.texi
 
-public partial class FfProbe
+internal partial class FfProbe
 {
-    public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
+    internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         public GlobalOptions Default() => AnalyzeDuration("2G").ProbeSize("2G");
 
@@ -42,7 +42,7 @@ public partial class FfProbe
     }
 
     // TODO: Rename to input or output options
-    public class FfProbeOptions(ArgumentsBuilder argumentsBuilder)
+    internal class FfProbeOptions(ArgumentsBuilder argumentsBuilder)
     {
         public FfProbeOptions OutputFormat() => Add("-output_format");
 
@@ -93,22 +93,22 @@ public partial class FfProbe
         }
     }
 
-    public interface IGlobalOptions
+    internal interface IGlobalOptions
     {
         IFfProbeOptions GlobalOptions(Action<GlobalOptions> globalOptions);
     }
 
-    public interface IFfProbeOptions
+    internal interface IFfProbeOptions
     {
         IBuilder FfProbeOptions(Action<FfProbeOptions> ffprobeOptions);
     }
 
-    public interface IBuilder
+    internal interface IBuilder
     {
         Command Build();
     }
 
-    public class Builder(string targetFilePath)
+    internal class Builder(string targetFilePath)
         : Command(targetFilePath),
             IGlobalOptions,
             IFfProbeOptions,

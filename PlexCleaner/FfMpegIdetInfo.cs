@@ -43,7 +43,7 @@ namespace PlexCleaner;
 // Single frame detection: TFF:   560 BFF:  6353 Progressive: 64750 Undetermined:  4771
 // Multi frame detection: TFF:   610 BFF:  6459 Progressive: 69231 Undetermined:   134
 
-public partial class FfMpegIdetInfo
+internal partial class FfMpegIdetInfo
 {
     private const string IdetRepeatedFields =
         @"\[Parsed_idet_0\ \@\ (.*?)\]\ Repeated\ Fields:\ Neither:(?<repeated_neither>.*?)Top:(?<repeated_top>.*?)Bottom:(?<repeated_bottom>.*?)$";
@@ -160,7 +160,7 @@ public partial class FfMpegIdetInfo
     [GeneratedRegex(IdetMultiFrame, RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex MultiFrameRegex();
 
-    public class Repeated
+    internal class Repeated
     {
         public int Neither { get; set; }
         public int Top { get; set; }
@@ -168,7 +168,7 @@ public partial class FfMpegIdetInfo
         public int Total => Neither + Top + Bottom;
     }
 
-    public class Frames
+    internal class Frames
     {
         public int Tff { get; set; }
         public int Bff { get; set; }

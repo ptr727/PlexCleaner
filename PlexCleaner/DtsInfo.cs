@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public sealed class DtsInfo
+internal sealed class DtsInfo
 {
     // Matroska stores whole milliseconds, so any step below this one is a single millisecond
     private const double DenseStepSeconds = 0.0015;

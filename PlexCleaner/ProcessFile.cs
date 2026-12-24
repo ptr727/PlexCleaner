@@ -1,19 +1,25 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Serilog.Events;
 
 namespace PlexCleaner;
 
+[SuppressMessage(
+    "Maintainability",
+    "CA1515:Consider making public types internal",
+    Justification = "Plugin assemblies compile against this type"
+)]
 public class ProcessFile
 {
     // HDR10 (SMPTE ST 2086) or HDR10+ (SMPTE ST 2094) (Using MediaInfo tags)
-    public static readonly List<string> Hdr10FormatList =
+    private static readonly List<string> s_hdr10FormatList =
     [
         MediaInfo.HDR10Format,
         MediaInfo.HDR10PlusFormat,
     ];
 
     // ReEncode audio unless video is H264, H265 or AV1 (using MediaInfo tags)
-    public static readonly List<string> ReEncodeVideoOnAudioReEncodeList =
+    private static readonly List<string> s_reEncodeVideoOnAudioReEncodeList =
     [
         MediaInfo.H264Format,
         MediaInfo.H265Format,
@@ -47,9 +53,9 @@ public class ProcessFile
         _sidecarFile = new SidecarFile(FileInfo);
     }
 
-    public MediaProps FfProbeProps { get; private set; } = null!;
-    public MediaProps MkvMergeProps { get; private set; } = null!;
-    public MediaProps MediaInfoProps { get; private set; } = null!;
+    internal MediaProps FfProbeProps { get; private set; } = null!;
+    internal MediaProps MkvMergeProps { get; private set; } = null!;
+    internal MediaProps MediaInfoProps { get; private set; } = null!;
     public SidecarFile.StatesType State => _sidecarFile.State;
     public FileInfo FileInfo { get; private set; }
 
@@ -124,6 +130,11 @@ public class ProcessFile
         return false;
     }
 
+    [SuppressMessage(
+        "Globalization",
+        "CA1308:Normalize strings to uppercase",
+        Justification = "The extension is written in lowercase"
+    )]
     public async Task<bool> MakeExtensionLowercaseAsync(
         CancellationToken killToken,
         CancellationToken stopToken
@@ -335,11 +346,11 @@ public class ProcessFile
     public bool HasMetadataErrors() =>
         FfProbeProps.AnyErrors || MkvMergeProps.AnyErrors || MediaInfoProps.AnyErrors;
 
-    public bool HasMetadataErrors(TrackProps.StateType stateType) =>
+    internal bool HasMetadataErrors(TrackProps.StateType stateType) =>
         AnyTrack(item => item.State == stateType);
 
     // Any of the actions, so a group such as StreamActions can be passed
-    public bool HasMetadataErrors(TrackProps.ActionsType actions) =>
+    internal bool HasMetadataErrors(TrackProps.ActionsType actions) =>
         AnyTrack(item => (item.Actions & actions) != 0);
 
     private bool AnyTrack(Func<TrackProps, bool> predicate) =>
@@ -1622,18 +1633,17 @@ public class ProcessFile
         // Set videoProps if interlaced, idetInfo is set when detected by the idet scan (null for a metadata flag)
 
         // Any video tracks
-        VideoProps? videoProps = null;
         FfMpegIdetInfo? idetInfo = null;
         if (FfProbeProps.Video.Count == 0)
         {
             // No video tracks
-            return (true, videoProps, idetInfo);
+            return (true, null, idetInfo);
         }
 
         // Are any interlaced metadata flags set
-        videoProps ??= FfProbeProps.Video.Find(item => item.Interlaced);
-        videoProps ??= MediaInfoProps.Video.Find(item => item.Interlaced);
-        videoProps ??= MkvMergeProps.Video.Find(item => item.Interlaced);
+        VideoProps? videoProps = FfProbeProps.Video.Find(item => item.Interlaced)
+            ?? MediaInfoProps.Video.Find(item => item.Interlaced)
+            ?? MkvMergeProps.Video.Find(item => item.Interlaced);
         if (videoProps != null)
         {
             // Interlaced metadata flag set
@@ -1727,17 +1737,16 @@ public class ProcessFile
         // Set videoProps if contains closed captions
 
         // Any video tracks
-        VideoProps? videoProps = null;
         if (FfProbeProps.Video.Count == 0)
         {
             // No video tracks
-            return (true, videoProps);
+            return (true, null);
         }
 
         // Are any closed caption attributes set
-        videoProps ??= FfProbeProps.Video.Find(item => item.ClosedCaptions);
-        videoProps ??= MediaInfoProps.Video.Find(item => item.ClosedCaptions);
-        videoProps ??= MkvMergeProps.Video.Find(item => item.ClosedCaptions);
+        VideoProps? videoProps = FfProbeProps.Video.Find(item => item.ClosedCaptions)
+            ?? MediaInfoProps.Video.Find(item => item.ClosedCaptions)
+            ?? MkvMergeProps.Video.Find(item => item.ClosedCaptions);
         if (videoProps != null)
         {
             // Attribute set
@@ -2004,7 +2013,7 @@ public class ProcessFile
         // Use MediaInfo tags
         VideoProps mediaInfoVideo = MediaInfoProps.Video.First();
         if (
-            Hdr10FormatList.Any(item =>
+            s_hdr10FormatList.Any(item =>
                 mediaInfoVideo.FormatHdr.Contains(item, StringComparison.OrdinalIgnoreCase)
             )
         )
@@ -2809,7 +2818,7 @@ public class ProcessFile
 
         // Find tracks that are not HDR10 (SMPTE ST 2086) or HDR10+ (SMPTE ST 2094) compatible
         List<VideoProps> nonHdr10Tracks = hdrTracks.FindAll(videoProps =>
-            Hdr10FormatList.All(hdr10Format =>
+            s_hdr10FormatList.All(hdr10Format =>
                 !videoProps.FormatHdr.Contains(hdr10Format, StringComparison.OrdinalIgnoreCase)
             )
         );
@@ -2818,7 +2827,7 @@ public class ProcessFile
             Log.Warning(
                 "Video is not HDR10 compatible : {Hdr} not in {Hdr10}: {FileName}",
                 videoItem.FormatHdr,
-                Hdr10FormatList,
+                s_hdr10FormatList,
                 FileInfo.FullName
             );
 
@@ -3766,7 +3775,7 @@ public class ProcessFile
         return true;
     }
 
-    public async Task<BitrateInfo?> GetBitrateInfoAsync(
+    internal async Task<BitrateInfo?> GetBitrateInfoAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
@@ -3774,7 +3783,7 @@ public class ProcessFile
             await GetPacketAnalysisAsync(Program.Options.QuickScan, killToken, stopToken)
         )?.BitrateInfo;
 
-    public Task<(BitrateInfo BitrateInfo, DtsInfo DtsInfo)?> GetPacketAnalysisAsync(
+    internal Task<(BitrateInfo BitrateInfo, DtsInfo DtsInfo)?> GetPacketAnalysisAsync(
         bool quickScan,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -3853,7 +3862,7 @@ public class ProcessFile
         return (true, idetInfo);
     }
 
-    public SelectMediaProps FindUnknownLanguageTracks()
+    internal SelectMediaProps FindUnknownLanguageTracks()
     {
         // IETF languages will only be set for MkvMerge
         // Select all tracks with undefined languages
@@ -3865,7 +3874,7 @@ public class ProcessFile
         return selectMediaProps;
     }
 
-    public SelectMediaProps FindNeedReEncode()
+    internal SelectMediaProps FindNeedReEncode()
     {
         // Filter logic values are based on FfProbe attributes
         // Start with empty selection
@@ -3907,7 +3916,7 @@ public class ProcessFile
         {
             // If the video is not H264, H265 or AV1 (by experimentation), then tag the video to also be reencoded
             List<VideoProps> reEncodeVideo = selectMediaProps.NotSelected.Video.FindAll(item =>
-                !ReEncodeVideoOnAudioReEncodeList.Contains(
+                !s_reEncodeVideoOnAudioReEncodeList.Contains(
                     item.Format,
                     StringComparer.OrdinalIgnoreCase
                 )
@@ -4346,7 +4355,7 @@ public class ProcessFile
         return trackProps;
     }
 
-    public static bool IsTempFile(FileInfo fileInfo) =>
+    internal static bool IsTempFile(FileInfo fileInfo) =>
         // All temp files are to be named tmp[x] where x is an incrementing number
         // All uses of temp files must be uniquely named allowing nested use without overlap in temp file names
         fileInfo.Extension.StartsWith(".tmp", StringComparison.OrdinalIgnoreCase);

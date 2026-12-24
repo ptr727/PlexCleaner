@@ -6,7 +6,7 @@ using ptr727.Utilities;
 
 namespace PlexCleaner;
 
-public record SidecarFileJsonSchemaBase
+internal record SidecarFileJsonSchemaBase
 {
     [JsonRequired]
     [JsonPropertyOrder(-2)]
@@ -14,7 +14,7 @@ public record SidecarFileJsonSchemaBase
 }
 
 // v1
-public record SidecarFileJsonSchema1 : SidecarFileJsonSchemaBase
+internal record SidecarFileJsonSchema1 : SidecarFileJsonSchemaBase
 {
     public const int Version = 1;
 
@@ -56,7 +56,7 @@ public record SidecarFileJsonSchema1 : SidecarFileJsonSchemaBase
 }
 
 // v2
-public record SidecarFileJsonSchema2 : SidecarFileJsonSchema1
+internal record SidecarFileJsonSchema2 : SidecarFileJsonSchema1
 {
     public new const int Version = 2;
 
@@ -73,7 +73,7 @@ public record SidecarFileJsonSchema2 : SidecarFileJsonSchema1
 }
 
 // v3
-public record SidecarFileJsonSchema3 : SidecarFileJsonSchema2
+internal record SidecarFileJsonSchema3 : SidecarFileJsonSchema2
 {
     public new const int Version = 3;
 
@@ -95,7 +95,7 @@ public record SidecarFileJsonSchema3 : SidecarFileJsonSchema2
 }
 
 // v4
-public record SidecarFileJsonSchema4 : SidecarFileJsonSchema3
+internal record SidecarFileJsonSchema4 : SidecarFileJsonSchema3
 {
     public new const int Version = 4;
 
@@ -120,7 +120,7 @@ public record SidecarFileJsonSchema4 : SidecarFileJsonSchema3
 }
 
 // v5
-public record SidecarFileJsonSchema5 : SidecarFileJsonSchema4
+internal record SidecarFileJsonSchema5 : SidecarFileJsonSchema4
 {
     public new const int Version = 5;
 

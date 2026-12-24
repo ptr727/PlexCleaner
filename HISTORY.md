@@ -108,6 +108,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A tool still running 5 seconds after the first stop is ended. On Windows a console close or shutdown ends running tools at once.
     - A requested stop marks a tool run cancelled, and any other signal death or non-zero exit is a tool failure. The fixed 100 ms wait that classified a tool the same Ctrl-C ended is removed.
     - The plugin contract moved to version 2. `IProcessPlugin.ProcessFile` became `ProcessFileAsync(fileName, killToken, stopToken)`, so a plugin built against version 1 fails to load and must be ported and rebuilt.
+    - A plugin can use only the plugin interfaces and the public members of `ProcessFile` and `SidecarFile`. The app's other types are internal, and so are the members that expose them, such as `ProcessFile.FfProbeProps`.
     - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
     - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before. A folder that cannot be listed is logged and tried again.
     - The `monitor` command leaves a subfolder that is still changing alone until it settles. It processed the subfolder with its parent before, so a file still being copied could be processed.

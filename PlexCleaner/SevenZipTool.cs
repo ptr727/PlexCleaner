@@ -8,9 +8,9 @@ using CliWrap.Buffered;
 
 namespace PlexCleaner;
 
-public partial class SevenZip
+internal partial class SevenZip
 {
-    public partial class Tool : MediaTool
+    internal partial class Tool : MediaTool
     {
         public override ToolFamily GetToolFamily() => ToolFamily.SevenZip;
 
@@ -82,7 +82,8 @@ public partial class SevenZip
                 // Create the filename using the version number
                 // remove the . from the version, 23.01 -> 2301
                 // 7z2301-extra.7z
-                mediaToolInfo.FileName = $"7z{mediaToolInfo.Version.Replace(".", null)}-extra.7z";
+                mediaToolInfo.FileName =
+                    $"7z{mediaToolInfo.Version.Replace(".", null, StringComparison.Ordinal)}-extra.7z";
 
                 // Get the GitHub download Uri
                 mediaToolInfo.Url = GitHubRelease.GetDownloadUri(

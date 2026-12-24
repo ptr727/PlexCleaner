@@ -13,7 +13,7 @@ using CliWrap.Buffered;
 
 namespace PlexCleaner;
 
-public partial class FfMpeg
+internal partial class FfMpeg
 {
     public const string DefaultVideoOptions = "libx264 -crf 22 -preset medium";
     public const string DefaultAudioOptions = "ac3";
@@ -39,7 +39,7 @@ public partial class FfMpeg
             .FirstOrDefault(item => item.format.Equals(format, StringComparison.OrdinalIgnoreCase))
             .nalunit;
 
-    public partial class Tool : MediaTool
+    internal partial class Tool : MediaTool
     {
         public override ToolFamily GetToolFamily() => ToolFamily.FfMpeg;
 
@@ -316,7 +316,7 @@ public partial class FfMpeg
         // Parse an ffmpeg -progress line to a fraction, or null. out_time_us and out_time_ms are microseconds.
         internal static double? ParseProgressFraction(string line, long durationUs)
         {
-            int separator = line.IndexOf('=');
+            int separator = line.IndexOf('=', StringComparison.Ordinal);
             if (separator <= 0)
             {
                 return null;

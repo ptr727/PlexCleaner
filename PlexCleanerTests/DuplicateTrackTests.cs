@@ -71,7 +71,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData(TrackProps.FlagsType.Original, TrackProps.FlagsType.None)]
     [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Original)]
     [InlineData(TrackProps.FlagsType.Original, TrackProps.FlagsType.Original)]
-    public void DefaultAndOriginalFlags_DoNotChangeTheKeptTracks(
+    internal void DefaultAndOriginalFlags_DoNotChangeTheKeptTracks(
         TrackProps.FlagsType first,
         TrackProps.FlagsType second
     ) =>
@@ -84,7 +84,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData(TrackProps.FlagsType.Default, TrackProps.FlagsType.None, true, true)]
     [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Default, true, true)]
     [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Default, false, false)]
-    public void KeptTrack_TakesOverTheDefaultFlagBesideAnotherTrack(
+    internal void KeptTrack_TakesOverTheDefaultFlagBesideAnotherTrack(
         TrackProps.FlagsType first,
         TrackProps.FlagsType second,
         bool addCommentary,
@@ -118,7 +118,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.None, false, 0)]
     [InlineData(TrackProps.FlagsType.Original, TrackProps.FlagsType.None, true, 0)]
     [InlineData(TrackProps.FlagsType.None, TrackProps.FlagsType.Original, true, 2)]
-    public void KeptTrack_TakesOverTheOriginalFlag(
+    internal void KeptTrack_TakesOverTheOriginalFlag(
         TrackProps.FlagsType first,
         TrackProps.FlagsType second,
         bool expected,
@@ -178,7 +178,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData("dts,ac-3,dts-hd master audio", "DTS-HD Master Audio", 1)]
     [InlineData("dts,ac-3", "E-AC-3", 1)]
     [InlineData("dts", "FLAC", 1)]
-    public void PreferredAudio_RanksByTheLongestMatchingEntry(
+    internal void PreferredAudio_RanksByTheLongestMatchingEntry(
         string preferred,
         string format,
         long expected
@@ -377,7 +377,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData("E-AC-3:6,AC-3:6,AAC:2", "1")]
     [InlineData("TrueHD:8,TrueHD:6,AC-3:2c", "1,3")]
     [InlineData("TrueHD:8", "1")]
-    public void BackupAudio_KeepsOneTrackBesideAFormatNotListed(string tracks, string expected)
+    internal void BackupAudio_KeepsOneTrackBesideAFormatNotListed(string tracks, string expected)
     {
         ProcessOptions4 defaults = new();
         defaults.SetDefaults();
@@ -551,7 +551,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData("png,h264", 1, "First that is not cover art")]
     [InlineData("png,mjpeg", 1, "First cover art that is not PNG")]
     [InlineData("h264,h264", 0, "First in the file")]
-    public void MainVideo_GivesTheReason(string formats, int expected, string reason)
+    internal void MainVideo_GivesTheReason(string formats, int expected, string reason)
     {
         MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
         mediaProps.Video.AddRange(
@@ -672,7 +672,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [Theory]
     [InlineData(TrackProps.FlagsType.None, 0)]
     [InlineData(TrackProps.FlagsType.Forced, 1)]
-    public void SubtitleChoice_LogsTheFirstAndTheFlaggedTracks(
+    internal void SubtitleChoice_LogsTheFirstAndTheFlaggedTracks(
         TrackProps.FlagsType thirdFlags,
         int flaggedLines
     )
@@ -729,7 +729,7 @@ public sealed class DuplicateTrackTests : IDisposable
             trackList.Select(track =>
                 (
                     track.Split(':')[0],
-                    track.EndsWith('c')
+                    track.EndsWith('c', StringComparison.Ordinal)
                         ? TrackProps.FlagsType.Commentary
                         : TrackProps.FlagsType.None
                 )

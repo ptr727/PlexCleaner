@@ -15,7 +15,7 @@ using System.Text.Json.Serialization;
 namespace PlexCleaner;
 
 // Base
-public record ConfigFileJsonSchemaBase
+internal record ConfigFileJsonSchemaBase
 {
     // Schema Id
     protected const string SchemaUri =
@@ -36,7 +36,7 @@ public record ConfigFileJsonSchemaBase
 }
 
 // v1
-public record ConfigFileJsonSchema1 : ConfigFileJsonSchemaBase
+internal record ConfigFileJsonSchema1 : ConfigFileJsonSchemaBase
 {
     public const int Version = 1;
 
@@ -64,7 +64,7 @@ public record ConfigFileJsonSchema1 : ConfigFileJsonSchemaBase
 }
 
 // v2
-public record ConfigFileJsonSchema2 : ConfigFileJsonSchema1
+internal record ConfigFileJsonSchema2 : ConfigFileJsonSchema1
 {
     public new const int Version = 2;
 
@@ -81,7 +81,7 @@ public record ConfigFileJsonSchema2 : ConfigFileJsonSchema1
 }
 
 // v3
-public record ConfigFileJsonSchema3 : ConfigFileJsonSchema2
+internal record ConfigFileJsonSchema3 : ConfigFileJsonSchema2
 {
     public new const int Version = 3;
 
@@ -112,7 +112,7 @@ public record ConfigFileJsonSchema3 : ConfigFileJsonSchema2
 }
 
 // v4
-public record ConfigFileJsonSchema4 : ConfigFileJsonSchema3
+internal record ConfigFileJsonSchema4 : ConfigFileJsonSchema3
 {
     public new const int Version = 4;
 

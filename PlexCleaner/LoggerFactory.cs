@@ -5,14 +5,14 @@ using Serilog.Sinks.SystemConsole.Themes;
 
 namespace PlexCleaner;
 
-public static class LoggerFactory
+internal static class LoggerFactory
 {
     // Serilog File sink defaults, made explicit so the size cap is self-documenting.
     // On reaching the limit the sink rolls to a numbered file: <base>_001.<ext>, <base>_002.<ext>, etc.
     private const long FileSizeLimitBytes = 1_073_741_824; // 1 GiB
     private const int RetainedFileCountLimit = 31;
 
-    public sealed class Options
+    internal sealed class Options
     {
         public LogEventLevel Level { get; init; } = LogEventLevel.Information;
         public FileInfo? File { get; init; }

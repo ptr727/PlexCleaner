@@ -13,7 +13,7 @@ internal static class MatroskaStructure
 {
     // Seek index validation failure, None means the index is usable
     // Validation short-circuits at the first failure so only one value is reported
-    public enum SeekIndexIssue
+    internal enum SeekIndexIssue
     {
         None = 0,
         NoSegment,

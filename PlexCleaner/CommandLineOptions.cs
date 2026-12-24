@@ -5,7 +5,7 @@ using Serilog.Events;
 
 namespace PlexCleaner;
 
-public class CommandLineOptions
+internal class CommandLineOptions
 {
     public bool Debug { get; set; }
     public bool LogElevate { get; set; }
@@ -26,7 +26,7 @@ public class CommandLineOptions
     public FileInfo? PluginAssembly { get; set; }
 }
 
-public class CommandLineParser
+internal class CommandLineParser
 {
     internal CommandLineParser(string[] args, Lifetime lifetime)
     {
@@ -538,6 +538,6 @@ public class CommandLineParser
     // Outside Windows a name can hold a quote, so only a pair around the whole path is removed
     private static string TrimQuotes(string path) =>
         OperatingSystem.IsWindows() ? path.Trim('"')
-        : path.Length > 1 && path.StartsWith('"') && path.EndsWith('"') ? path[1..^1]
+        : path is ['"', .. string unquoted, '"'] ? unquoted
         : path;
 }

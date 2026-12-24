@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace PlexCleaner;
 
 // v2 : Added
-public record HandBrakeOptions
+internal record HandBrakeOptions
 {
     [JsonRequired]
     public string Video { get; set; } = string.Empty;
@@ -13,7 +13,7 @@ public record HandBrakeOptions
 }
 
 // v2 : Added
-public record FfMpegOptions
+internal record FfMpegOptions
 {
     [JsonRequired]
     public string Video { get; set; } = string.Empty;
@@ -32,7 +32,7 @@ public record FfMpegOptions
 }
 
 // v1
-public record ConvertOptions1
+internal record ConvertOptions1
 {
     protected const int Version = 1;
 
@@ -51,7 +51,7 @@ public record ConvertOptions1
 }
 
 // v2
-public record ConvertOptions2 : ConvertOptions1
+internal record ConvertOptions2 : ConvertOptions1
 {
     protected new const int Version = 2;
 
@@ -70,7 +70,7 @@ public record ConvertOptions2 : ConvertOptions1
 }
 
 // v3
-public record ConvertOptions3 : ConvertOptions2
+internal record ConvertOptions3 : ConvertOptions2
 {
     protected new const int Version = 3;
 
@@ -124,7 +124,11 @@ public record ConvertOptions3 : ConvertOptions2
 
             // Remove old default global options
             FfMpegOptions.Global = FfMpegOptions
-                .Global.Replace("-analyzeduration 2147483647 -probesize 2147483647", null)
+                .Global.Replace(
+                    "-analyzeduration 2147483647 -probesize 2147483647",
+                    null,
+                    StringComparison.Ordinal
+                )
                 .Trim();
         }
 

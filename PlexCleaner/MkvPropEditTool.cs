@@ -11,9 +11,9 @@ using CliWrap.Buffered;
 
 namespace PlexCleaner;
 
-public partial class MkvPropEdit
+internal partial class MkvPropEdit
 {
-    public class Tool : MediaTool
+    internal class Tool : MediaTool
     {
         public override ToolFamily GetToolFamily() => ToolFamily.MkvToolNix;
 

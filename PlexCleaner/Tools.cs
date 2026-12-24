@@ -4,7 +4,7 @@ using ptr727.Utilities;
 
 namespace PlexCleaner;
 
-public static class Tools
+internal static class Tools
 {
     // Tool details are populated during VerifyToolsAsync() call
     public static readonly FfMpeg.Tool FfMpeg = new();

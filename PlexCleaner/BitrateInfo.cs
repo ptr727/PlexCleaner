@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace PlexCleaner;
 
-public class BitrateInfo(long videoStream, long audioStream, int maxBps)
+internal class BitrateInfo(long videoStream, long audioStream, int maxBps)
 {
     public Bitrate VideoBitrate { get; } = new();
     public Bitrate AudioBitrate { get; } = new();

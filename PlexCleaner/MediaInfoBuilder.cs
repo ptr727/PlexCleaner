@@ -3,9 +3,9 @@ using CliWrap.Builders;
 
 namespace PlexCleaner;
 
-public partial class MediaInfo
+internal partial class MediaInfo
 {
-    public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
+    internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         // TODO: Consolidate
         public GlobalOptions Default() => this;
@@ -24,7 +24,7 @@ public partial class MediaInfo
     }
 
     // TODO: Rename input or output
-    public class MediaInfoOptions(ArgumentsBuilder argumentsBuilder)
+    internal class MediaInfoOptions(ArgumentsBuilder argumentsBuilder)
     {
         public MediaInfoOptions OutputFormat(string option) => Add($"--Output={option}");
 
@@ -45,22 +45,22 @@ public partial class MediaInfo
         }
     }
 
-    public interface IGlobalOptions
+    internal interface IGlobalOptions
     {
         IMediaInfoOptions GlobalOptions(Action<GlobalOptions> globalOptions);
     }
 
-    public interface IMediaInfoOptions
+    internal interface IMediaInfoOptions
     {
         IBuilder MediaInfoOptions(Action<MediaInfoOptions> ffprobeOptions);
     }
 
-    public interface IBuilder
+    internal interface IBuilder
     {
         Command Build();
     }
 
-    public class Builder(string targetFilePath)
+    internal class Builder(string targetFilePath)
         : Command(targetFilePath),
             IGlobalOptions,
             IMediaInfoOptions,

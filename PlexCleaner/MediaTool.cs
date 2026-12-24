@@ -10,9 +10,9 @@ using Serilog.Events;
 
 namespace PlexCleaner;
 
-public abstract partial class MediaTool
+internal abstract partial class MediaTool
 {
-    public enum ToolFamily
+    internal enum ToolFamily
     {
         None,
         FfMpeg,
@@ -22,7 +22,7 @@ public abstract partial class MediaTool
         SevenZip,
     }
 
-    public enum ToolType
+    internal enum ToolType
     {
         None,
         FfMpeg,
@@ -78,7 +78,7 @@ public abstract partial class MediaTool
             _ => null,
         };
 
-    public enum VersionGate
+    internal enum VersionGate
     {
         Supported,
         Unsupported,

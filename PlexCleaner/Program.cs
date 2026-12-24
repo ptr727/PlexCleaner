@@ -1,10 +1,11 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using ptr727.Utilities;
 
 namespace PlexCleaner;
 
-public static class Program
+internal static class Program
 {
     // Set once the logger is created, so a bypassed run logs no exit summary
     private static bool s_loggerCreated;
@@ -24,7 +25,7 @@ public static class Program
     private static int MakeExitCode(bool success) =>
         success ? (int)ExitCode.Success : (int)ExitCode.Error;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+    [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "The entry point turns any failure into the error exit status."
@@ -181,6 +182,11 @@ public static class Program
         }
     }
 
+    [SuppressMessage(
+        "Globalization",
+        "CA1303:Do not pass literals as localized parameters",
+        Justification = "The console text is not localized"
+    )]
     private static async Task WaitForDebuggerAsync(CancellationToken stopToken)
     {
         // Wait for a debugger to be attached

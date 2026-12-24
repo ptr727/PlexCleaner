@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public class TagMapSet
+internal class TagMapSet
 {
     private Dictionary<string, TagMap> Video { get; } = [with(StringComparer.OrdinalIgnoreCase)];
     private Dictionary<string, TagMap> Audio { get; } = [with(StringComparer.OrdinalIgnoreCase)];

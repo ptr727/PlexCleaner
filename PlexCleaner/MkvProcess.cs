@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public static class MkvProcess
+internal static class MkvProcess
 {
     public static async Task<bool> ReMuxAsync(
         string fileName,

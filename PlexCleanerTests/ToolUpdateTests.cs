@@ -58,7 +58,7 @@ public sealed class ToolUpdateTests : IDisposable
     [Theory]
     [InlineData(MediaTool.ToolFamily.MkvToolNix, "MkvToolNix")]
     [InlineData(MediaTool.ToolFamily.FfMpeg, "update-1.0")]
-    public async Task Update_ExtractSucceeds_ReplacesInstalledToolAndIgnoresStaleFiles(
+    internal async Task Update_ExtractSucceeds_ReplacesInstalledToolAndIgnoresStaleFiles(
         MediaTool.ToolFamily toolFamily,
         string archiveFolder
     )

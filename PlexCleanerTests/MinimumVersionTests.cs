@@ -18,29 +18,27 @@ public sealed class MinimumVersionTests : IDisposable
         }
     }
 
-    public static TheoryData<MediaTool.ToolType, string> Minimums =>
-        new()
-        {
-            { MediaTool.ToolType.FfMpeg, "8.0" },
-            { MediaTool.ToolType.FfProbe, "8.0" },
-            { MediaTool.ToolType.HandBrake, "1.10.0" },
-            { MediaTool.ToolType.MediaInfo, "25.07" },
-            { MediaTool.ToolType.MkvMerge, "94.0" },
-            { MediaTool.ToolType.MkvPropEdit, "94.0" },
-            { MediaTool.ToolType.SevenZip, "25.01" },
-        };
+    public static IEnumerable<TheoryDataRow> Minimums =>
+        [
+            new(MediaTool.ToolType.FfMpeg, "8.0"),
+            new(MediaTool.ToolType.FfProbe, "8.0"),
+            new(MediaTool.ToolType.HandBrake, "1.10.0"),
+            new(MediaTool.ToolType.MediaInfo, "25.07"),
+            new(MediaTool.ToolType.MkvMerge, "94.0"),
+            new(MediaTool.ToolType.MkvPropEdit, "94.0"),
+            new(MediaTool.ToolType.SevenZip, "25.01"),
+        ];
 
-    public static TheoryData<MediaTool.ToolType, string> OlderVersions =>
-        new()
-        {
-            { MediaTool.ToolType.FfMpeg, "7.1.1" },
-            { MediaTool.ToolType.FfProbe, "7.1.1" },
-            { MediaTool.ToolType.HandBrake, "1.9.2" },
-            { MediaTool.ToolType.MediaInfo, "25.04" },
-            { MediaTool.ToolType.MkvMerge, "93.0" },
-            { MediaTool.ToolType.MkvPropEdit, "93.0" },
-            { MediaTool.ToolType.SevenZip, "25.00" },
-        };
+    public static IEnumerable<TheoryDataRow> OlderVersions =>
+        [
+            new(MediaTool.ToolType.FfMpeg, "7.1.1"),
+            new(MediaTool.ToolType.FfProbe, "7.1.1"),
+            new(MediaTool.ToolType.HandBrake, "1.9.2"),
+            new(MediaTool.ToolType.MediaInfo, "25.04"),
+            new(MediaTool.ToolType.MkvMerge, "93.0"),
+            new(MediaTool.ToolType.MkvPropEdit, "93.0"),
+            new(MediaTool.ToolType.SevenZip, "25.00"),
+        ];
 
     private static MediaTool GetTool(MediaTool.ToolType toolType) =>
         Tools.GetToolList().Single(tool => tool.GetToolType() == toolType);
@@ -66,7 +64,7 @@ public sealed class MinimumVersionTests : IDisposable
 
     [Theory]
     [MemberData(nameof(OlderVersions))]
-    public void VerifyToolVersions_OneToolOlder_ReturnsFalse(
+    internal void VerifyToolVersions_OneToolOlder_ReturnsFalse(
         MediaTool.ToolType toolType,
         string version
     )
@@ -93,7 +91,7 @@ public sealed class MinimumVersionTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Minimums))]
-    public void IsSupportedVersion_Minimum_Accepted(MediaTool.ToolType toolType, string minimum)
+    internal void IsSupportedVersion_Minimum_Accepted(MediaTool.ToolType toolType, string minimum)
     {
         MediaTool tool = GetTool(toolType);
         _ = tool.MinimumVersion.Should().Be(Version.Parse(minimum));
@@ -102,7 +100,7 @@ public sealed class MinimumVersionTests : IDisposable
 
     [Theory]
     [MemberData(nameof(OlderVersions))]
-    public void IsSupportedVersion_Older_Refused(MediaTool.ToolType toolType, string version) =>
+    internal void IsSupportedVersion_Older_Refused(MediaTool.ToolType toolType, string version) =>
         _ = MediaTool
             .IsSupportedVersion(version, GetTool(toolType).MinimumVersion)
             .Should()
@@ -118,7 +116,7 @@ public sealed class MinimumVersionTests : IDisposable
     [InlineData("1.10.1-dev", MediaTool.VersionGate.Supported)]
     [InlineData("", MediaTool.VersionGate.Unknown)]
     [InlineData("custom-build", MediaTool.VersionGate.Unknown)]
-    public void CheckVersion_HandBrake_DevelopmentBuilds(
+    internal void CheckVersion_HandBrake_DevelopmentBuilds(
         string version,
         MediaTool.VersionGate expected
     )
@@ -134,7 +132,7 @@ public sealed class MinimumVersionTests : IDisposable
     [InlineData("2025-08-25-git-abc123-full_build-www.gyan.dev", MediaTool.VersionGate.Supported)]
     [InlineData("2025-08-01-git-abc123-full_build-www.gyan.dev", MediaTool.VersionGate.Unsupported)]
     [InlineData("N-121061-g0123456789", MediaTool.VersionGate.Unknown)]
-    public void CheckVersion_FfMpeg_DevelopmentBuilds(
+    internal void CheckVersion_FfMpeg_DevelopmentBuilds(
         string version,
         MediaTool.VersionGate expected
     )

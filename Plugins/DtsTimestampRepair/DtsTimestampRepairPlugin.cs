@@ -19,6 +19,7 @@ public sealed class DtsTimestampRepairPlugin : IProcessPlugin
 
     public bool Initialize(IPluginHost host)
     {
+        ArgumentNullException.ThrowIfNull(host);
         _logger = host.Logger;
 
         // Refuse to run against an incompatible plugin contract
@@ -75,7 +76,7 @@ public sealed class DtsTimestampRepairPlugin : IProcessPlugin
         }
 
         ProcessFile processFile = new(fileName);
-        if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
+        if (!await processFile.GetMediaPropsAsync(killToken, stopToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -89,6 +90,6 @@ public sealed class DtsTimestampRepairPlugin : IProcessPlugin
         // Re-verify and losslessly repair a demux-visible DTS. Clear RepairFailed only on success.
         // An unrepairable DTS stays reported.
         // RepairTimestampsAsync keeps the sidecar in sync.
-        return await processFile.RepairTimestampsAsync(killToken, stopToken);
+        return await processFile.RepairTimestampsAsync(killToken, stopToken).ConfigureAwait(false);
     }
 }

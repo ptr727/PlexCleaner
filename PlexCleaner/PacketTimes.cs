@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public sealed class PacketTimes
+internal sealed class PacketTimes
 {
     // Matroska times are whole milliseconds, which a double does not subtract exactly
     private const double RoundingSeconds = 0.000001;

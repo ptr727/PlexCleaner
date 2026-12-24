@@ -25,25 +25,24 @@ public sealed class MediaPropsMismatchTests : IDisposable
         };
     }
 
-    public static TheoryData<string, Func<string, string, MediaProps?>> EmptyTrackLists =>
-        new()
-        {
-            {
+    public static IEnumerable<TheoryDataRow> EmptyTrackLists =>
+        [
+            new(
                 // lang=json
                 """{"media":{"track":[]}}""",
-                MediaInfo.Tool.GetMediaPropsFromJson
-            },
-            {
+                (Func<string, string, MediaProps?>)MediaInfo.Tool.GetMediaPropsFromJson
+            ),
+            new(
                 // lang=json
                 """{"container":{"supported":true},"tracks":[]}""",
-                MkvMerge.Tool.GetMediaPropsFromJson
-            },
-            {
+                (Func<string, string, MediaProps?>)MkvMerge.Tool.GetMediaPropsFromJson
+            ),
+            new(
                 // lang=json
                 """{"streams":[]}""",
-                FfProbe.Tool.GetMediaPropsFromJson
-            },
-        };
+                (Func<string, string, MediaProps?>)FfProbe.Tool.GetMediaPropsFromJson
+            ),
+        ];
 
     public void Dispose()
     {
@@ -99,7 +98,7 @@ public sealed class MediaPropsMismatchTests : IDisposable
 
     [Theory]
     [MemberData(nameof(EmptyTrackLists), DisableDiscoveryEnumeration = true)]
-    public void GetMediaPropsFromJson_Without_Tracks_Is_Not_Supported(
+    internal void GetMediaPropsFromJson_Without_Tracks_Is_Not_Supported(
         string json,
         Func<string, string, MediaProps?> parse
     )

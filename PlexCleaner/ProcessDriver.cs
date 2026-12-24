@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace PlexCleaner;
 
-public static class ProcessDriver
+internal static class ProcessDriver
 {
     public static (bool Success, List<string> DirectoryList, List<string> FileList) GetFiles(
         List<string> mediaFiles,

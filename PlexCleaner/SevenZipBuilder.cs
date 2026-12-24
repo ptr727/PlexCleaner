@@ -3,9 +3,9 @@ using CliWrap.Builders;
 
 namespace PlexCleaner;
 
-public partial class SevenZip
+internal partial class SevenZip
 {
-    public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
+    internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         public GlobalOptions Add(string option) => Add(option, false);
 
@@ -20,7 +20,7 @@ public partial class SevenZip
         }
     }
 
-    public class InputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class InputOptions(ArgumentsBuilder argumentsBuilder)
     {
         public InputOptions InputFile(string option) => Add(option, true);
 
@@ -37,7 +37,7 @@ public partial class SevenZip
         }
     }
 
-    public class OutputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class OutputOptions(ArgumentsBuilder argumentsBuilder)
     {
         public OutputOptions OutputFolder(string option) => Add($"-o{option}", true);
 
@@ -54,27 +54,27 @@ public partial class SevenZip
         }
     }
 
-    public interface IGlobalOptions
+    internal interface IGlobalOptions
     {
         IInputOptions GlobalOptions(Action<GlobalOptions> globalOptions);
     }
 
-    public interface IInputOptions
+    internal interface IInputOptions
     {
         IOutputOptions InputOptions(Action<InputOptions> inputOptions);
     }
 
-    public interface IOutputOptions
+    internal interface IOutputOptions
     {
         IBuilder OutputOptions(Action<OutputOptions> outputOptions);
     }
 
-    public interface IBuilder
+    internal interface IBuilder
     {
         Command Build();
     }
 
-    public class Builder(string targetFilePath)
+    internal class Builder(string targetFilePath)
         : Command(targetFilePath),
             IGlobalOptions,
             IInputOptions,

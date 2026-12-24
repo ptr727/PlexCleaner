@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace PlexCleaner;
 
-public class ToolInfoJsonSchema
+internal class ToolInfoJsonSchema
 {
     public const int CurrentSchemaVersion = 2;
 

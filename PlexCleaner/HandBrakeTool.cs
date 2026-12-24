@@ -12,12 +12,12 @@ using CliWrap.Buffered;
 
 namespace PlexCleaner;
 
-public partial class HandBrake
+internal partial class HandBrake
 {
     public const string DefaultVideoOptions = "x264 --quality 22 --encoder-preset medium";
     public const string DefaultAudioOptions = "copy --audio-fallback ac3";
 
-    public partial class Tool : MediaTool
+    internal partial class Tool : MediaTool
     {
         public override ToolFamily GetToolFamily() => ToolFamily.HandBrake;
 

@@ -13,9 +13,9 @@ namespace PlexCleaner;
 // https://github.com/kkroening/ffmpeg-python
 // https://github.com/fluent-ffmpeg/node-fluent-ffmpeg
 
-public partial class FfMpeg
+internal partial class FfMpeg
 {
-    public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
+    internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         public GlobalOptions Default() =>
             NoStdIn().LogLevelError().HideBanner().NoStats().AbortOnEmptyOutput();
@@ -55,7 +55,7 @@ public partial class FfMpeg
         }
     }
 
-    public class InputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class InputOptions(ArgumentsBuilder argumentsBuilder)
     {
         // https://trac.ffmpeg.org/ticket/2622
         // Error with some PGS subtitles
@@ -111,7 +111,7 @@ public partial class FfMpeg
         }
     }
 
-    public class OutputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class OutputOptions(ArgumentsBuilder argumentsBuilder)
     {
         // https://trac.ffmpeg.org/ticket/6375
         // Too many packets buffered for output stream 0:1
@@ -194,27 +194,27 @@ public partial class FfMpeg
         }
     }
 
-    public interface IGlobalOptions
+    internal interface IGlobalOptions
     {
         IInputOptions GlobalOptions(Action<GlobalOptions> globalOptions);
     }
 
-    public interface IInputOptions
+    internal interface IInputOptions
     {
         IOutputOptions InputOptions(Action<InputOptions> inputOptions);
     }
 
-    public interface IOutputOptions
+    internal interface IOutputOptions
     {
         IBuilder OutputOptions(Action<OutputOptions> outputOptions);
     }
 
-    public interface IBuilder
+    internal interface IBuilder
     {
         Command Build();
     }
 
-    public class Builder(string targetFilePath)
+    internal class Builder(string targetFilePath)
         : Command(targetFilePath),
             IGlobalOptions,
             IInputOptions,

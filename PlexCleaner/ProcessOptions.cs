@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace PlexCleaner;
 
 // v2 : Added
-public record VideoFormat
+internal record VideoFormat
 {
     public string Format { get; set; } = string.Empty;
     public string Codec { get; set; } = string.Empty;
@@ -12,7 +12,7 @@ public record VideoFormat
 }
 
 // v1
-public record ProcessOptions1
+internal record ProcessOptions1
 {
     protected const int Version = 1;
 
@@ -113,7 +113,7 @@ public record ProcessOptions1
 }
 
 // v2
-public record ProcessOptions2 : ProcessOptions1
+internal record ProcessOptions2 : ProcessOptions1
 {
     protected new const int Version = 2;
 
@@ -161,7 +161,7 @@ public record ProcessOptions2 : ProcessOptions1
 }
 
 // v3
-public record ProcessOptions3 : ProcessOptions2
+internal record ProcessOptions3 : ProcessOptions2
 {
     protected new const int Version = 3;
 
@@ -191,7 +191,7 @@ public record ProcessOptions3 : ProcessOptions2
 }
 
 // v4
-public record ProcessOptions4 : ProcessOptions3
+internal record ProcessOptions4 : ProcessOptions3
 {
     protected new const int Version = 4;
 
@@ -227,8 +227,8 @@ public record ProcessOptions4 : ProcessOptions3
     {
         // Convert * and ? wildcards to regex
         string regexString = "^" + Regex.Escape(mask);
-        regexString = regexString.Replace("\\*", ".*");
-        regexString = regexString.Replace("\\?", ".") + "$";
+        regexString = regexString.Replace("\\*", ".*", StringComparison.Ordinal);
+        regexString = regexString.Replace("\\?", ".", StringComparison.Ordinal) + "$";
         return new Regex(regexString, RegexOptions.IgnoreCase);
     }
 

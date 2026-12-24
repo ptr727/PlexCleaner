@@ -3,9 +3,9 @@ using CliWrap.Builders;
 
 namespace PlexCleaner;
 
-public partial class HandBrake
+internal partial class HandBrake
 {
-    public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
+    internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         // TODO: Consolidate
         public GlobalOptions Default() => this;
@@ -25,7 +25,7 @@ public partial class HandBrake
         }
     }
 
-    public class InputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class InputOptions(ArgumentsBuilder argumentsBuilder)
     {
         public InputOptions Input() => Add("--input");
 
@@ -52,7 +52,7 @@ public partial class HandBrake
         }
     }
 
-    public class OutputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class OutputOptions(ArgumentsBuilder argumentsBuilder)
     {
         public OutputOptions Output() => Add("--output");
 
@@ -98,27 +98,27 @@ public partial class HandBrake
         }
     }
 
-    public interface IGlobalOptions
+    internal interface IGlobalOptions
     {
         IInputOptions GlobalOptions(Action<GlobalOptions> globalOptions);
     }
 
-    public interface IInputOptions
+    internal interface IInputOptions
     {
         IOutputOptions InputOptions(Action<InputOptions> inputOptions);
     }
 
-    public interface IOutputOptions
+    internal interface IOutputOptions
     {
         IBuilder OutputOptions(Action<OutputOptions> outputOptions);
     }
 
-    public interface IBuilder
+    internal interface IBuilder
     {
         Command Build();
     }
 
-    public class Builder(string targetFilePath)
+    internal class Builder(string targetFilePath)
         : Command(targetFilePath),
             IGlobalOptions,
             IInputOptions,

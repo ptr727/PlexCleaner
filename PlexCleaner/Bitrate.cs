@@ -3,7 +3,7 @@ using ptr727.Utilities;
 
 namespace PlexCleaner;
 
-public class Bitrate
+internal class Bitrate
 {
     // List of bytes processed per second
     private List<long> BytesPerSecond { get; } = [];

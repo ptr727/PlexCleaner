@@ -41,7 +41,7 @@ internal static partial class VerifyClassifier
     }
 
     // Judges only the lines that belong to the failure it looks for
-    public sealed class Accumulator(VerifyResult failure = VerifyResult.DecodeError)
+    internal sealed class Accumulator(VerifyResult failure = VerifyResult.DecodeError)
     {
         // Backstop against a pathological file with many distinct error types
         private const int MaxErrorLines = 50;

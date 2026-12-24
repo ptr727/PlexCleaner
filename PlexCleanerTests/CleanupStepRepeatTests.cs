@@ -473,7 +473,10 @@ public sealed class CleanupStepRepeatTests : IDisposable
         );
         _ = remuxes.Should().HaveCount(remuxFixes ? 1 : 2);
         _ = remuxes[0].Should().NotContain("--no-subtitles");
-        _ = remuxes[^1].Contains("--no-subtitles").Should().Be(!remuxFixes);
+        _ = remuxes[^1]
+            .Contains("--no-subtitles", StringComparison.Ordinal)
+            .Should()
+            .Be(!remuxFixes);
         _ = processFile.MkvMergeProps.Subtitle.Should().HaveCount(remuxFixes ? 1 : 0);
         _ = processFile
             .State.HasFlag(SidecarFile.StatesType.VerifyFailed)

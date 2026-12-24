@@ -9,9 +9,9 @@ using System.Text.Json.Serialization;
 
 namespace PlexCleaner;
 
-public class MkvToolJsonSchema
+internal class MkvToolJsonSchema
 {
-    public class MkvMerge
+    internal class MkvMerge
     {
         [JsonPropertyName("container")]
         public Container Container { get; } = new();
@@ -37,7 +37,7 @@ public class MkvToolJsonSchema
             ?? throw new JsonException("Failed to deserialize MkvMerge");
     }
 
-    public class Container
+    internal class Container
     {
         [JsonPropertyName("properties")]
         public ContainerProperties Properties { get; } = new();
@@ -52,7 +52,7 @@ public class MkvToolJsonSchema
         public bool Supported { get; set; }
     }
 
-    public class ContainerProperties
+    internal class ContainerProperties
     {
         [JsonPropertyName("duration")]
         public long Duration { get; set; }
@@ -61,13 +61,13 @@ public class MkvToolJsonSchema
         public string Title { get; set; } = string.Empty;
     }
 
-    public class GlobalTag
+    internal class GlobalTag
     {
         [JsonPropertyName("num_entries")]
         public int NumEntries { get; set; }
     }
 
-    public class TrackTag
+    internal class TrackTag
     {
         [JsonPropertyName("num_entries")]
         public int NumEntries { get; set; }
@@ -76,7 +76,7 @@ public class MkvToolJsonSchema
         public int TrackId { get; set; }
     }
 
-    public class Track
+    internal class Track
     {
         [JsonPropertyName("codec")]
         public string Codec { get; set; } = string.Empty;
@@ -91,7 +91,7 @@ public class MkvToolJsonSchema
         public string Type { get; set; } = string.Empty;
     }
 
-    public class TrackProperties
+    internal class TrackProperties
     {
         [JsonPropertyName("codec_id")]
         public string CodecId { get; set; } = string.Empty;
@@ -139,7 +139,7 @@ public class MkvToolJsonSchema
         public int AudioChannels { get; set; }
     }
 
-    public class Attachment
+    internal class Attachment
     {
         [JsonPropertyName("content_type")]
         public string ContentType { get; set; } = string.Empty;
@@ -148,13 +148,13 @@ public class MkvToolJsonSchema
         public int Id { get; set; }
     }
 
-    public class Chapter
+    internal class Chapter
     {
         [JsonPropertyName("type")]
         public string Type { get; set; } = string.Empty;
     }
 
-    public class LatestRelease
+    internal class LatestRelease
     {
         [JsonPropertyName("mkvtoolnix-releases")]
         public MkvtoolnixReleases MkvToolnixReleases { get; } = new();
@@ -165,13 +165,13 @@ public class MkvToolJsonSchema
             ?? throw new JsonException("Failed to deserialize LatestRelease");
     }
 
-    public class MkvtoolnixReleases
+    internal class MkvtoolnixReleases
     {
         [JsonPropertyName("latest-source")]
         public LatestSource LatestSource { get; } = new();
     }
 
-    public class LatestSource
+    internal class LatestSource
     {
         [JsonPropertyName("version")]
         public string Version { get; set; } = string.Empty;

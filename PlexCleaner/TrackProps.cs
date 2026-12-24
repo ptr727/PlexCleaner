@@ -5,11 +5,11 @@ using Serilog.Events;
 
 namespace PlexCleaner;
 
-public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
+internal class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
 {
     // https://www.ietf.org/archive/id/draft-ietf-cellar-matroska-15.html#name-track-flags
     [Flags]
-    public enum FlagsType
+    internal enum FlagsType
     {
         None = 0,
         Default = 1,
@@ -21,7 +21,7 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
         Commentary = 1 << 6,
     }
 
-    public enum StateType
+    internal enum StateType
     {
         None,
         Keep,
@@ -30,7 +30,7 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
     }
 
     [Flags]
-    public enum ActionsType
+    internal enum ActionsType
     {
         None = 0,
         SetLanguage = 1,
@@ -40,7 +40,7 @@ public class TrackProps(TrackProps.TrackType trackType, MediaProps mediaProps)
         DeInterlace = 1 << 4,
     }
 
-    public enum TrackType
+    internal enum TrackType
     {
         None,
         Audio,

@@ -52,7 +52,7 @@ internal sealed class PluginHost(ILogger logger) : IPluginHost
     public ILogger Logger => logger;
 }
 
-public static class PluginLoader
+internal static class PluginLoader
 {
     [RequiresUnreferencedCode(
         "Loads a plugin assembly and discovers IProcessPlugin via reflection"

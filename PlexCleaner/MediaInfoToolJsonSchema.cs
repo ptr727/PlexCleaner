@@ -10,9 +10,9 @@ using System.Text.Json.Serialization;
 
 namespace PlexCleaner;
 
-public class MediaInfoToolJsonSchema
+internal class MediaInfoToolJsonSchema
 {
-    public class MediaInfo
+    internal class MediaInfo
     {
         [JsonPropertyName("media")]
         public Media Media { get; } = new();
@@ -23,13 +23,13 @@ public class MediaInfoToolJsonSchema
             ?? throw new JsonException("Failed to deserialize MediaInfo");
     }
 
-    public class Media
+    internal class Media
     {
         [JsonPropertyName("track")]
         public List<Track> Tracks { get; } = [];
     }
 
-    public class Track
+    internal class Track
     {
         [JsonPropertyName("@type")]
         public string Type { get; set; } = string.Empty;
