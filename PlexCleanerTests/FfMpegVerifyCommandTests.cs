@@ -62,7 +62,7 @@ public class FfMpegVerifyCommandTests
     [Fact]
     public void GetVerifyMediaCommand_EncodesVideoInDemuxTimeBase()
     {
-        string arguments = FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv").Arguments;
+        string arguments = FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", 1).Arguments;
 
         _ = arguments.Should().Contain("-enc_time_base:v demux -f null -");
         _ = arguments.Should().NotContain("-enc_time_base:a");
@@ -72,38 +72,41 @@ public class FfMpegVerifyCommandTests
             .BeGreaterThan(arguments.IndexOf("-i ", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(null, false)]
-    [InlineData(2L, true)]
-    public void GetVerifyMediaCommand_MapsAGivenTrackOrVideoAndAllAudio(long? trackId, bool mapped)
+    [Fact]
+    public void GetVerifyMediaCommand_GivesEachTrackItsOwnOutput()
     {
-        string arguments = FfMpeg
-            .Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", trackId)
-            .Arguments;
+        string arguments = FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", 2).Arguments;
 
-        _ = arguments.Contains("-map 0:2 ", StringComparison.Ordinal).Should().Be(mapped);
         _ = arguments
-            .Contains("-f null - -map 0:a? ", StringComparison.Ordinal)
+            .Split("-f null -", StringSplitOptions.RemoveEmptyEntries)
+            .Select(output =>
+                output[output.IndexOf("-map", StringComparison.Ordinal)..].Split(' ')[1]
+            )
             .Should()
-            .Be(!mapped);
+            .Equal("0:V?", "0:a:0", "0:a:1");
+    }
+
+    [Fact]
+    public void GetVerifyTrackCommand_MapsOnlyTheTrack()
+    {
+        string arguments = FfMpeg.Tool.GetVerifyTrackCommand("ffmpeg", "media.mkv", 2).Arguments;
+
+        _ = arguments.Split("-map ").Should().HaveCount(2);
+        _ = arguments.Should().Contain("-map 0:2 ");
     }
 
     [Theory]
     [InlineData(null, true)]
     [InlineData(2L, false)]
-    public void GetVerifyMediaCommand_QuickScan_LimitsOnlyTheWholeFile(long? trackId, bool limited)
+    public void GetVerifyCommand_QuickScan_LimitsOnlyTheWholeFile(long? trackId, bool limited)
     {
         bool quickScan = Program.Options.QuickScan;
         try
         {
             Program.Options.QuickScan = false;
-            string full = FfMpeg
-                .Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", trackId)
-                .Arguments;
+            string full = GetArguments(trackId);
             Program.Options.QuickScan = true;
-            string quick = FfMpeg
-                .Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", trackId)
-                .Arguments;
+            string quick = GetArguments(trackId);
 
             _ = (quick != full).Should().Be(limited);
         }
@@ -111,6 +114,13 @@ public class FfMpegVerifyCommandTests
         {
             Program.Options.QuickScan = quickScan;
         }
+
+        static string GetArguments(long? trackId) =>
+            (
+                trackId is { } id
+                    ? FfMpeg.Tool.GetVerifyTrackCommand("ffmpeg", "media.mkv", id)
+                    : FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", 1)
+            ).Arguments;
     }
 
     [Fact]
@@ -124,7 +134,7 @@ public class FfMpegVerifyCommandTests
     [Fact]
     public void GetVerifyMediaCommand_ExitsOnError()
     {
-        string arguments = FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv").Arguments;
+        string arguments = FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", 1).Arguments;
 
         _ = arguments.Should().Contain("-xerror");
         _ = arguments.Should().Contain("-loglevel error");

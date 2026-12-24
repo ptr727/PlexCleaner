@@ -2321,7 +2321,7 @@ public class ProcessFile
         return verifyResult;
     }
 
-    public static async Task<VerifyResult> VerifyMediaStreamsAsync(
+    private async Task<VerifyResult> VerifyMediaStreamsAsync(
         FileInfo fileInfo,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -2330,6 +2330,7 @@ public class ProcessFile
         // Verify
         VerifyResult verifyResult = await Tools.FfMpeg.VerifyMediaAsync(
             fileInfo.FullName,
+            FfProbeProps.Audio.Count,
             killToken,
             stopToken
         );
@@ -2949,7 +2950,7 @@ public class ProcessFile
         List<TrackProps> trackList = [.. FfProbeProps.Video, .. FfProbeProps.Audio];
         foreach (TrackProps trackProps in trackList)
         {
-            VerifyResult verifyResult = await Tools.FfMpeg.VerifyMediaAsync(
+            VerifyResult verifyResult = await Tools.FfMpeg.VerifyTrackAsync(
                 FileInfo.FullName,
                 trackProps.Id,
                 killToken,

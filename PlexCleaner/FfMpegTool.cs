@@ -139,33 +139,51 @@ public partial class FfMpeg
         protected override string GetArchiveFolder(string updateFile) =>
             Path.GetFileNameWithoutExtension(updateFile);
 
-        private static OutputOptions VerifyOutput(OutputOptions options, string map) =>
-            options.Map(map).Default().EncoderTimeBaseVideo("demux").NullOutput();
-
+        // The capital V leaves out cover art
+        // Tracks that share an output wait for each other, so FfMpeg holds decoded media in memory until the last one starts
         internal static Command GetVerifyMediaCommand(
             string toolPath,
             string fileName,
-            long? trackId = null
+            int audioTracks
+        ) =>
+            GetVerifyCommand(
+                toolPath,
+                fileName,
+                true,
+                ["0:V?", .. Enumerable.Range(0, audioTracks).Select(index => $"0:a:{index}")]
+            );
+
+        // A track that decodes clean by itself is copied whole, so a quick scan cannot judge it
+        internal static Command GetVerifyTrackCommand(
+            string toolPath,
+            string fileName,
+            long trackId
+        ) => GetVerifyCommand(toolPath, fileName, false, [$"0:{trackId}"]);
+
+        private static Command GetVerifyCommand(
+            string toolPath,
+            string fileName,
+            bool quickScan,
+            IReadOnlyList<string> maps
         ) =>
             Builder
                 .Create(toolPath)
                 // Exit on error
                 .GlobalOptions(options => options.Default().ExitOnError())
-                // A track that decodes clean by itself is copied whole, so a quick scan cannot judge it
                 .InputOptions(options =>
-                    (trackId is null ? options.Default().QuickScan() : options.Default()).InputFile(
+                    (quickScan ? options.Default().QuickScan() : options.Default()).InputFile(
                         fileName
                     )
                 )
                 // The default 1/framerate encoder time base rounds close frames onto one tick, a false non-monotonic DTS
                 // The demuxer time base keeps decoded timestamps at native precision, so only a real repeat is reported
                 .OutputOptions(options =>
-                    _ = trackId is { } id
-                        ? VerifyOutput(options, $"0:{id}")
-                        // The capital V leaves out cover art
-                        // In one output, FfMpeg holds raw video in memory until every audio track starts
-                        : VerifyOutput(VerifyOutput(options, "0:V?"), "0:a?")
-                )
+                {
+                    foreach (string map in maps)
+                    {
+                        _ = options.Map(map).Default().EncoderTimeBaseVideo("demux").NullOutput();
+                    }
+                })
                 .Build();
 
         // FFmpeg exits 255 once it handles a signal
@@ -176,56 +194,31 @@ public partial class FfMpeg
 
         public Task<VerifyResult> VerifyMediaAsync(
             string fileName,
+            int audioTracks,
             CancellationToken killToken,
             CancellationToken stopToken
-        ) => VerifyMediaAsync(fileName, null, killToken, stopToken);
+        ) =>
+            ExecuteVerifyAsync(
+                GetVerifyMediaCommand(GetToolPath(), fileName, audioTracks),
+                fileName,
+                false,
+                killToken,
+                stopToken
+            );
 
-        public async Task<VerifyResult> VerifyMediaAsync(
+        public Task<VerifyResult> VerifyTrackAsync(
             string fileName,
-            long? trackId,
+            long trackId,
             CancellationToken killToken,
             CancellationToken stopToken
-        )
-        {
-            Command command = GetVerifyMediaCommand(GetToolPath(), fileName, trackId);
-
-            // Execute command: ffmpeg can exit 0 yet report stream errors on stderr
-            // Classify stderr line by line as it streams to keep memory bounded, e.g. non-monotonic-DTS file emits a warning per packet
-            VerifyClassifier.Accumulator classifier = new();
-            Metrics.OpStarted(Metrics.Operation.Verify);
-            if (
-                await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken)
-                is not { } exitCode
-            )
-            {
-                // Process could not run
-                Metrics.OpAborted(Metrics.Operation.Verify);
-                return VerifyResult.ToolError;
-            }
-            Metrics.OpCompleted(Metrics.Operation.Verify);
-
-            // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
-            VerifyResult verifyResult = classifier.Result;
-            if (exitCode != 0)
-            {
-                verifyResult = VerifyResult.DecodeError;
-            }
-            if (EndedBySignal(exitCode))
-            {
-                ToolErrorScope.RecordSignal();
-            }
-            if (verifyResult == VerifyResult.DecodeError)
-            {
-                _ = LogFailedExecution(
-                    exitCode,
-                    CleanForLog(string.Join(" | ", classifier.Errors)),
-                    fileName,
-                    nameof(VerifyMediaAsync),
-                    stopToken
-                );
-            }
-            return verifyResult;
-        }
+        ) =>
+            ExecuteVerifyAsync(
+                GetVerifyTrackCommand(GetToolPath(), fileName, trackId),
+                fileName,
+                false,
+                killToken,
+                stopToken
+            );
 
         public Task<bool> ReMuxToMkvAsync(
             string inputName,

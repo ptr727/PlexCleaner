@@ -485,6 +485,50 @@ public abstract partial class MediaTool
         }
     }
 
+    // Classifies stderr line by line as it streams, a non-monotonic DTS file emits a warning per packet
+    protected async Task<VerifyResult> ExecuteVerifyAsync(
+        Command command,
+        string fileName,
+        bool subtitles,
+        CancellationToken killToken,
+        CancellationToken stopToken,
+        [CallerMemberName] string operation = ""
+    )
+    {
+        VerifyClassifier.Accumulator classifier = new(subtitles);
+        Metrics.OpStarted(Metrics.Operation.Verify);
+        if (
+            await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken, operation)
+            is not { } exitCode
+        )
+        {
+            // Process could not run
+            Metrics.OpAborted(Metrics.Operation.Verify);
+            return VerifyResult.ToolError;
+        }
+        Metrics.OpCompleted(Metrics.Operation.Verify);
+
+        if (EndedBySignal(exitCode))
+        {
+            ToolErrorScope.RecordSignal();
+        }
+
+        // A non-zero exit is always a failure, fail closed even if stderr shows only the timestamp warning
+        VerifyResult failure = subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError;
+        VerifyResult verifyResult = exitCode == 0 ? classifier.Result : failure;
+        if (verifyResult == failure)
+        {
+            _ = LogFailedExecution(
+                exitCode,
+                CleanForLog(classifier.Summary),
+                fileName,
+                operation,
+                stopToken
+            );
+        }
+        return verifyResult;
+    }
+
     public async Task<int?> ExecuteStreamStdErrAsync(
         Command command,
         Action<string> lineAction,

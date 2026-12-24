@@ -268,43 +268,18 @@ public partial class FfProbe
                 )
                 .Build();
 
-        public async Task<VerifyResult> VerifySubtitlesAsync(
+        public Task<VerifyResult> VerifySubtitlesAsync(
             string fileName,
             CancellationToken killToken,
             CancellationToken stopToken
-        )
-        {
-            Command command = GetVerifySubtitlesCommand(GetToolPath(), fileName);
-            VerifyClassifier.Accumulator classifier = new(true);
-            Metrics.OpStarted(Metrics.Operation.Verify);
-            if (
-                await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken)
-                is not { } exitCode
-            )
-            {
-                Metrics.OpAborted(Metrics.Operation.Verify);
-                return VerifyResult.ToolError;
-            }
-            Metrics.OpCompleted(Metrics.Operation.Verify);
-
-            if (EndedBySignal(exitCode))
-            {
-                ToolErrorScope.RecordSignal();
-            }
-            VerifyResult verifyResult =
-                exitCode == 0 ? classifier.Result : VerifyResult.SubtitleError;
-            if (verifyResult == VerifyResult.SubtitleError)
-            {
-                _ = LogFailedExecution(
-                    exitCode,
-                    CleanForLog(string.Join(" | ", classifier.Errors)),
-                    fileName,
-                    nameof(VerifySubtitlesAsync),
-                    stopToken
-                );
-            }
-            return verifyResult;
-        }
+        ) =>
+            ExecuteVerifyAsync(
+                GetVerifySubtitlesCommand(GetToolPath(), fileName),
+                fileName,
+                true,
+                killToken,
+                stopToken
+            );
 
         public async Task<MediaProps?> GetMediaPropsAsync(
             string fileName,

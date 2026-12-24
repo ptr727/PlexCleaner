@@ -66,7 +66,7 @@ def null_output(stream_map: str) -> list[str]:
     ]
 
 
-# PlexCleaner's exact VerifyMedia args, where -xerror aborts on the first error.
+# PlexCleaner's VerifyMedia args with all audio in one output, where -xerror aborts on the first error.
 # The stats value is -nostats for a plain reproduction check, -stats for timestamped locating.
 def verify_args(input_path: str, stats: str = "-nostats") -> list[str]:
     return [

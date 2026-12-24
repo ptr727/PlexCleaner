@@ -52,6 +52,11 @@ internal static partial class VerifyClassifier
 
         public IReadOnlyList<string> Errors => _errors;
 
+        // A tool can fail with no judged line, the last ignored one then says why
+        public string Summary => HasErrors ? string.Join(" | ", _errors) : LastIgnored;
+
+        private string LastIgnored { get; set; } = "";
+
         public VerifyResult Result =>
             HasErrors ? (subtitles ? VerifyResult.SubtitleError : VerifyResult.DecodeError)
             : _timestamp ? VerifyResult.TimestampOnly
@@ -67,6 +72,7 @@ internal static partial class VerifyClassifier
 
             if (SubtitleDecoderRegex().IsMatch(line) != subtitles)
             {
+                LastIgnored = line;
                 return;
             }
 

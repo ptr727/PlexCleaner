@@ -65,6 +65,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = (
             await Tools.FfMpeg.VerifyMediaAsync(
                 CreateFile("name.mkv"),
+                1,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -85,6 +86,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = (
             await Tools.FfMpeg.VerifyMediaAsync(
                 CreateFile("name.mkv"),
+                1,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -108,6 +110,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = (
             await Tools.FfMpeg.VerifyMediaAsync(
                 CreateFile("name.mkv"),
+                1,
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )

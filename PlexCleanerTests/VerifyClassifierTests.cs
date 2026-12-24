@@ -32,6 +32,19 @@ public class VerifyClassifierTests
         _ = VerifyClassifier.Classify(stderr).Should().Be(VerifyResult.TimestampOnly);
     }
 
+    [Fact]
+    public void Summary_NoJudgedLine_IsTheLastIgnoredLine()
+    {
+        VerifyClassifier.Accumulator accumulator = new(true);
+        accumulator.Add("[matroska @ 0x1] first");
+        accumulator.Add("[matroska @ 0x1] second");
+        _ = accumulator.Result.Should().Be(VerifyResult.Clean);
+        _ = accumulator.Summary.Should().Be("[matroska @ 0x1] second");
+
+        accumulator.Add("[pgssub @ 0x1] damaged");
+        _ = accumulator.Summary.Should().Be("[pgssub @ 0x1] damaged");
+    }
+
     [Theory]
     [InlineData("[matroska @ 0x1] Invalid data found when processing input")]
     [InlineData("[h264 @ 0x1] error while decoding MB 10 20")]
