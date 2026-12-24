@@ -68,6 +68,48 @@ public class DtsInfoTests
         _ = dtsInfo.HasNonMonotonicDts.Should().BeFalse();
     }
 
+    // Whole millisecond times of 40 sample packets at 48 kHz, one in six repeats
+    private static DtsInfo TrueHdBeside(params double[] audioDts)
+    {
+        DtsInfo dtsInfo = new();
+        for (int i = 0; i < 60; i++)
+        {
+            dtsInfo.Add(Packet(1, Math.Floor(i * 40 / 48.0) / 1000));
+        }
+        foreach (double dts in audioDts)
+        {
+            dtsInfo.Add(Packet(2, dts));
+        }
+        return dtsInfo;
+    }
+
+    [Fact]
+    public void Add_RepeatInTrackDenserThanMillisecond_NotDetected()
+    {
+        DtsInfo dtsInfo = TrueHdBeside(0.0, 0.032);
+
+        _ = dtsInfo.HasNonMonotonicDts.Should().BeFalse();
+        _ = DtsInfo.IsPostDecodeOnly(dtsInfo).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Add_BreakBesideDenseTrack_OnlyBrokenTrackDetected()
+    {
+        DtsInfo dtsInfo = TrueHdBeside(0.0, 0.032, 0.027);
+
+        _ = dtsInfo.NonMonotonicByStream.Keys.Should().Equal(2);
+        _ = dtsInfo.NonMonotonicIsAudioOnly.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Add_BackwardDtsInDenseTrack_Detected()
+    {
+        DtsInfo dtsInfo = TrueHdBeside();
+        dtsInfo.Add(Packet(1, 0.045));
+
+        _ = dtsInfo.NonMonotonicByStream[1].Should().Be(1);
+    }
+
     [Fact]
     public void NonMonotonicIsAudioOnly_AudioDts_True()
     {

@@ -2,38 +2,33 @@ namespace PlexCleaner;
 
 public sealed class DtsInfo
 {
-    // Last DTS seen per stream index
-    private readonly Dictionary<long, double> _lastDts = [];
+    // Matroska stores whole milliseconds
+    private const double ContainerStepSeconds = 0.001;
 
-    // Count of non-monotonic packets per stream index
-    private readonly Dictionary<long, int> _nonMonotonicByStream = [];
-
-    // Codec type per stream index, used to decide whether the audio setts filter can repair the DTS
-    private readonly Dictionary<long, string> _codecTypeByStream = [];
+    private readonly Dictionary<long, StreamDts> _streams = [];
 
     // Stream indexes carrying a non-monotonic DTS, with the per-stream count
-    public IReadOnlyDictionary<long, int> NonMonotonicByStream => _nonMonotonicByStream;
+    public IReadOnlyDictionary<long, int> NonMonotonicByStream =>
+        _streams
+            .Where(item => item.Value.NonMonotonicCount > 0)
+            .ToDictionary(item => item.Key, item => item.Value.NonMonotonicCount);
 
     // True if any stream carries a non-monotonic DTS
-    public bool HasNonMonotonicDts => _nonMonotonicByStream.Count > 0;
+    public bool HasNonMonotonicDts => _streams.Values.Any(stream => stream.NonMonotonicCount > 0);
 
     // True when every stream carrying a non-monotonic DTS is audio, so the audio-only setts filter can
     // repair it; a video or subtitle DTS is not audio-repairable (a video setts would reorder B-frames)
     public bool NonMonotonicIsAudioOnly =>
         HasNonMonotonicDts
-        && _nonMonotonicByStream.Keys.All(index =>
-            _codecTypeByStream.TryGetValue(index, out string? codecType)
-            && codecType.Equals("audio", StringComparison.OrdinalIgnoreCase)
+        && _streams.Values.All(stream =>
+            stream.NonMonotonicCount == 0 || stream.IsCodecType("audio")
         );
 
     // Verify decodes no subtitles, so only an audio or video DTS can be the source of its timestamp failure
     public bool HasNonMonotonicAudioVideoDts =>
-        _nonMonotonicByStream.Keys.Any(index =>
-            _codecTypeByStream.TryGetValue(index, out string? codecType)
-            && (
-                codecType.Equals("audio", StringComparison.OrdinalIgnoreCase)
-                || codecType.Equals("video", StringComparison.OrdinalIgnoreCase)
-            )
+        _streams.Values.Any(stream =>
+            stream.NonMonotonicCount > 0
+            && (stream.IsCodecType("audio") || stream.IsCodecType("video"))
         );
 
     // A clean demux analysis means a verify DTS failure arises after decode, where a re-encode passes only by dropping frames
@@ -50,18 +45,44 @@ public sealed class DtsInfo
             return;
         }
 
-        // Record the codec type so a flagged stream can be classified as audio or not
-        _codecTypeByStream[packet.StreamIndex] = packet.CodecType;
-
-        // Flag a non-increasing DTS relative to the previous packet in the same stream
-        if (
-            _lastDts.TryGetValue(packet.StreamIndex, out double previous)
-            && packet.DtsTime <= previous
-        )
+        if (!_streams.TryGetValue(packet.StreamIndex, out StreamDts? stream))
         {
-            _nonMonotonicByStream[packet.StreamIndex] =
-                _nonMonotonicByStream.GetValueOrDefault(packet.StreamIndex) + 1;
+            stream = new StreamDts(packet.CodecType, packet.DtsTime);
+            _streams.Add(packet.StreamIndex, stream);
+            return;
         }
-        _lastDts[packet.StreamIndex] = packet.DtsTime;
+        stream.Add(packet.DtsTime);
+    }
+
+    private sealed class StreamDts(string codecType, double firstDts)
+    {
+        private readonly double _firstDts = firstDts;
+        private double _lastDts = firstDts;
+        private int _stepCount;
+        private int _repeatCount;
+        private int _backwardCount;
+
+        // TrueHD has 1200 packets per second, so a healthy track repeats a millisecond
+        private bool IsDenserThanContainer =>
+            _lastDts > _firstDts && (_lastDts - _firstDts) / _stepCount < ContainerStepSeconds;
+
+        public int NonMonotonicCount => _backwardCount + (IsDenserThanContainer ? 0 : _repeatCount);
+
+        public bool IsCodecType(string type) =>
+            codecType.Equals(type, StringComparison.OrdinalIgnoreCase);
+
+        public void Add(double dts)
+        {
+            _stepCount++;
+            if (dts < _lastDts)
+            {
+                _backwardCount++;
+            }
+            else if (dts == _lastDts)
+            {
+                _repeatCount++;
+            }
+            _lastDts = dts;
+        }
     }
 }

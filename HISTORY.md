@@ -41,6 +41,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - The lossless timestamp repair compares the time of every packet before and after. When one moved by more than 40 ms, it discards that repair and tries the remux and re-encode repairs instead.
     - Only the start of each track was compared before, since FFprobe reports no track duration for an MKV file. A shift later in the file went unnoticed.
     - The repair keeps the start time of a file that does not start at zero. It moved the start to zero before, and the comparison failed when that was more than 40 ms.
+    - The repair rewrites only the audio tracks that need it. It stretched a TrueHD track in the same file before, by 200 ms for each second.
+    - The repeated millisecond timestamps of a healthy TrueHD track no longer count as a timestamp fault. A video fault that shows only after decode is then not re-encoded.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.
