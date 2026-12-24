@@ -1,7 +1,7 @@
 # Python Testing Conventions
 
 This covers the **build** profile. A **lint-only** Scripts profile has no `uv.lock` and does not
-use pytest, its testing conventions (`unittest`, `uvx coverage@latest run -m unittest discover`)
+use pytest, its testing conventions (`unittest`, `uv run --no-project --isolated --with coverage coverage run -m unittest discover -s tests`)
 are in `references/profiles.md`.
 
 Use `pytest` with configuration in `[tool.pytest.ini_options]`. Default invocation:

@@ -51,13 +51,20 @@ Tool configuration alone marks the lint-only one:
   environment. The undeclared default root runs ruff through `uvx` at the pinned version the
   lint-only profile below names, and a bare `uvx "<checker>@latest"`, with nothing installed.
 - **Scripts** (the `lint-only` profile): utility scripts with no project to install or build
-  (e.g. a Python tooling subtree of a `csharp` app). Run the tools with `uvx` (no project install,
-  no lockfile). The `pyproject.toml` carries only tool config (`[tool.ruff]`, `[tool.mypy]`, and
+  (e.g. a Python tooling subtree of a `csharp` app). Run the tools with no project install
+  and no lockfile. CI runs them through `uvx` and selects the Python line with `UV_PYTHON`. A local
+  command runs a tool that depends on that line, such as mypy, pyright, or coverage, as
+  `uv run --no-project --isolated --with "<tool>" "<tool>"`. `uv run` reads `.python-version` from the
+  directory it runs in or a parent of it, which `uvx` does not, so `uvx` takes the host's default
+  Python. `--isolated` keeps a `.venv` there from supplying the tool. Where no
+  `.python-version` applies, `uv run` takes a `.venv`'s Python where one is there, and otherwise the
+  host's default. ruff takes its target version from its
+  config, so it runs as `uvx ruff@latest`. The `pyproject.toml` carries only tool config (`[tool.ruff]`, `[tool.mypy]`, and
   an optional `[tool.pyright]` editor block). There is no `[project]`, no `[build-system]`, and no
   `uv.lock` (that metadata would misrepresent it as a shippable package). mypy is the type-check
-  gate (there is no first-party package for pyright strict to anchor on). A `[tool.pyright]`
-  block in standard mode keeps Pylance quiet in the editor, the same mypy-gate/pyright-editor
-  split the build profile uses. There is no lockfile, and a `uvx "<tool>@<ver>"` literal in a `run:`
+  gate, with `strict = true` and `files` covering the scripts and their tests. A `[tool.pyright]`
+  block there configures Pylance in the editor alone, the same mypy-gate/pyright-editor
+  split a build-profile directory may use. There is no lockfile, and a `uvx "<tool>@<ver>"` literal in a `run:`
   step is not something Dependabot tracks. The fleet rule is to pin only what Dependabot
   auto-updates (SHA-pinned actions, package deps) and otherwise run latest. A manual pin would
   silently go stale. So CI runs ruff at the version the hub validator's
@@ -86,8 +93,9 @@ Tool configuration alone marks the lint-only one:
 
 In either profile, the mypy configuration names its target with `files`, `packages`, or
 `modules`. That holds for a `[tool.mypy]` section and for a `mypy.ini`, `.mypy.ini`, or `setup.cfg`
-`[mypy]` section alike. A `[tool.mypy]` section in a project usually names `files = ["src"]`, and
-one in a lint-only directory `files = ["."]`. An INI file writes the list bare, as `files = src`.
+`[mypy]` section alike. A `[tool.mypy]` section in a project usually names
+`files = ["src", "tests"]`, and one in a lint-only directory `files = ["."]`. An INI file writes the
+list bare, as `files = src, tests`.
 CI passes mypy no path where that config sits in the directory it checks.
 Without a target, mypy then exits 2 with "Missing target module, package, files, or command".
 

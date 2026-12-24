@@ -261,7 +261,7 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    steps 1 to 4 in its own worktree and branch. Then return here.
    The promotion's head can read `coverage=none` where a Copilot round covers it and none
    covering it carries a file table. It reads so too where the newest one's table names only some
-   changed files. Then run the local strict review at the `frontier` tier from a clean checkout
+   changed files, or notes a row as possibly not reviewed. Then run the local strict review at the `frontier` tier from a clean checkout
    of that head, `main...develop`. Its target is `main` in every command that
    skill runs, the `status` and `record` calls included. Then run `pr_review.py attest` from that
    checkout on the promotion pull request. Merge Gate item 2 in

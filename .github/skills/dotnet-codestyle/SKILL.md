@@ -44,7 +44,8 @@ All builds must complete without warnings, enforced as follows:
   `<AnalysisLevel>latest-all</AnalysisLevel>` and `<AnalysisMode>All</AnalysisMode>` (the full
   analyzer set), plus `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`. With that, any diagnostic
   the build surfaces as a warning fails it. `EnforceCodeStyleInBuild` is left unset, so the IDE code-style
-  rules do not run in the build, and the `dotnet format style` step fails on their warnings instead. Such a diagnostic must be fixed or deliberately suppressed at the
+  rules do not run in the build. The `dotnet format style` step fails on their findings instead, at
+  suggestion severity and above. Such a diagnostic must be fixed or deliberately suppressed at the
   narrowest scope that fits (see Analyzer suppressions below), never left to accumulate. IDE0079 is
   the exception, since neither that step nor the build reports it. Remove a suppression the IDE
   flags under IDE0079 only once the format step and every configuration and target framework CI builds pass without it.
@@ -305,9 +306,12 @@ The .NET mechanics, narrowest first:
   what this forbids.
 
 A code-style option in the root `.editorconfig` takes a `dotnet_diagnostic.<RULE>.severity = warning`
-entry for each rule it configures. An option alone leaves its rule at the default severity, often
-hidden, which the format gate never reports. A formatting option is the exception, since CSharpier
-owns formatting and IDE0055 stays `none`.
+entry for each rule it configures. An option alone does not make its rule a warning. A formatting
+option is the exception, since CSharpier owns formatting and IDE0055 stays `none`.
+
+The hub `.editorconfig` sets `dotnet_analyzer_diagnostic.category-Style.severity = suggestion`, so
+the format gate also fails on the style rules .NET hides by default. It is not the bulk relaxation
+banned above, since it raises hidden rules. A specific `dotnet_diagnostic` line still wins over it.
 
 ## Error handling and logging
 
@@ -376,8 +380,9 @@ owns formatting and IDE0055 stays `none`.
    branches throwing is not that shape. Write that shape as the conditional `return` from the start.
 2. **Async all the way**: avoid blocking calls (`.Result`, `.Wait()`), use `async`/`await`.
 3. **Cancellation tokens**: accept `CancellationToken` as the last parameter and pass it through.
-4. **ConfigureAwait**: in library code, use `ConfigureAwait(false)` unless context is required. Do
-   not call `ConfigureAwait(false)` in xUnit tests (see xUnit1030).
+4. **ConfigureAwait**: a library uses `ConfigureAwait(false)` unless context is required. An
+   application or test does not need it, and an xUnit test method does not call it (see xUnit1030).
+   The hub `.editorconfig` limits CA2007 to libraries, and a project never sets CA2007 to `none`.
 5. **Disposables**: use `await using` for async disposables. A `using` declaration is required
    wherever IDE0063 matches.
 6. **LINQ vs loops**: use LINQ for clarity, loops for hot paths or allocations.

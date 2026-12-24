@@ -132,8 +132,9 @@ rather than guessing from the repo's contents.
   is the model the registry `releaseTrigger` declares, and `WORKFLOW.md` "Release Model" tables
   every model with how to choose one. `dispatch-only` publishes on nothing else, and a source-only repo
   declaring no build-target type takes it. `scheduled` also publishes on a weekly `main` schedule. `scheduled-upstream-pin` adds a
-  bot push of the upstream pin file. `bot-push` publishes on a **code-affecting bot push to `main`**
-  instead of a schedule. A push is gated on `github.actor`, so a human merge/promotion skips it.
+  bot push of the upstream pin file. `bot-push` publishes on a **bot push to `main` that touches a
+  shipped input** instead of a schedule. A push is gated on `github.actor`, so a human
+  merge/promotion skips it.
 - **The changes-detection job is a required check that must succeed, not just not fail.** A
   paths-filter error must never let a target-changing PR merge with its smoke build silently
   skipped. A skipped smoke job (no matching change) passes, `failure`/`cancelled` blocks.
