@@ -106,6 +106,8 @@ public sealed class SidecarFileFailureTests : IDisposable
     [Fact]
     public async Task Create_AfterFailedToolRead_ClearsToolInfoFailed()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         FakeTools.WriteScript(Tools.MediaInfo.GetToolPath(), "exit 1\n");
         SidecarFile sidecarFile = new(mediaFile);
@@ -136,6 +138,8 @@ public sealed class SidecarFileFailureTests : IDisposable
     [Fact]
     public async Task Open_AfterFailedToolRead_WithCurrentSidecar_ClearsToolInfoFailed()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         FakeTools.WriteScript(Tools.MediaInfo.GetToolPath(), "exit 1\n");
         SidecarFile sidecarFile = new(mediaFile);
