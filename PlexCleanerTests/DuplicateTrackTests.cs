@@ -581,6 +581,94 @@ public sealed class DuplicateTrackTests : IDisposable
             .Contain("Main track before an alternate one");
     }
 
+    // Every letter but I is a text format, and I is an image format
+    private static MediaProps NewSubtitles(string kinds, string language)
+    {
+        MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
+        mediaProps.Subtitle.AddRange(
+            kinds.Select(
+                (kind, index) =>
+                    new SubtitleProps(mediaProps)
+                    {
+                        Number = index + 1,
+                        LanguageIetf = language,
+                        Codec = kind switch
+                        {
+                            'T' => "S_TEXT/UTF8",
+                            'W' => "S_TEXT/WEBVTT",
+                            'B' => "S_HDMV/TEXTST",
+                            'K' => "S_KATE",
+                            'S' => "S_SSA",
+                            'A' => "S_ASS",
+                            _ => "S_HDMV/PGS",
+                        },
+                    }
+            )
+        );
+        return mediaProps;
+    }
+
+    [Theory]
+    [InlineData("TT", "zh", new[] { 1L, 2L })]
+    [InlineData("II", "zh", new[] { 1L, 2L })]
+    [InlineData("TT", "zh-cmn", new[] { 1L, 2L })]
+    [InlineData("TT", "zh-HK", new[] { 1L, 2L })]
+    [InlineData("TT", "sr", new[] { 1L, 2L })]
+    [InlineData("TW", "zh", new[] { 1L, 2L })]
+    [InlineData("TB", "zh", new[] { 1L, 2L })]
+    [InlineData("TK", "zh", new[] { 1L, 2L })]
+    [InlineData("TS", "zh", new[] { 1L, 2L })]
+    [InlineData("TA", "zh", new[] { 1L, 2L })]
+    [InlineData("TI", "zh", new[] { 1L })]
+    [InlineData("IT", "zh", new[] { 1L })]
+    [InlineData("ITT", "zh", new[] { 1L, 2L, 3L })]
+    [InlineData("TITI", "zh", new[] { 1L, 2L, 3L, 4L })]
+    [InlineData("ITT", "en", new[] { 1L })]
+    [InlineData("TT", "zh-Hans", new[] { 1L })]
+    [InlineData("TT", "en", new[] { 1L })]
+    [InlineData("TT", "pt-BR", new[] { 1L })]
+    [InlineData("TT", "und", new[] { 1L })]
+    public void Subtitles_WithoutAStatedScriptAreNotDuplicates(
+        string kinds,
+        string language,
+        long[] expected
+    ) => FindKept(NewSubtitles(kinds, language)).Should().Equal(expected);
+
+    [Theory]
+    [InlineData("TI", new[] { 1L })]
+    [InlineData("TT", new[] { 2L })]
+    public void Subtitles_WithoutAStatedScriptKeepTheDefaultFlag(string kinds, long[] expected)
+    {
+        MediaProps mediaProps = NewSubtitles(kinds, "zh");
+        mediaProps.Subtitle.AddRange(NewSubtitles("T", "en").Subtitle);
+        mediaProps.Subtitle[1].Flags = TrackProps.FlagsType.Default;
+
+        IEnumerable<long> withDefault = ProcessFile
+            .FindDuplicateTracks(mediaProps)
+            .Selected.Subtitle.Where(track => track.Flags.HasFlag(TrackProps.FlagsType.Default))
+            .Select(track => track.Number);
+
+        _ = withDefault.Should().Equal(expected);
+    }
+
+    [Theory]
+    [InlineData("zh", "Subtitle tracks kept", "Script not stated")]
+    [InlineData("zh-Hant", "First track selected", "First in the file")]
+    public void SubtitlesOfOneKind_LogTheReason(string language, string line, string reason)
+    {
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
+            _ = FindKept(NewSubtitles("TT", language)).ToList()
+        );
+
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .StartWith(line)
+            .And.Contain(reason);
+    }
+
     [Theory]
     [InlineData(TrackProps.FlagsType.None, 0)]
     [InlineData(TrackProps.FlagsType.Forced, 1)]

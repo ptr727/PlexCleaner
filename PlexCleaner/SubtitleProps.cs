@@ -4,6 +4,11 @@ namespace PlexCleaner;
 
 public class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subtitle, mediaProps)
 {
+    // The Matroska codec ids of Blu-ray text, Kate, and older SSA and ASS subtitles are outside S_TEXT
+    public bool IsText =>
+        Codec.StartsWith("S_TEXT/", StringComparison.Ordinal)
+        || Codec is "S_HDMV/TEXTST" or "S_KATE" or "S_SSA" or "S_ASS";
+
     // Required
     // Format = track.Codec;
     // Codec = track.Properties.CodecId;

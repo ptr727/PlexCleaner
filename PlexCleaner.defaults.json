@@ -154,6 +154,8 @@
     // Tracks with a flag other than Default and Original, such as forced or commentary, are always kept
     // One other audio track is kept per language, by PreferredAudioFormats, then most channels, then file order
     // BackupAudioFormats can keep a second one
+    // Subtitles are all kept when the tag states no script and the language has no default one, such as a plain zh
+    // Exactly one text and one image subtitle are still duplicates
     "RemoveDuplicateTracks": false,
     // Remove tags, titles, and attachments
     "RemoveTags": true,

@@ -3906,13 +3906,9 @@ public class ProcessFile
                     mkvMergeProps.FileName
                 );
             }
-            KeepBest([.. normalTrackList.OfType<VideoProps>()], KeepFirstTrack);
-            KeepBest(
-                [.. normalTrackList.OfType<AudioProps>()],
-                FindPreferredAudio,
-                FindBackupAudio
-            );
-            KeepBest([.. normalTrackList.OfType<SubtitleProps>()], KeepFirstTrack);
+            KeepBest([.. normalTrackList.OfType<VideoProps>()], tracks => [KeepFirstTrack(tracks)]);
+            KeepBest([.. normalTrackList.OfType<AudioProps>()], FindKeptAudio);
+            KeepBest([.. normalTrackList.OfType<SubtitleProps>()], FindKeptSubtitles);
         }
 
         // A kept track takes over the Default flag, else a player can start in another language
@@ -3958,38 +3954,29 @@ public class ProcessFile
         selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Remove);
         return selectMediaProps;
 
-        void KeepBest(
-            List<TrackProps> tracks,
-            Func<List<TrackProps>, TrackProps> selectKeeper,
-            Func<TrackProps, List<TrackProps>, TrackProps?>? selectBackup = null
-        )
+        // The first kept track takes over the flags of the removed tracks
+        void KeepBest(List<TrackProps> tracks, Func<List<TrackProps>, List<TrackProps>> selectKept)
         {
             if (tracks.Count == 0)
             {
                 return;
             }
 
-            TrackProps keeper = selectKeeper(tracks);
-            selectMediaProps.Move(keeper, true);
-            TrackProps? backup = selectBackup?.Invoke(keeper, tracks);
-            if (backup != null)
-            {
-                selectMediaProps.Move(backup, true);
-            }
+            List<TrackProps> kept = selectKept(tracks);
+            selectMediaProps.Move(kept, true);
 
             if (TakesOver(TrackProps.FlagsType.Default))
             {
-                defaultList.Add(keeper);
+                defaultList.Add(kept[0]);
             }
             if (TakesOver(TrackProps.FlagsType.Original))
             {
-                originalList.Add(keeper);
+                originalList.Add(kept[0]);
             }
 
-            // A backup with the flag keeps it, only a removed track passes it on
+            // A kept track with the flag keeps it, only a removed track passes it on
             bool TakesOver(TrackProps.FlagsType flag) =>
-                !keeper.Flags.HasFlag(flag)
-                && backup?.Flags.HasFlag(flag) != true
+                !kept.Exists(track => track.Flags.HasFlag(flag))
                 && tracks.Exists(track => track.Flags.HasFlag(flag));
         }
     }
@@ -4189,6 +4176,33 @@ public class ProcessFile
             ? formatReason
         : selected.Channels != next.Channels ? "Most channels"
         : "First in the file";
+
+    private static List<TrackProps> FindKeptAudio(List<TrackProps> trackList)
+    {
+        TrackProps preferred = FindPreferredAudio(trackList);
+        TrackProps? backup = FindBackupAudio(preferred, trackList);
+        return backup == null ? [preferred] : [preferred, backup];
+    }
+
+    private static List<TrackProps> FindKeptSubtitles(List<TrackProps> trackList)
+    {
+        // One text and one image track are versions of one subtitle, any others can be in different scripts
+        bool isPair =
+            trackList.Count == 2
+            && ((SubtitleProps)trackList[0]).IsText != ((SubtitleProps)trackList[1]).IsText;
+        if (trackList.Count == 1 || isPair || !Language.IsScriptUnknown(trackList[0].LanguageIetf))
+        {
+            return [KeepFirstTrack(trackList)];
+        }
+
+        Log.Information(
+            "Subtitle tracks kept : Tracks: {Tracks}, Reason: {Reason} : {FileName}",
+            trackList.Select(DescribeTrack),
+            "Script not stated",
+            trackList[0].Parent.FileName
+        );
+        return trackList;
+    }
 
     private static TrackProps KeepFirstTrack(List<TrackProps> trackList)
     {
