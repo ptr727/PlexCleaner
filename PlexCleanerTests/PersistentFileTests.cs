@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using AwesomeAssertions;
 using PlexCleaner;
 using Xunit;
@@ -74,6 +75,7 @@ public sealed class PersistentFileTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void WriteAllText_Existing_Target_In_Read_Only_Directory_Writes_In_Place()
     {
         Assert.SkipWhen(
@@ -101,6 +103,7 @@ public sealed class PersistentFileTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void WriteAllText_Existing_Target_Keeps_Unix_Mode()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes only");
@@ -208,6 +211,7 @@ public sealed class PersistentFileTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void WriteAllText_Failed_In_Place_Fallback_Removes_Temp_File()
     {
         Assert.SkipWhen(

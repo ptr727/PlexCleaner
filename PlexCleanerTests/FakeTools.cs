@@ -10,12 +10,15 @@ internal static class FakeTools
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(fileName)!);
         File.WriteAllText(fileName, "#!/bin/sh\n" + body);
-        File.SetUnixFileMode(
-            fileName,
-            UnixFileMode.UserRead
-                | UnixFileMode.UserWrite
-                | (executable ? UnixFileMode.UserExecute : UnixFileMode.None)
-        );
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(
+                fileName,
+                UnixFileMode.UserRead
+                    | UnixFileMode.UserWrite
+                    | (executable ? UnixFileMode.UserExecute : UnixFileMode.None)
+            );
+        }
     }
 
     // Prefixes a FfMpeg script that counts its runs, so every track reads as damaged without a counted run

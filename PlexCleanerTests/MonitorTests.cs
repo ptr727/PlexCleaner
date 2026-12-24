@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using AwesomeAssertions;
 using PlexCleaner;
 using Serilog.Events;
@@ -309,6 +310,7 @@ public sealed class MonitorTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    [UnsupportedOSPlatform("windows")]
     public async Task Denied_Path_Does_Not_End_Monitoring(bool denyFile)
     {
         Assert.SkipWhen(
@@ -353,6 +355,7 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task Denied_File_Does_Not_Hold_Back_Its_Folder()
     {
         Assert.SkipWhen(
@@ -375,6 +378,7 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task Folder_That_Cannot_Be_Listed_Is_Processed_Once_It_Can()
     {
         Assert.SkipWhen(
@@ -450,6 +454,7 @@ public sealed class MonitorTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task ProcessChanges_Empty_Folder_Delete_Failure_Does_Not_End_Monitoring()
     {
         Assert.SkipWhen(

@@ -211,21 +211,10 @@ internal sealed partial class Lifetime
     ) => Log.Error(e.Exception, "Unobserved task exception");
 
     private static int SignalNumber(PosixSignal signal) =>
-        signal switch
-        {
-            PosixSignal.SIGHUP => 1,
-            PosixSignal.SIGINT => 2,
-            PosixSignal.SIGTERM => 15,
-            PosixSignal.SIGQUIT
-            or PosixSignal.SIGCHLD
-            or PosixSignal.SIGCONT
-            or PosixSignal.SIGWINCH
-            or PosixSignal.SIGTTIN
-            or PosixSignal.SIGTTOU
-            or PosixSignal.SIGTSTP
-            or PosixSignal.SIGKILL
-            or _ => throw new ArgumentOutOfRangeException(nameof(signal), signal, null),
-        };
+        signal == PosixSignal.SIGHUP ? 1
+        : signal == PosixSignal.SIGINT ? 2
+        : signal == PosixSignal.SIGTERM ? 15
+        : throw new ArgumentOutOfRangeException(nameof(signal), signal, null);
 
     [LibraryImport("libc", EntryPoint = "signal")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
