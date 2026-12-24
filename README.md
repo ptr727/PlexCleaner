@@ -1080,10 +1080,13 @@ The third-party tools, libraries, and actions this project depends on.
 - [CliWrap][cliwrap-link]: Process execution library for .NET.
 - [Codecov][codecov-link]: Coverage reporting service.
 - [CodeRabbit][coderabbit-link]: AI code review service.
+- [coverage.py][coveragepy-link]: Code coverage tool for Python.
 - [CSharpier][csharpier-link]: C# code formatter.
 - [cspell][cspell-link]: Spell checker.
 - [Docker][docker-link]: Container build and runtime platform.
+- [dotnet-counters][dotnet-counters-link]: Performance counter monitor for .NET.
 - [dotnet-coverage][dotnet-coverage-link]: Code coverage collection tool for .NET.
+- [dotnet-dump][dotnet-dump-link]: Process dump collector and analyzer for .NET.
 - [dotnet-outdated][dotnet-outdated-link]: Outdated NuGet dependency reporter.
 - [editorconfig-checker][editorconfig-checker-link]: Line-ending and whitespace linter.
 - [FFmpeg][ffmpeg-link]: Media transcoder.
@@ -1097,10 +1100,12 @@ The third-party tools, libraries, and actions this project depends on.
 - [jq][jq-link]: JSON processor.
 - [markdownlint-cli2][markdownlint-cli2-link]: Markdown linter.
 - [MediaInfo][mediainfo-link]: Media file inspector.
+- [Microsoft.Testing.Platform][microsoft-testing-platform-link]: Test runner and extension host for .NET.
 - [MKVToolNix][mkvtoolnix-link]: Matroska container toolset.
 - [mypy][mypy-link]: Static type checker for Python.
 - [NEbml][nebml-link]: EBML reader and writer for .NET.
 - [Nerdbank.GitVersioning][nerdbank-gitversioning-action-link]: Version computation from git height.
+- [OpenZFS][openzfs-link]: File system and volume manager.
 - [Paths Filter][paths-filter-link]: GitHub action that filters jobs by changed paths.
 - [Qodo][qodo-link]: AI code review service.
 - [ReportGenerator][reportgenerator-link]: Coverage report generator.
@@ -1110,8 +1115,10 @@ The third-party tools, libraries, and actions this project depends on.
 - [ShellCheck][shellcheck-link]: Shell script linter.
 - [shfmt][shfmt-link]: Shell script formatter.
 - [System.CommandLine][system-commandline-link]: Command-line parsing library for .NET.
+- [Ubuntu][ubuntu-link]: Linux distribution.
 - [Utf8JsonAsyncStreamReader][utf8jsonasync-link]: Streaming JSON reader for .NET.
 - [uv][uv-link]: Python package and project manager.
+- [vsdbg][vsdbg-link]: Command-line debugger for .NET.
 - [xUnit.Net][xunit-link]: Test framework for .NET.
 
 ## Sample Media Files
@@ -1160,6 +1167,7 @@ Licensed under the [MIT License][license]\
 [coderabbit-link]: https://www.coderabbit.ai/
 [codexffmpeg-releases-link]: https://github.com/GyanD/codexffmpeg/releases
 [coverage-link]: https://app.codecov.io/gh/ptr727/PlexCleaner/tree/main
+[coveragepy-link]: https://coverage.readthedocs.io/
 [csharpier-link]: https://csharpier.com/
 [cspell-link]: https://cspell.org
 [demo-world-link]: https://www.demo-world.eu/2d-demo-trailers-hd/
@@ -1169,6 +1177,7 @@ Licensed under the [MIT License][license]\
 [dotnet-counters-link]: https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-counters
 [dotnet-coverage-link]: https://github.com/microsoft/codecoverage
 [dotnet-download-link]: https://dotnet.microsoft.com/download
+[dotnet-dump-link]: https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-dump
 [dotnet-install-linux-link]: https://docs.microsoft.com/en-us/dotnet/core/install/linux
 [dotnet-install-windows-link]: https://docs.microsoft.com/en-us/dotnet/core/install/windows
 [dotnet-monitor-link]: https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-monitor
@@ -1196,6 +1205,7 @@ Licensed under the [MIT License][license]\
 [matroska-test-files-zip-link]: https://github.com/ietf-wg-cellar/matroska-test-files/archive/refs/heads/master.zip
 [mediainfo-download-link]: https://mediaarea.net/en/MediaInfo/Download/Windows
 [mediainfo-link]: https://mediaarea.net/en-us/MediaInfo/
+[microsoft-testing-platform-link]: https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro
 [mkvtoolnix-download-link]: https://mkvtoolnix.download/downloads.html#windows
 [mkvtoolnix-languages-link]: https://codeberg.org/mbunkus/mkvtoolnix/wiki/Languages-in-Matroska-and-MKVToolNix
 [mkvtoolnix-link]: https://mkvtoolnix.download/
@@ -1204,6 +1214,7 @@ Licensed under the [MIT License][license]\
 [native-aot-link]: https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot
 [nebml-link]: https://github.com/OlegZee/NEbml
 [nerdbank-gitversioning-action-link]: https://github.com/dotnet/Nerdbank.GitVersioning
+[openzfs-link]: https://openzfs.org/
 [paths-filter-link]: https://github.com/dorny/paths-filter
 [plex-directplay-link]: https://support.plex.tv/articles/200250387-streaming-media-direct-play-and-direct-stream/
 [qodo-link]: https://www.qodo.ai/
@@ -1217,9 +1228,11 @@ Licensed under the [MIT License][license]\
 [shfmt-link]: https://github.com/mvdan/sh
 [system-commandline-link]: https://github.com/dotnet/command-line-api
 [ubuntu-hub-link]: https://hub.docker.com/_/ubuntu
+[ubuntu-link]: https://ubuntu.com/
 [utf8jsonasync-link]: https://github.com/gragra33/Utf8JsonAsyncStreamReader
 [uv-link]: https://docs.astral.sh/uv/
 [visualstudio-link]: https://visualstudio.microsoft.com/downloads/
 [vscode-link]: https://code.visualstudio.com/download
+[vsdbg-link]: https://learn.microsoft.com/visualstudio/debugger/remote-debugging-dotnet-core-linux-with-ssh
 [winget-cli-issue-link]: https://github.com/microsoft/winget-cli/issues/3437
 [xunit-link]: https://xunit.net/
