@@ -112,7 +112,7 @@ public partial class ArchitectureDiagramTests
 
     private static List<string> GetMermaidBlocks(string heading)
     {
-        int level = heading.IndexOf(' ');
+        int level = heading.IndexOf(' ', StringComparison.Ordinal);
         List<string> blocks = [];
         List<string>? block = null;
         bool inSection = false;
@@ -133,9 +133,9 @@ public partial class ArchitectureDiagramTests
                 }
                 continue;
             }
-            if (!inFence && line.StartsWith('#'))
+            if (!inFence && line.StartsWith('#', StringComparison.Ordinal))
             {
-                int lineLevel = line.IndexOf(' ');
+                int lineLevel = line.IndexOf(' ', StringComparison.Ordinal);
                 if (line == heading)
                 {
                     inSection = true;

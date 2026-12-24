@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace PlexCleaner;
 
-public static class AssemblyVersion
+internal static class AssemblyVersion
 {
     public static string GetAppVersion() => $"{GetName()} : {GetFileVersion()} ({GetBuildType()})";
 

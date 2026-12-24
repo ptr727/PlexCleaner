@@ -10,7 +10,7 @@ namespace PlexCleaner;
 // TODO: Change encoding on external subtitle files to UTF8
 // 'ISO-8859-10' is not a supported encoding name. For information on defining a custom encoding, see the documentation for the Encoding.RegisterProvider method.
 
-public static class Process
+internal static class Process
 {
     internal static async Task<ProcessFileResult> ProcessFileAsync(
         string fileName,

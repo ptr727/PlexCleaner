@@ -20,6 +20,7 @@ public sealed class MatroskaCleanupPlugin : IProcessPlugin
 
     public bool Initialize(IPluginHost host)
     {
+        ArgumentNullException.ThrowIfNull(host);
         _logger = host.Logger;
 
         // Refuse to run against an incompatible plugin contract
@@ -77,13 +78,15 @@ public sealed class MatroskaCleanupPlugin : IProcessPlugin
         }
 
         ProcessFile processFile = new(fileName);
-        if (!await processFile.GetMediaPropsAsync(killToken, stopToken))
+        if (!await processFile.GetMediaPropsAsync(killToken, stopToken).ConfigureAwait(false))
         {
             return false;
         }
 
         // RepairMatroskaStructureAsync refreshes the sidecar and adds the ReMuxed state to the existing flags.
         // An already Verified file is not re-verified.
-        return await processFile.RepairMatroskaStructureAsync(killToken, stopToken);
+        return await processFile
+            .RepairMatroskaStructureAsync(killToken, stopToken)
+            .ConfigureAwait(false);
     }
 }

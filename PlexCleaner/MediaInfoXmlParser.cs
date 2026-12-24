@@ -8,7 +8,7 @@ using System.Xml;
 
 namespace PlexCleaner;
 
-public static class MediaInfoXmlParser
+internal static class MediaInfoXmlParser
 {
     // Parses all MediaInfo XML elements and converts to JSON
     public static string GenericXmlToJson(string xml)

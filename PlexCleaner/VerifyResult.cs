@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public enum VerifyResult
+internal enum VerifyResult
 {
     // Decode succeeded with no diagnostic output
     Clean,

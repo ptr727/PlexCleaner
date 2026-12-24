@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PlexCleaner;
 
 // v1
-public record ToolsOptions1
+internal record ToolsOptions1
 {
     protected const int Version = 1;
 

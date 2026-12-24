@@ -4,9 +4,9 @@ using CliWrap.Builders;
 
 namespace PlexCleaner;
 
-public partial class MkvMerge
+internal partial class MkvMerge
 {
-    public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
+    internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         public GlobalOptions Default() =>
             Quiet().DisableTrackStatisticsTags().NormalizeLanguageIetfExtended();
@@ -35,7 +35,7 @@ public partial class MkvMerge
         }
     }
 
-    public class InputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class InputOptions(ArgumentsBuilder argumentsBuilder)
     {
         // Drops tags and attachments whatever RemoveTags says, so a rewrite through MkvMerge never carries tool-added tags.
         public InputOptions Default() => NoGlobalTags().NoTrackTags().NoAttachments().NoButtons();
@@ -120,7 +120,7 @@ public partial class MkvMerge
         }
     }
 
-    public class OutputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class OutputOptions(ArgumentsBuilder argumentsBuilder)
     {
         public OutputOptions IdentificationFormat(string option) =>
             Add("--identification-format").Add(option);
@@ -142,27 +142,27 @@ public partial class MkvMerge
         }
     }
 
-    public interface IGlobalOptions
+    internal interface IGlobalOptions
     {
         IInputOptions GlobalOptions(Action<GlobalOptions> globalOptions);
     }
 
-    public interface IInputOptions
+    internal interface IInputOptions
     {
         IOutputOptions InputOptions(Action<InputOptions> inputOptions);
     }
 
-    public interface IOutputOptions
+    internal interface IOutputOptions
     {
         IBuilder OutputOptions(Action<OutputOptions> outputOptions);
     }
 
-    public interface IBuilder
+    internal interface IBuilder
     {
         Command Build();
     }
 
-    public class Builder(string targetFilePath)
+    internal class Builder(string targetFilePath)
         : Command(targetFilePath),
             IGlobalOptions,
             IInputOptions,

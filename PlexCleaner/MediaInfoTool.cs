@@ -8,7 +8,7 @@ using CliWrap.Buffered;
 
 namespace PlexCleaner;
 
-public partial class MediaInfo
+internal partial class MediaInfo
 {
     // Common format tags
     public const string HDR10Format = "SMPTE ST 2086";
@@ -17,7 +17,7 @@ public partial class MediaInfo
     public const string H265Format = "hevc";
     public const string AV1Format = "av1";
 
-    public partial class Tool : MediaTool
+    internal partial class Tool : MediaTool
     {
         public override ToolFamily GetToolFamily() => ToolFamily.MediaInfo;
 
@@ -81,7 +81,7 @@ public partial class MediaInfo
                 mediaToolInfo.Version = version;
 
                 // Strip the "v", v23.09 -> 23.09
-                Debug.Assert(mediaToolInfo.Version.StartsWith('v'));
+                Debug.Assert(mediaToolInfo.Version.StartsWith('v', StringComparison.Ordinal));
                 mediaToolInfo.Version = mediaToolInfo.Version[1..];
 
                 // Create the filename using the version number
@@ -189,9 +189,9 @@ public partial class MediaInfo
                 foreach (MediaInfoToolJsonSchema.Track track in jsonInfo.Media.Tracks)
                 {
                     // Process by track type
-                    switch (track.Type.ToLowerInvariant())
+                    switch (track.Type.ToUpperInvariant())
                     {
-                        case "general":
+                        case "GENERAL":
                             if (!string.IsNullOrEmpty(track.Duration))
                             {
                                 mediaProps.Duration = TimeSpan.FromMicroseconds(
@@ -201,28 +201,28 @@ public partial class MediaInfo
                             }
                             mediaProps.Container = track.Format;
                             break;
-                        case "video":
+                        case "VIDEO":
                             VideoProps videoProps = new(mediaProps);
                             if (videoProps.Create(track))
                             {
                                 mediaProps.Video.Add(videoProps);
                             }
                             break;
-                        case "audio":
+                        case "AUDIO":
                             AudioProps audioProps = new(mediaProps);
                             if (audioProps.Create(track))
                             {
                                 mediaProps.Audio.Add(audioProps);
                             }
                             break;
-                        case "text":
+                        case "TEXT":
                             SubtitleProps subtitleProps = new(mediaProps);
                             if (subtitleProps.Create(track))
                             {
                                 mediaProps.Subtitle.Add(subtitleProps);
                             }
                             break;
-                        case "menu":
+                        case "MENU":
                             // TODO: Verify chapters get removed
                             break;
                         default:

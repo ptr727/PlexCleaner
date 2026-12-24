@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public class MediaToolInfo
+internal class MediaToolInfo
 {
     public MediaToolInfo() { }
 

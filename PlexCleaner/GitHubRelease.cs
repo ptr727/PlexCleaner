@@ -4,7 +4,7 @@ using ptr727.Utilities;
 namespace PlexCleaner;
 
 // TODO: Convert to JSON Schema class
-public class GitHubRelease
+internal class GitHubRelease
 {
     public static async Task<string?> GetLatestReleaseAsync(
         string repo,

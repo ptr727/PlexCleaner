@@ -425,7 +425,7 @@ public sealed class ReEncodeBitrateStateTests : IDisposable
             .Contain("name.tmp12");
         string merge = (
             await File.ReadAllLinesAsync(mkvMerge + ".log", TestContext.Current.CancellationToken)
-        ).First(line => line.Contains("name.tmp8"));
+        ).First(line => line.Contains("name.tmp8", StringComparison.Ordinal));
         _ = merge.Contains("name.mkv", StringComparison.Ordinal).Should().Be(subtitle);
         if (subtitle)
         {

@@ -3,7 +3,7 @@ using Serilog.Events;
 
 namespace PlexCleaner;
 
-public class MediaProps(MediaTool.ToolType parser, string fileName)
+internal class MediaProps(MediaTool.ToolType parser, string fileName)
 {
     public MediaTool.ToolType Parser => parser;
     public string FileName => fileName;

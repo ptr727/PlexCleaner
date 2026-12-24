@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public class Monitor
+internal class Monitor
 {
     private readonly List<FileSystemWatcher> _watcher = [];
     private readonly HashSet<string> _rootFolders =

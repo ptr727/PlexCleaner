@@ -87,7 +87,7 @@ public class TrackPropsCreateTests
     [InlineData("SDH1", TrackProps.FlagsType.HearingImpaired)]
     [InlineData("Director's Commentary", TrackProps.FlagsType.Commentary)]
     [InlineData("Forced_SDH", TrackProps.FlagsType.Forced | TrackProps.FlagsType.HearingImpaired)]
-    public void MkvMerge_Title_Sets_Flags_For_Whole_Words_Only(
+    internal void MkvMerge_Title_Sets_Flags_For_Whole_Words_Only(
         string title,
         TrackProps.FlagsType flags
     )

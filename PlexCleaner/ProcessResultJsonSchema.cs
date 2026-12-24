@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace PlexCleaner;
 
-public record ProcessResultJsonSchema
+internal record ProcessResultJsonSchema
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -46,7 +46,7 @@ public record ProcessResultJsonSchema
         JsonSerializer.Deserialize(json, ProcessResultJsonContext.Default.ProcessResultJsonSchema)
         ?? throw new JsonException("Failed to deserialize ProcessResultJsonSchema");
 
-    public class ToolVersion
+    internal class ToolVersion
     {
         [JsonConverter(typeof(JsonStringEnumConverter<MediaTool.ToolFamily>))]
         public MediaTool.ToolFamily Tool { get; set; }
@@ -54,7 +54,7 @@ public record ProcessResultJsonSchema
         public string Version { get; set; } = string.Empty;
     }
 
-    public class Version
+    internal class Version
     {
         public string Application { get; set; } = string.Empty;
         public string Runtime { get; set; } = string.Empty;
@@ -62,7 +62,7 @@ public record ProcessResultJsonSchema
         public List<ToolVersion> Tools { get; } = [];
     }
 
-    public class ProcessResult
+    internal class ProcessResult
     {
         public bool Result { get; set; }
         public string OriginalFileName { get; set; } = string.Empty;
@@ -79,13 +79,13 @@ public record ProcessResultJsonSchema
         public string? InvalidReason { get; set; }
     }
 
-    public class ProcessSummary
+    internal class ProcessSummary
     {
         public int Total { get; set; }
         public List<string> Files { get; } = [];
     }
 
-    public class Result
+    internal class Result
     {
         public ProcessSummary Errors { get; } = new();
         public ProcessSummary VerifyFailed { get; } = new();

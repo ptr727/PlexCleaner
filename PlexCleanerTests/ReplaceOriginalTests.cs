@@ -463,7 +463,10 @@ public sealed class ReplaceOriginalTests : IDisposable
         [
             .. events.Where(item =>
                 item.Level == LogEventLevel.Warning
-                && item.MessageTemplate.Text.Contains("Closed Captions in the video stream")
+                && item.MessageTemplate.Text.Contains(
+                    "Closed Captions in the video stream",
+                    StringComparison.Ordinal
+                )
             ),
         ];
         if (warning == null)
@@ -683,7 +686,7 @@ public sealed class ReplaceOriginalTests : IDisposable
     [InlineData("dropped", false)]
     [InlineData("undefinedvideo", true)]
     [InlineData("undefinedaudio", false)]
-    public async Task RestoreLanguageTags_EditsOnlyWhenTracksMatch(string change, bool success)
+    internal async Task RestoreLanguageTags_EditsOnlyWhenTracksMatch(string change, bool success)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         ProcessFile processFile = await CreateProcessFileAsync();

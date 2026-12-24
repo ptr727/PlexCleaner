@@ -119,7 +119,7 @@ public sealed class TrackChoiceLogTests : IDisposable
         "TrueHD:en-d,AC-3:en-d",
         "Redundant Default flags detected|Preferred audio selected|Clearing redundant Default flags"
     )]
-    public async Task Warning_IsFollowedByTheChoices(string step, string audio, string expected)
+    internal async Task Warning_IsFollowedByTheChoices(string step, string audio, string expected)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         string[] starts = expected.Split('|');

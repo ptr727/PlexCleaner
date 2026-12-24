@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace PlexCleaner;
 
-public class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subtitle, mediaProps)
+internal class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subtitle, mediaProps)
 {
     // The Matroska codec ids of Blu-ray text, Kate, and older SSA and ASS subtitles are outside S_TEXT
     public bool IsText =>

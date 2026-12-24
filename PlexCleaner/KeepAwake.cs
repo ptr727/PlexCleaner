@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace PlexCleaner;
 
-public static partial class KeepAwake
+internal static partial class KeepAwake
 {
     public static void PreventSleep()
     {
@@ -46,6 +46,7 @@ public static partial class KeepAwake
     }
 
     [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial ExecutionState SetThreadExecutionState(ExecutionState esFlags);
 
     [Flags]

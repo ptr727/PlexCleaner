@@ -3,7 +3,7 @@ using CliWrap.Builders;
 
 namespace PlexCleaner;
 
-public partial class MkvPropEdit
+internal partial class MkvPropEdit
 {
     public static string GetTrackFlag(TrackProps.FlagsType flagType) =>
         // mkvpropedit --list-property-names
@@ -22,7 +22,7 @@ public partial class MkvPropEdit
             _ => throw new NotImplementedException(),
         };
 
-    public class GlobalOptions(ArgumentsBuilder argumentsBuilder)
+    internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         public GlobalOptions Default() => NormalizeLanguageIetfExtended();
 
@@ -44,7 +44,7 @@ public partial class MkvPropEdit
         }
     }
 
-    public class InputOptions(ArgumentsBuilder argumentsBuilder)
+    internal class InputOptions(ArgumentsBuilder argumentsBuilder)
     {
         public InputOptions Default() => DeleteTrackStatisticsTags();
 
@@ -107,22 +107,22 @@ public partial class MkvPropEdit
         }
     }
 
-    public interface IGlobalOptions
+    internal interface IGlobalOptions
     {
         IInputOptions GlobalOptions(Action<GlobalOptions> globalOptions);
     }
 
-    public interface IInputOptions
+    internal interface IInputOptions
     {
         IBuilder InputOptions(Action<InputOptions> inputOptions);
     }
 
-    public interface IBuilder
+    internal interface IBuilder
     {
         Command Build();
     }
 
-    public class Builder(string targetFilePath)
+    internal class Builder(string targetFilePath)
         : Command(targetFilePath),
             IGlobalOptions,
             IInputOptions,

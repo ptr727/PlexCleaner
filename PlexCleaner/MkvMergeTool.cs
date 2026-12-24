@@ -15,9 +15,9 @@ using ptr727.Utilities;
 
 namespace PlexCleaner;
 
-public partial class MkvMerge
+internal partial class MkvMerge
 {
-    public partial class Tool : MediaTool
+    internal partial class Tool : MediaTool
     {
         public override ToolFamily GetToolFamily() => ToolFamily.MkvToolNix;
 
@@ -192,23 +192,23 @@ public partial class MkvMerge
                 foreach (MkvToolJsonSchema.Track track in mkvMerge.Tracks)
                 {
                     // Process by track type
-                    switch (track.Type.ToLowerInvariant())
+                    switch (track.Type.ToUpperInvariant())
                     {
-                        case "video":
+                        case "VIDEO":
                             VideoProps videoProps = new(mediaProps);
                             if (videoProps.Create(track))
                             {
                                 mediaProps.Video.Add(videoProps);
                             }
                             break;
-                        case "audio":
+                        case "AUDIO":
                             AudioProps audioProps = new(mediaProps);
                             if (audioProps.Create(track))
                             {
                                 mediaProps.Audio.Add(audioProps);
                             }
                             break;
-                        case "subtitles":
+                        case "SUBTITLES":
                             // Some variants of DVBSUB are not supported by MkvToolNix
                             // https://gitlab.com/mbunkus/mkvtoolnix/-/issues/1648
                             // https://github.com/ietf-wg-cellar/matroska-specification/pull/77/

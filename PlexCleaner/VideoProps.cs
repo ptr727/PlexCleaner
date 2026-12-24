@@ -11,7 +11,7 @@ using Serilog.Events;
 
 namespace PlexCleaner;
 
-public class VideoProps(MediaProps mediaProps) : TrackProps(TrackType.Video, mediaProps)
+internal class VideoProps(MediaProps mediaProps) : TrackProps(TrackType.Video, mediaProps)
 {
     // Cover art and thumbnail formats
     private static readonly List<string> s_coverArtFormat = ["jpg", "jpeg", "png"];
@@ -91,7 +91,7 @@ public class VideoProps(MediaProps mediaProps) : TrackProps(TrackType.Video, med
         // Test for interlaced in field_order
         // https://ffmpeg.org/ffmpeg-codecs.html
         // Progressive, tt, bb, tb, bt
-        Interlaced = track.FieldOrder.ToLowerInvariant() is "tt" or "bb" or "tb" or "bt";
+        Interlaced = track.FieldOrder.ToUpperInvariant() is "TT" or "BB" or "TB" or "BT";
 
         // ClosedCaptions
         ClosedCaptions = track.ClosedCaptions != 0;

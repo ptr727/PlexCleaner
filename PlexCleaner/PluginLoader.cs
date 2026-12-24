@@ -6,8 +6,8 @@ using System.Runtime.Loader;
 
 namespace PlexCleaner;
 
-// Loads a user plugin assembly, sharing the host's already-loaded assemblies so the IProcessPlugin
-// type identity and the static Program.Config / Tools are the same instance the plugin binds to
+// Shares the host's loaded assemblies, so a plugin implements the host's own IProcessPlugin type
+// ProcessFile and SidecarFile then use the host's settings and tools when a plugin calls them
 internal sealed class PluginLoadContext(string pluginPath)
     : AssemblyLoadContext(isCollectible: false)
 {
@@ -52,7 +52,7 @@ internal sealed class PluginHost(ILogger logger) : IPluginHost
     public ILogger Logger => logger;
 }
 
-public static class PluginLoader
+internal static class PluginLoader
 {
     [RequiresUnreferencedCode(
         "Loads a plugin assembly and discovers IProcessPlugin via reflection"

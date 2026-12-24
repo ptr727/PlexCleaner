@@ -3,7 +3,7 @@ using Serilog.Events;
 
 namespace PlexCleaner;
 
-public static class Convert
+internal static class Convert
 {
     public static async Task<(bool Success, string OutputName)> ConvertToMkvAsync(
         string inputName,

@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace PlexCleaner;
 
-public class SelectMediaProps
+internal class SelectMediaProps
 {
     public SelectMediaProps(MediaProps mediaProps)
     {

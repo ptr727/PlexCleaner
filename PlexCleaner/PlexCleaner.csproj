@@ -62,5 +62,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PlexCleanerTests" />
+    <InternalsVisibleTo Include="Sandbox" />
   </ItemGroup>
 </Project>

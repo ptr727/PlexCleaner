@@ -1,6 +1,6 @@
 namespace PlexCleaner;
 
-public class TagMap
+internal class TagMap
 {
     public string Primary { get; set; } = string.Empty;
     public MediaTool.ToolType PrimaryTool { get; set; }

@@ -90,7 +90,7 @@ public class SubtitlePropsClosedCaptionsTests
     [Theory]
     [InlineData("", TrackProps.StateType.Remove)]
     [InlineData("zlib", TrackProps.StateType.None)]
-    public void VobSub_Is_Removed_Only_Without_MuxingMode(
+    internal void VobSub_Is_Removed_Only_Without_MuxingMode(
         string muxingMode,
         TrackProps.StateType state
     )

@@ -5,7 +5,12 @@ using Xunit.Sdk;
 
 namespace PlexCleanerTests;
 
-public class FfMpegIdetInfoSerializer : IXunitSerializer
+[SuppressMessage(
+    "Performance",
+    "CA1812:Avoid uninstantiated internal classes",
+    Justification = "xUnit creates it through reflection"
+)]
+internal sealed class FfMpegIdetInfoSerializer : IXunitSerializer
 {
     public bool IsSerializable(
         Type type,

@@ -2,7 +2,7 @@ using ptr727.LanguageTags;
 
 namespace PlexCleaner;
 
-public class Language
+internal class Language
 {
     public const string Undefined = "und";
     public const string None = "zxx";

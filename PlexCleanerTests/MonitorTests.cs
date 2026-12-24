@@ -229,7 +229,7 @@ public sealed class MonitorTests : IDisposable
     [InlineData("movie.tmp1")]
     [InlineData("movie.PlexCleaner")]
     [InlineData("missing.mkv")]
-    public void Temp_Sidecar_And_Missing_Paths_Are_Not_Queued(string fileName)
+    internal void Temp_Sidecar_And_Missing_Paths_Are_Not_Queued(string fileName)
     {
         string file = Path.Combine(_directory, fileName);
         if (!fileName.StartsWith("missing", StringComparison.Ordinal))
@@ -720,7 +720,7 @@ public sealed class MonitorTests : IDisposable
 
         _ = LogCapture
             .Messages(events, LogEventLevel.Information)
-            .Count(message => message.Contains(QueuedMessage))
+            .Count(message => message.Contains(QueuedMessage, StringComparison.Ordinal))
             .Should()
             .Be(2);
     }

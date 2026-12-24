@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
 using PlexCleaner;
 using PlexCleanerTests;
@@ -11,10 +10,9 @@ namespace PlexCleanerTests;
 
 public class FfMpegIdetParsingTests
 {
-    public static TheoryData<string, FfMpegIdetInfo> Data =>
-        new()
-        {
-            {
+    public static IEnumerable<TheoryDataRow> Data =>
+        [
+            new(
                 new string(
                     """
                     [Parsed_idet_0 @ 000001c11e8aef00] Repeated Fields: Neither: 76434 Top:     0 Bottom:     0
@@ -45,8 +43,8 @@ public class FfMpegIdetParsingTests
                         Undetermined = 134,
                     },
                 }
-            },
-            {
+            ),
+            new(
                 // An early all-zero pass adds nothing (real ffmpeg 7.1.5 output from a progressive DVD rip)
                 new string(
                     """
@@ -83,8 +81,8 @@ public class FfMpegIdetParsingTests
                         Undetermined = 29,
                     },
                 }
-            },
-            {
+            ),
+            new(
                 // The frame size changes once, so two segments follow the empty pass
                 new string(
                     """
@@ -122,8 +120,8 @@ public class FfMpegIdetParsingTests
                         Undetermined = 7,
                     },
                 }
-            },
-            {
+            ),
+            new(
                 // ffmpeg interleaves other stderr lines between the idet stats; on a source with
                 // non-monotonic DTS the -f null muxer emits "non monotonically increasing dts" warnings
                 // between the three lines (the VC1 regression). The three lines must parse independently
@@ -159,17 +157,12 @@ public class FfMpegIdetParsingTests
                         Undetermined = 54,
                     },
                 }
-            },
-        };
+            ),
+        ];
 
     [Theory]
     [MemberData(nameof(Data))]
-    [SuppressMessage(
-        "Usage",
-        "xUnit1045:Avoid using TheoryData type arguments that might not be serializable",
-        Justification = "FfMpegIdetInfoSerializer"
-    )]
-    public void Parse_Idet_Parse_Test(string text, FfMpegIdetInfo idetInfo)
+    internal void Parse_Idet_Parse_Test(string text, FfMpegIdetInfo idetInfo)
     {
         FfMpegIdetInfo testIdetInfo = new();
         _ = testIdetInfo.Parse(text).Should().BeTrue();

@@ -64,7 +64,7 @@ public sealed class UnwantedLanguageTests : IDisposable
     // And its backup in the same language only
     [InlineData("AC-3:da,DTS:da,AC-3:fr", "", "1,2")]
     [InlineData("TrueHD:da,AC-3:fr", "", "1")]
-    public void Languages_DecideBeforeFormats(string audio, string subtitles, string expected) =>
+    internal void Languages_DecideBeforeFormats(string audio, string subtitles, string expected) =>
         FindKept(NewMediaProps(audio, subtitles))
             .Should()
             .BeEquivalentTo(expected.Split(',').Select(long.Parse));
@@ -72,7 +72,7 @@ public sealed class UnwantedLanguageTests : IDisposable
     [Theory]
     [InlineData(false, "1")]
     [InlineData(true, "1,2")]
-    public void OriginalLanguage_IsKeptOnlyWhenSet(bool keepOriginal, string expected)
+    internal void OriginalLanguage_IsKeptOnlyWhenSet(bool keepOriginal, string expected)
     {
         Options.KeepOriginalLanguage = keepOriginal;
 

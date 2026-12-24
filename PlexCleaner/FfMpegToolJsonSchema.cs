@@ -9,9 +9,9 @@ using System.Text.Json.Serialization;
 
 namespace PlexCleaner;
 
-public class FfMpegToolJsonSchema
+internal class FfMpegToolJsonSchema
 {
-    public class FfProbe
+    internal class FfProbe
     {
         [JsonPropertyName("streams")]
         public List<Track> Tracks { get; } = [];
@@ -25,7 +25,7 @@ public class FfMpegToolJsonSchema
             ?? throw new JsonException("Failed to deserialize FfProbe");
     }
 
-    public class ClosedCaptionsProbe
+    internal class ClosedCaptionsProbe
     {
         [JsonPropertyName("streams")]
         public List<ClosedCaptionsTrack> Streams { get; } = [];
@@ -35,13 +35,13 @@ public class FfMpegToolJsonSchema
             ?? throw new JsonException("Failed to deserialize ClosedCaptionsProbe");
     }
 
-    public class ClosedCaptionsTrack
+    internal class ClosedCaptionsTrack
     {
         [JsonPropertyName("closed_captions")]
         public int ClosedCaptions { get; set; }
     }
 
-    public class FormatInfo
+    internal class FormatInfo
     {
         [JsonPropertyName("format_name")]
         public string FormatName { get; set; } = string.Empty;
@@ -53,7 +53,7 @@ public class FfMpegToolJsonSchema
         public Dictionary<string, string> Tags { get; } = [];
     }
 
-    public class Track
+    internal class Track
     {
         [JsonPropertyName("index")]
         public long Index { get; set; }
@@ -89,7 +89,7 @@ public class FfMpegToolJsonSchema
         public Dictionary<string, string> Tags { get; } = [];
     }
 
-    public class Disposition
+    internal class Disposition
     {
         [JsonPropertyName("default")]
         public int Default { get; set; }
@@ -134,7 +134,7 @@ public class FfMpegToolJsonSchema
         public bool IsDescriptions => Descriptions != 0;
     }
 
-    public class Packet
+    internal class Packet
     {
         [JsonPropertyName("codec_type")]
         public string CodecType { get; set; } = string.Empty;

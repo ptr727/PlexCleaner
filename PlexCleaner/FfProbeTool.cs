@@ -11,9 +11,9 @@ using CliWrap.Buffered;
 
 namespace PlexCleaner;
 
-public partial class FfProbe
+internal partial class FfProbe
 {
-    public class Tool : MediaTool
+    internal class Tool : MediaTool
     {
         // "Undesirable" tags
         private static readonly List<string> s_undesirableTags = ["statistics"];
@@ -390,23 +390,23 @@ public partial class FfProbe
                 foreach (FfMpegToolJsonSchema.Track track in ffProbe.Tracks)
                 {
                     // Process by track type
-                    switch (track.CodecType.ToLowerInvariant())
+                    switch (track.CodecType.ToUpperInvariant())
                     {
-                        case "video":
+                        case "VIDEO":
                             VideoProps videoProps = new(mediaProps);
                             if (videoProps.Create(track))
                             {
                                 mediaProps.Video.Add(videoProps);
                             }
                             break;
-                        case "audio":
+                        case "AUDIO":
                             AudioProps audioProps = new(mediaProps);
                             if (audioProps.Create(track))
                             {
                                 mediaProps.Audio.Add(audioProps);
                             }
                             break;
-                        case "subtitle":
+                        case "SUBTITLE":
                             SubtitleProps subtitleProps = new(mediaProps);
                             if (subtitleProps.Create(track))
                             {

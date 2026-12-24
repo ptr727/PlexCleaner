@@ -1,7 +1,7 @@
 namespace PlexCleaner;
 
 // Keeps no packets, since a TrueHD track has millions
-public sealed class TrackSpans
+internal sealed class TrackSpans
 {
     // Matroska times are whole milliseconds, which a double does not subtract exactly
     private const double RoundingSeconds = 0.000001;

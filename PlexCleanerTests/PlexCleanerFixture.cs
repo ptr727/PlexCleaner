@@ -17,10 +17,20 @@ namespace PlexCleanerTests;
 
 // Tests that mutate global static state (e.g. swap the Serilog Log.Logger) join this collection so
 // they run sequentially and are not parallelized with the rest of the suite
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Maintainability",
+    "CA1515:Consider making public types internal",
+    Justification = "xUnit requires a public collection definition"
+)]
 [CollectionDefinition("Sequential", DisableParallelization = true)]
 public sealed class SequentialCollectionDefinition;
 
 // One instance for all tests in the assembly
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Maintainability",
+    "CA1515:Consider making public types internal",
+    Justification = "Public test classes take it as a constructor parameter"
+)]
 public sealed class PlexCleanerFixture : IDisposable
 {
     internal static string GetSamplesAbsoluteDirectory() =>
@@ -92,6 +102,11 @@ public sealed class PlexCleanerFixture : IDisposable
     "Design",
     "CA1031:Do not catch general exception types",
     Justification = "Test fixture cleanup must not throw"
+)]
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Maintainability",
+    "CA1515:Consider making public types internal",
+    Justification = "Public test classes derive from it"
 )]
 public class SamplesFixture : IDisposable
 {
