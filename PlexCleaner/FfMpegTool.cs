@@ -337,6 +337,7 @@ public partial class FfMpeg
             };
         }
 
+        // Encodes every video and audio track without a selection
         public async Task<bool> ConvertToMkvAsync(
             string inputName,
             SelectMediaProps? selectMediaProps,
@@ -345,19 +346,8 @@ public partial class FfMpeg
             CancellationToken stopToken
         )
         {
-            if (selectMediaProps == null)
-            {
-                // No track selection, use default conversion
-                return await ConvertToMkvAsync(inputName, outputName, killToken, stopToken);
-            }
-
             // Delete output file
             File.Delete(outputName);
-
-            // Create an input and output ignore or copy or convert track map
-            // Selected has the ReEncode action
-            // NotSelected is copied
-            (string inputMap, string outputMap) = CreateTrackArgs(selectMediaProps);
 
             // Build command line
             Command command = GetBuilder()
@@ -366,9 +356,7 @@ public partial class FfMpeg
                 )
                 .InputOptions(options => options.Default().TestSnippets().InputFile(inputName))
                 .OutputOptions(options =>
-                    options
-                        .Add(inputMap)
-                        .Add(outputMap)
+                    AddEncodeTracks(options, selectMediaProps)
                         .Default()
                         .FormatMatroska()
                         .OutputFile(outputName)
@@ -393,50 +381,24 @@ public partial class FfMpeg
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
-        public async Task<bool> ConvertToMkvAsync(
-            string inputName,
-            string outputName,
-            CancellationToken killToken,
-            CancellationToken stopToken
+        private static OutputOptions AddEncodeTracks(
+            OutputOptions options,
+            SelectMediaProps? selectMediaProps
         )
         {
-            // Delete output file
-            File.Delete(outputName);
-
-            // Build command line
-            Command command = GetBuilder()
-                .GlobalOptions(options =>
-                    options.Default().Add(Program.Config.ConvertOptions.FfMpegOptions.Global)
-                )
-                .InputOptions(options => options.Default().TestSnippets().InputFile(inputName))
-                .OutputOptions(options =>
-                    options
-                        .MapAll()
-                        .CodecVideo(Program.Config.ConvertOptions.FfMpegOptions.Video)
-                        .CodecAudio(Program.Config.ConvertOptions.FfMpegOptions.Audio)
-                        .CodecSubtitle("copy")
-                        .Default()
-                        .FormatMatroska()
-                        .OutputFile(outputName)
-                )
-                .Build();
-
-            // Execute command
-            Metrics.OpStarted(Metrics.Operation.ReEncode);
-            BufferedCommandResult? result = await ExecuteAsync(
-                command,
-                true,
-                true,
-                killToken,
-                stopToken
-            );
-            if (result == null)
+            if (selectMediaProps == null)
             {
-                Metrics.OpAborted(Metrics.Operation.ReEncode);
-                return false;
+                return options
+                    .MapAll()
+                    .CodecVideo(Program.Config.ConvertOptions.FfMpegOptions.Video)
+                    .CodecAudio(Program.Config.ConvertOptions.FfMpegOptions.Audio)
+                    .CodecSubtitle("copy");
             }
-            Metrics.OpCompleted(Metrics.Operation.ReEncode);
-            return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
+
+            // Selected has the ReEncode action
+            // NotSelected is copied
+            (string inputMap, string outputMap) = CreateTrackArgs(selectMediaProps);
+            return options.Add(inputMap).Add(outputMap);
         }
 
         // Losslessly rewrite audio packet timestamps to be monotonic using the setts bitstream filter

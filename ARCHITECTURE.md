@@ -651,7 +651,7 @@ flowchart TD
   C2 -->|yes| FAIL
   C2 -->|no| C3["FfMpeg removes the NAL units to .tmp10"]
   C3 -->|fail| FAIL
-  C3 --> C4["Convert.ReMuxAsync(), then RestoreLanguageTagsAsync()"]
+  C3 --> C4["Convert.ReMuxAndRestoreTagsAsync()"]
   C4 -->|fail| FAIL
   C4 --> C5["ReplaceMedia(): move over the original"]
   C5 -->|"media replaced"| FAIL
@@ -816,11 +816,9 @@ flowchart TD
   AGAIN --> C1
   S5 -->|no| C1["Convert.ConvertToMkvAsync(): FfMpeg to .tmp1"]
   C1 -->|fail| FAIL(["Fail"])
-  C1 --> C2["ConvertToMkvAsync(): Convert.ReMuxAsync() of .tmp1"]
+  C1 --> C2["ConvertToMkvAsync(): ReMuxAndRestoreTagsAsync() of .tmp1, tracks match, MkvPropEdit restores the track languages"]
   C2 -->|fail| FAIL
-  C2 --> C3["ConvertToMkvAsync(): RestoreLanguageTagsAsync(), tracks match, MkvPropEdit restores the track languages in .tmp1"]
-  C3 -->|fail| FAIL
-  C3 --> C6["ConvertToMkvAsync(): move .tmp1 over the original"]
+  C2 --> C6["ConvertToMkvAsync(): move .tmp1 over the original"]
   C6 -->|"media replaced"| FAIL
   C6 --> C4["Sets ReEncoded and ReMuxed, clears SidecarFile.VerifyStates, RefreshAsync()"]
   C4 --> AOK
@@ -885,7 +883,7 @@ flowchart TD
   R2 -->|no| K0["FindDamagedTracksAsync(): FfMpeg decodes each whole video and audio track by itself, also with --quickscan, and damaged audio also selects video other than H.264, H.265, or AV1"]
   K0 -->|"cancelled, or a tool error"| RF
   K0 --> K1{"A selected track, and another video or audio track to copy?"}
-  K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the selected tracks and copies the rest to .tmp15, Convert.ReMuxAsync(), RestoreLanguageTagsAsync()"]
+  K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the selected tracks and copies the rest to .tmp15, Convert.ReMuxAndRestoreTagsAsync()"]
   K2 --> K3{"Re-verify Clean, and every track starts and ends within 40 ms of the original, relative to the start of the file? --testsnippets skips the time check"}
   K3 -->|yes| R6
   K3 -->|"no, or a step fails"| K4{"Cancelled or media replaced?"}
@@ -895,7 +893,7 @@ flowchart TD
   R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreLanguageTagsAsync(), RestoreTrackFlagsAsync()"]
   R3 -->|"fail, cancelled"| RF
   R4 -->|fail| RF
-  R3 --> R5["Convert.ReMuxAsync(), then RestoreLanguageTagsAsync()"]
+  R3 --> R5["Convert.ReMuxAndRestoreTagsAsync()"]
   R5 -->|fail| RF
   R5 --> R7{"Re-verify Clean?"}
   R4 --> R7
