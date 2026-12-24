@@ -581,7 +581,7 @@ public sealed class DuplicateTrackTests : IDisposable
             .Contain("Main track before an alternate one");
     }
 
-    // T is a text subtitle and I an image one, numbered in order
+    // T is SubRip, W is WebVTT, and I is an image subtitle, numbered in order
     private static MediaProps NewSubtitles(string kinds, string language)
     {
         MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
@@ -592,7 +592,12 @@ public sealed class DuplicateTrackTests : IDisposable
                     {
                         Number = index + 1,
                         LanguageIetf = language,
-                        IsText = kind == 'T',
+                        Codec = kind switch
+                        {
+                            'T' => "S_TEXT/UTF8",
+                            'W' => "S_TEXT/WEBVTT",
+                            _ => "S_HDMV/PGS",
+                        },
                     }
             )
         );
@@ -605,6 +610,7 @@ public sealed class DuplicateTrackTests : IDisposable
     [InlineData("TT", "zh-cmn", new[] { 1L, 2L })]
     [InlineData("TT", "zh-HK", new[] { 1L, 2L })]
     [InlineData("TT", "sr", new[] { 1L, 2L })]
+    [InlineData("TW", "zh", new[] { 1L, 2L })]
     [InlineData("TI", "zh", new[] { 1L })]
     [InlineData("IT", "zh", new[] { 1L })]
     [InlineData("ITT", "zh", new[] { 2L, 3L })]

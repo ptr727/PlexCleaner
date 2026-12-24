@@ -769,7 +769,7 @@ flowchart TD
   D0["RemoveDuplicateTracksAsync(): RemoveDuplicateTracks option"] --> D1["FindDuplicateTracks(): for each IETF language"]
   D1 --> D2["Keep every track with a flag other than Default and Original"]
   D2 --> D3["Of the other tracks, keep the first video, FindPreferredAudio() with FindBackupAudio(), and FindKeptSubtitles()"]
-  D3 --> D4["The best kept track takes over the Default flag of a removed one, unless the backup has it or it is the only track of its type. It takes over the Original flag unless the backup has it"]
+  D3 --> D4["The first kept track takes over the Default flag of a removed one, unless another kept track has it or it is the only track of its type. It takes over the Original flag unless another kept track has it"]
   D4 --> RM{"Anything to remove?"}
   RM -->|no| OK(["Continue"])
   RM -->|yes| RX["Convert.ReMuxToMkvAsync() with the kept tracks, sets ReMuxed, RefreshAsync()"]

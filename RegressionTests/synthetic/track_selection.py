@@ -65,6 +65,10 @@ CASES: dict[str, Case] = {
     "duplicate-subtitles": Case(
         ["ac-3:6:en", "sub:de", "sub:en", "sub:en+default"], ["ac-3:6:en", "sub:en"]
     ),
+    "script-not-stated": Case(
+        ["ac-3:6:en", "sub:zh", "sub:zh", "sub:zh-Hans", "sub:zh-Hans"],
+        ["ac-3:6:en", "sub:zh", "sub:zh", "sub:zh-Hans"],
+    ),
 }
 
 ENCODERS = {

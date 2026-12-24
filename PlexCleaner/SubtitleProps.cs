@@ -4,17 +4,13 @@ namespace PlexCleaner;
 
 public class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subtitle, mediaProps)
 {
-    // Only MkvMerge sets this
-    public bool IsText { get; set; }
+    // The Matroska codec id of every text format has this prefix, and of no image format
+    public bool IsText => Codec.StartsWith("S_TEXT/", StringComparison.OrdinalIgnoreCase);
 
     // Required
     // Format = track.Codec;
     // Codec = track.Properties.CodecId;
-    public override bool Create(MkvToolJsonSchema.Track track)
-    {
-        IsText = track.Properties.TextSubtitles;
-        return base.Create(track);
-    }
+    public override bool Create(MkvToolJsonSchema.Track track) => base.Create(track);
 
     // Required
     // Format = track.CodecName;

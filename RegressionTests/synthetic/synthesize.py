@@ -12,6 +12,7 @@ Targeting notes - the PlexCleaner behaviors these builders exploit (see the READ
 - Duplicate tracks: two tracks of one type in a keep language, with no flag other than Default and Original.
   ``FindDuplicateTracks`` keeps every track with another flag, and one of the rest by preferred codec.
   Use two audio tracks of one format, since ``BackupAudioFormats`` keeps pairs such as TrueHD and AC-3.
+  Do not use two subtitles tagged with a plain ``zh``, since a tag that states no script keeps both.
 - Track flags to be set: a title-implied flag (SDH / CC / Commentary / Forced) that is not set as
   an actual track flag.
 - Unwanted language: a language not in KeepLanguages and not the original language.
