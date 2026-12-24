@@ -248,9 +248,14 @@
         {
             "label": "Python Types",
             "type": "process",
-            "command": "uvx",
+            "command": "uv",
             "args": [
-                "mypy@latest",
+                "run",
+                "--no-project",
+                "--isolated",
+                "--with",
+                "mypy",
+                "mypy",
                 "."
             ],
             "options": {
@@ -512,9 +517,14 @@
         {
             "label": "Lint: Mypy",
             "type": "shell",
-            "command": "uvx",
+            "command": "uv",
             "args": [
-                "mypy@latest",
+                "run",
+                "--no-project",
+                "--isolated",
+                "--with",
+                "mypy",
+                "mypy",
                 "."
             ],
             "options": {
@@ -529,9 +539,14 @@
         {
             "label": "Python Test",
             "type": "shell",
-            "command": "uvx",
+            "command": "uv",
             "args": [
-                "coverage@latest",
+                "run",
+                "--no-project",
+                "--isolated",
+                "--with",
+                "coverage",
+                "coverage",
                 "run",
                 "-m",
                 "unittest",

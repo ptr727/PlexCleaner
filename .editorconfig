@@ -52,6 +52,11 @@ end_of_line = crlf
 # Suppressions follow CODESTYLE.md "Analyzer Diagnostics and Suppressions".
 # Prefer a [SuppressMessage] attribute, or the owning project's .editorconfig.
 # Relax a rule repo-wide here only when it applies to every project, never for a brownfield batch.
+# Report the style rules .NET hides by default.
+# A dotnet_diagnostic line below still wins over this.
+dotnet_analyzer_diagnostic.category-Style.severity = suggestion
+# CA2007 (ConfigureAwait) applies to libraries only.
+dotnet_code_quality.CA2007.output_kind = DynamicallyLinkedLibrary
 dotnet_diagnostic.IDE0055.severity = none
 dotnet_diagnostic.IDE0003.severity = warning
 dotnet_diagnostic.IDE0007.severity = warning
@@ -146,11 +151,6 @@ dotnet_diagnostic.IDE2003.severity = warning
 dotnet_diagnostic.IDE2004.severity = warning
 dotnet_diagnostic.IDE2005.severity = warning
 dotnet_diagnostic.IDE2006.severity = warning
-# Reports the style rules that are hidden by default, so the format check covers them
-dotnet_analyzer_diagnostic.category-Style.severity = suggestion
-
-dotnet_code_quality.CA2007.output_kind = DynamicallyLinkedLibrary
-
 csharp_indent_block_contents = true
 csharp_indent_braces = false
 csharp_indent_case_contents = true

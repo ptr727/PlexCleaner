@@ -287,8 +287,8 @@ The Python utilities are standalone and stdlib-only (subprocess, json, argparse,
 ```shell
 uvx ruff@latest check .
 uvx ruff@latest format --check .
-uvx mypy@latest
-uvx coverage@latest run -m unittest discover -s tests
+uv run --no-project --isolated --with mypy mypy
+uv run --no-project --isolated --with coverage coverage run -m unittest discover -s tests
 ```
 
 These run the latest tools and are available as VSCode tasks. CI runs them through the hub's reusable validator, mypy and coverage at their latest and ruff at the version the validator pins. Python source is LF, matching the repository's default line-ending convention.

@@ -36,7 +36,7 @@ Each language defines a **clean-compile** verification: the combination of build
 - **A new port is not a license to silence diagnostics.** Brownfield / just-ported status never justifies relaxing analyzer or linter severities or muting newly surfaced warnings. Fix them.
 - **Suppress only genuine false-positives or deliberate, documented exceptions**, always at the **narrowest scope that fits**, in this order of preference:
   1. An **in-code annotation on the specific symbol**, with a justification, in the language's attribute/comment form, never a blanket pragma spanning a region.
-  2. The **owning project's local config** when the exception is project-wide for one project (e.g. a test project's own `.editorconfig` / `pyproject.toml`).
+  2. The **owning project's local config** when the exception is project-wide for one project (e.g. a test project's own `.editorconfig` / `pyproject.toml`). A Python type checker's rules never take this step or the next, beyond the one entry the `python-codestyle` Skill allows.
   3. The **root / shared config** only when the suppression is genuinely applicable to **every** project in the repo.
 - **Never blanket-relax a batch of rules project-wide** to get a port to build. The per-language mechanics (which attribute, which config key) are in the Skill a language section names, where it names one.
 
@@ -179,7 +179,7 @@ This is packaged as the `python-codestyle` Skill at `.agents/skills/python-codes
 
 ### PlexCleaner Python Conventions
 
-The Python this repo authors is the stdlib-only tooling under `RegressionTests/`, and it follows the **lint-only profile**. It has no `uv.lock` and no project or build metadata, and `RegressionTests/pyproject.toml` carries only the ruff and mypy configuration. Its `unittest` suite lives in `RegressionTests/tests/`, and CI runs it under coverage with `uvx coverage@latest run -m unittest discover -s tests`. Run the tools with `uvx` from that directory (`uvx ruff@latest check .`, `uvx ruff@latest format --check .`, `uvx mypy@latest`), or through the `Lint: Ruff`, `Lint: Ruff Format`, and `Lint: Mypy` VS Code tasks. CI runs them through the hub's reusable validator. It runs mypy and coverage at their latest and ruff at the version the validator pins, per the `python-codestyle` profile. The root `hub_fetch_run.py` is carried from the hub byte-for-byte, so ruff excludes it here.
+The Python this repo authors is the stdlib-only tooling under `RegressionTests/`, and it follows the **lint-only profile**. It has no `uv.lock` and no project or build metadata, and `RegressionTests/pyproject.toml` carries only the ruff and mypy configuration. Its `unittest` suite lives in `RegressionTests/tests/`, and CI runs it under coverage with `uvx coverage@latest run -m unittest discover -s tests`. Run the tools from that directory (`uvx ruff@latest check .`, `uvx ruff@latest format --check .`, `uv run --no-project --isolated --with mypy mypy`), or through the `Lint: Ruff`, `Lint: Ruff Format`, and `Lint: Mypy` VS Code tasks. CI runs them through the hub's reusable validator. It runs mypy and coverage at their latest and ruff at the version the validator pins, per the `python-codestyle` profile. The root `hub_fetch_run.py` is carried from the hub byte-for-byte, so ruff excludes it here.
 
 ## Shell
 
