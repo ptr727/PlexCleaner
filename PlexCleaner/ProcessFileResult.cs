@@ -7,5 +7,6 @@ internal sealed record ProcessFileResult(
     SidecarFile.StatesType State,
     string ProcessName,
     string? FailedOperation,
-    string? InvalidReason
+    string? InvalidReason,
+    (long Length, string Hash) InvalidMedia
 );

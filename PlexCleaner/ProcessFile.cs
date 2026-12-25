@@ -65,6 +65,9 @@ public class ProcessFile
     // Only a verdict judged in this run deletes or registers a failed file
     public string? InvalidReason { get; private set; }
 
+    // The media the verdict is about
+    public (long Length, string Hash) InvalidMedia { get; private set; }
+
     public int ChangeCount { get; private set; }
 
     public bool Modified => ChangeCount > 0;
@@ -2499,6 +2502,11 @@ public class ProcessFile
         if (State.HasFlag(SidecarFile.StatesType.ProcessFailed))
         {
             return false;
+        }
+        // Taken before the check for replaced media, so it is the file that was judged
+        if (InvalidReason != null)
+        {
+            InvalidMedia = _sidecarFile.GetMediaIdentity();
         }
         string? keepReason = KeepFailedFileReason(stopToken);
         if (keepReason != null)
