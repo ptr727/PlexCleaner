@@ -364,6 +364,46 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = File.Exists(mediaFile).Should().BeTrue();
     }
 
+    // FfMpeg would write the shorter file with no error, so it does not run
+    [Fact]
+    public async Task RemuxByExtension_CutOffBetweenSamples_KeepsTheOriginal()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = Path.Combine(_directory, "name.mp4");
+        await File.WriteAllTextAsync(mediaFile, "media", TestContext.Current.CancellationToken);
+        FakeTools.WriteScript(
+            Tools.MkvMerge.GetToolPath(),
+            "for a; do case $a in *.tmp*) echo short > \"$a\" ;; esac; done\n"
+                + "echo 'Warning: Quicktime/MP4 reader: Could not read chunk number 80/144 with size 1433 from position 153633. Aborting.'\nexit 1\n"
+        );
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "touch \"$0.ran\"\nexit 1\n");
+        List<string> reMuxExtensions = [.. Program.Config.ProcessOptions.ReMuxExtensions];
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(mediaFile);
+        try
+        {
+            _ = Program.Config.ProcessOptions.ReMuxExtensions.Add(".mp4");
+            _ = (
+                await processFile.RemuxByExtensionAsync(
+                    false,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeFalse();
+        }
+        finally
+        {
+            Program.Config.ProcessOptions.ReMuxExtensions.Clear();
+            Program.Config.ProcessOptions.ReMuxExtensions.UnionWith(reMuxExtensions);
+        }
+
+        _ = processFile.InvalidReason.Should().Be("Remux failed");
+        _ = File.Exists(Tools.FfMpeg.GetToolPath() + ".ran").Should().BeFalse();
+        _ = Directory.EnumerateFiles(_directory, "name.*").Should().Equal(mediaFile);
+    }
+
     // MkvMerge drops the end of a file that is cut off and exits clean
     [Fact]
     public async Task ProcessFile_DamagedContainer_IsNotRemuxed()

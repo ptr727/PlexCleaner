@@ -70,6 +70,18 @@ public sealed class MkvMergeWarningTests
     }
 
     [Fact]
+    public void IsOutputWritten_InputCutOff_FailsAndLogsTheError()
+    {
+        (bool written, IReadOnlyList<LogEvent> events) = IsOutputWritten(
+            1,
+            "Warning: Quicktime/MP4 reader: Could not read chunk number 80/144 with size 1433 from position 153633. Aborting.\n"
+        );
+
+        _ = written.Should().BeFalse();
+        _ = events.Should().ContainSingle().Which.Level.Should().Be(LogEventLevel.Error);
+    }
+
+    [Fact]
     public void IsOutputWritten_LongOutput_LogsTheLineCountAndASummary()
     {
         string output = string.Join('\n', Enumerable.Range(1, 20).Select(n => $"Warning: {n}."));
