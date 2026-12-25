@@ -106,7 +106,7 @@ public class SidecarFile
     // Call before a tool reads the media, so a file that replaces it during the read is detected
     public void RecordMediaRead() => _mediaRead = GetMediaIdentity();
 
-    private (long Length, string Hash) GetMediaIdentity()
+    public (long Length, string Hash) GetMediaIdentity()
     {
         _mediaFileInfo.Refresh();
         return _mediaFileInfo.Exists ? (_mediaFileInfo.Length, ComputeHash()) : (0, string.Empty);
@@ -639,6 +639,7 @@ public class SidecarFile
         return true;
     }
 
+    // A failed read makes the file look replaced, so it counts as a tool error
     private string ComputeHash()
     {
         // Rent buffer from shared pool
@@ -665,6 +666,7 @@ public class SidecarFile
                         "Error reading from media file : {FileName}",
                         _mediaFileInfo.FullName
                     );
+                    ToolErrorScope.Record();
                     return string.Empty;
                 }
             }
@@ -678,6 +680,7 @@ public class SidecarFile
                         "Error reading from media file : {FileName}",
                         _mediaFileInfo.FullName
                     );
+                    ToolErrorScope.Record();
                     return string.Empty;
                 }
 
@@ -692,6 +695,7 @@ public class SidecarFile
                         "Error reading from media file : {FileName}",
                         _mediaFileInfo.FullName
                     );
+                    ToolErrorScope.Record();
                     return string.Empty;
                 }
             }
@@ -702,6 +706,7 @@ public class SidecarFile
         }
         catch (Exception e) when (Log.Logger.LogAndHandle(e))
         {
+            ToolErrorScope.Record();
             return string.Empty;
         }
         finally

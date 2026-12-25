@@ -77,6 +77,9 @@ internal record ProcessResultJsonSchema
 
         // Why this run judged the media invalid, omitted from JSON when null
         public string? InvalidReason { get; set; }
+
+        [JsonIgnore]
+        public (long Length, string Hash) InvalidMedia { get; set; }
     }
 
     internal class ProcessSummary

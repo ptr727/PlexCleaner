@@ -16,6 +16,9 @@ internal static partial class VerifyClassifier
     )]
     private static partial Regex SubtitleDecoderRegex();
 
+    [GeneratedRegex(@"^\[(?<name>[^ \]]+) @ ")]
+    private static partial Regex LoggerNameRegex();
+
     // The demuxer lines that mean lost packets, most others only name metadata they ignore
     // No packet starts in the first 100 bytes of the file, so stray bytes there lose nothing
     // Position 0 is the start of a block's own data, never of the file
@@ -51,7 +54,11 @@ internal static partial class VerifyClassifier
     }
 
     // Judges only the lines that belong to the failure it looks for
-    internal sealed class Accumulator(VerifyResult failure = VerifyResult.DecodeError)
+    // The ignored decoders belong to tracks that the run probes but does not check
+    internal sealed class Accumulator(
+        VerifyResult failure = VerifyResult.DecodeError,
+        IReadOnlySet<string>? ignoredDecoders = null
+    )
     {
         // Backstop against a pathological file with many distinct error types
         private const int MaxErrorLines = 50;
@@ -88,7 +95,9 @@ internal static partial class VerifyClassifier
         private bool IsJudged(string line) =>
             failure == VerifyResult.ContainerError
                 ? MatroskaDamageRegex().IsMatch(line) || Mp4DamageRegex().IsMatch(line)
-                : SubtitleDecoderRegex().IsMatch(line) == (failure == VerifyResult.SubtitleError);
+                : SubtitleDecoderRegex().IsMatch(line) == (failure == VerifyResult.SubtitleError)
+                    && ignoredDecoders?.Contains(LoggerNameRegex().Match(line).Groups["name"].Value)
+                        != true;
 
         public void Add(string line)
         {
