@@ -31,6 +31,35 @@ internal partial class FfMpeg
         (MPEG2Format, 178),
     ];
 
+    // FfMpeg logs the decoder name, which differs from the FfProbe codec name for these
+    private static readonly List<(string format, string decoder)> s_decoderNameList =
+    [
+        ("av1", "libdav1d"),
+        ("av1", "libaom-av1"),
+        ("dts", "dca"),
+        ("mp1", "mp1float"),
+        ("mp2", "mp2float"),
+        ("mp3", "mp3float"),
+        ("msmpeg4v3", "msmpeg4"),
+    ];
+
+    private static IEnumerable<string> GetDecoderNames(string format) =>
+        s_decoderNameList
+            .Where(item => item.format.Equals(format, StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.decoder)
+            .Prepend(format);
+
+    // The decoders that only the other tracks use
+    internal static IReadOnlySet<string> GetOtherDecoderNames(
+        string format,
+        IEnumerable<string> allFormats
+    )
+    {
+        HashSet<string> decoderNames = [.. allFormats.SelectMany(GetDecoderNames)];
+        decoderNames.ExceptWith(GetDecoderNames(format));
+        return decoderNames;
+    }
+
     public static int GetNalUnit(string format) =>
         // Get SEI NAL unit based on video format
         // H264 = 6, H265/HEVC = 39, MPEG2 = 178
@@ -206,18 +235,21 @@ internal partial class FfMpeg
                 stopToken
             );
 
+        // FfMpeg decodes the start of every track to identify the file, so it also logs the damage of the others
         public Task<VerifyResult> VerifyTrackAsync(
             string fileName,
-            long trackId,
+            TrackProps trackProps,
+            IEnumerable<TrackProps> allTracks,
             CancellationToken killToken,
             CancellationToken stopToken
         ) =>
             ExecuteVerifyAsync(
-                GetVerifyTrackCommand(GetToolPath(), fileName, trackId),
+                GetVerifyTrackCommand(GetToolPath(), fileName, trackProps.Id),
                 fileName,
                 VerifyResult.DecodeError,
                 killToken,
-                stopToken
+                stopToken,
+                GetOtherDecoderNames(trackProps.Format, allTracks.Select(item => item.Format))
             );
 
         public Task<bool> ReMuxToMkvAsync(

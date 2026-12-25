@@ -164,6 +164,45 @@ public class VerifyClassifierTests
             .Be(damaged ? VerifyResult.ContainerError : VerifyResult.Clean);
     }
 
+    [Theory]
+    [InlineData("[h264 @ 0x5f38] mmco: unref short failure", false)]
+    [InlineData("[ac3 @ 0x5f38] expacc 125 is out-of-range", true)]
+    [InlineData("[NULL @ 0x5f38] Invalid NAL unit size (0 > 8772).", true)]
+    [InlineData(
+        "[vist#0:0/h264 @ 0x5f38] [dec:h264 @ 0x5f39] Error submitting packet to decoder",
+        true
+    )]
+    [InlineData("Error while decoding h264 @ 0x5f38", true)]
+    public void Accumulator_IgnoredDecoder_IgnoresOnlyItsOwnLines(string line, bool damaged)
+    {
+        VerifyClassifier.Accumulator accumulator = new(
+            ignoredDecoders: new HashSet<string> { "h264" }
+        );
+        accumulator.Add(line);
+        _ = accumulator.Result.Should().Be(damaged ? VerifyResult.DecodeError : VerifyResult.Clean);
+    }
+
+    [Theory]
+    [InlineData("ac3", "h264 ac3", "h264")]
+    [InlineData("ac3", "h264 ac3 ac3", "h264")]
+    [InlineData("h264", "h264 dts mp3", "dts dca mp3 mp3float")]
+    [InlineData("dts", "h264 dts dts", "h264")]
+    [InlineData("eac3", "av1 eac3 ac3", "av1 libdav1d libaom-av1 ac3")]
+    public void GetOtherDecoderNames_LeavesOutTheCheckedTrack(
+        string format,
+        string allFormats,
+        string expected
+    )
+    {
+        ArgumentNullException.ThrowIfNull(allFormats);
+        ArgumentNullException.ThrowIfNull(expected);
+
+        _ = FfMpeg
+            .GetOtherDecoderNames(format, allFormats.Split(' '))
+            .Should()
+            .BeEquivalentTo(expected.Split(' '));
+    }
+
     [Fact]
     public void Accumulator_DifferentCodecSameMessage_NotDeduped()
     {

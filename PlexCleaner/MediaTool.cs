@@ -492,10 +492,11 @@ internal abstract partial class MediaTool
         VerifyResult failure,
         CancellationToken killToken,
         CancellationToken stopToken,
+        IReadOnlySet<string>? ignoredDecoders = null,
         [CallerMemberName] string operation = ""
     )
     {
-        VerifyClassifier.Accumulator classifier = new(failure);
+        VerifyClassifier.Accumulator classifier = new(failure, ignoredDecoders);
         Metrics.OpStarted(Metrics.Operation.Verify);
         if (
             await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken, operation)

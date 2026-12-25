@@ -3067,7 +3067,8 @@ public class ProcessFile
         {
             VerifyResult verifyResult = await Tools.FfMpeg.VerifyTrackAsync(
                 FileInfo.FullName,
-                trackProps.Id,
+                trackProps,
+                trackList,
                 killToken,
                 stopToken
             );
