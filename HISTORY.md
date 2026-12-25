@@ -52,7 +52,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Every track is re-encoded as before when the result does not verify clean. The same applies when the start or end of a track moves by more than 40 ms.
   - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`, and the original is kept.
     - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
-    - MkvMerge drops the end of an incomplete download without a warning, so FFprobe reads the whole file once to find the damage.
+    - MkvMerge drops the end of an incomplete Matroska file without a warning, so FFprobe reads the whole file once to find the damage.
     - An MP4 file cut off exactly between two samples passes that check, so its remux fails instead and the file is judged invalid. The remux replaced the original with the shorter file before, also with `Verify` off or `--quickscan`.
     - Only damage in a Matroska or MP4 container is found. With `--quickscan` no container is checked.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.

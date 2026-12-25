@@ -2314,7 +2314,7 @@ public class ProcessFile
         return (_lastVerifyResult == VerifyResult.Clean, canRepair);
     }
 
-    // Runs before the first rewrite, since MkvMerge and FfMpeg drop a damaged part and exit clean
+    // Runs before the first rewrite, since MkvMerge and FfMpeg can drop a damaged part and exit clean
     public async Task<bool> VerifyContainerAsync(
         CancellationToken killToken,
         CancellationToken stopToken

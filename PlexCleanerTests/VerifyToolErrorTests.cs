@@ -404,7 +404,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = Directory.EnumerateFiles(_directory, "name.*").Should().Equal(mediaFile);
     }
 
-    // MkvMerge drops the end of a file that is cut off and exits clean
+    // A remux can drop the end of a file that is cut off and exit clean
     [Fact]
     public async Task ProcessFile_DamagedContainer_IsNotRemuxed()
     {

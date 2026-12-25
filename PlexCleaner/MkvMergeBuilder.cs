@@ -9,10 +9,16 @@ internal partial class MkvMerge
     internal class GlobalOptions(ArgumentsBuilder argumentsBuilder)
     {
         public GlobalOptions Default() =>
-            Quiet().DisableTrackStatisticsTags().NormalizeLanguageIetfExtended();
+            Quiet()
+                .UiLanguageEnglish()
+                .DisableTrackStatisticsTags()
+                .NormalizeLanguageIetfExtended();
 
         // Print only warnings and errors, since progress lines push them out of the output summary
         public GlobalOptions Quiet() => Add("--quiet");
+
+        // The warnings are read as text, and MkvMerge prints them in the system language
+        public GlobalOptions UiLanguageEnglish() => Add("--ui-language").Add("en_US");
 
         public GlobalOptions NormalizeLanguageIetf(string option) =>
             Add("--normalize-language-ietf").Add(option);

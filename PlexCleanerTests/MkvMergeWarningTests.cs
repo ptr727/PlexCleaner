@@ -40,7 +40,7 @@ public sealed class MkvMergeWarningTests
     }
 
     [Fact]
-    public void GlobalOptions_Default_PrintsOnlyWarningsAndErrors()
+    public void GlobalOptions_Default_PrintsOnlyWarningsAndErrorsInEnglish()
     {
         string arguments = MkvMerge
             .Builder.Create("mkvmerge")
@@ -50,7 +50,7 @@ public sealed class MkvMergeWarningTests
             .Build()
             .Arguments;
 
-        _ = arguments.Should().StartWith("--quiet ");
+        _ = arguments.Should().StartWith("--quiet --ui-language en_US ");
     }
 
     [Fact]
