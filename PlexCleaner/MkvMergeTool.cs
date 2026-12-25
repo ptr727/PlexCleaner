@@ -298,6 +298,13 @@ internal partial class MkvMerge
             string outputName,
             CancellationToken killToken,
             CancellationToken stopToken
+        ) => (await ReMuxToMkvCutOffAsync(inputName, outputName, killToken, stopToken)).Success;
+
+        public async Task<(bool Success, bool InputCutOff)> ReMuxToMkvCutOffAsync(
+            string inputName,
+            string outputName,
+            CancellationToken killToken,
+            CancellationToken stopToken
         )
         {
             // Delete output file
@@ -316,9 +323,15 @@ internal partial class MkvMerge
                 false,
                 true,
                 killToken,
-                stopToken
+                stopToken,
+                nameof(ReMuxToMkvAsync)
             );
-            return result != null && IsOutputWritten(result, inputName, stopToken);
+            return result == null
+                ? (false, false)
+                : (
+                    IsOutputWritten(result, inputName, stopToken, nameof(ReMuxToMkvAsync)),
+                    IsInputCutOff(result)
+                );
         }
 
         public async Task<bool> RemoveSubtitlesAsync(
@@ -404,6 +417,10 @@ internal partial class MkvMerge
             {
                 return LogFailedResult(result, fileName, stopToken, operation);
             }
+            if (IsInputCutOff(result))
+            {
+                return LogFailedResult(result, fileName, stopToken, operation);
+            }
             if (result.ExitCode == 1)
             {
                 string output = GetErrorOutput(result).Trim();
@@ -418,6 +435,15 @@ internal partial class MkvMerge
             }
             return true;
         }
+
+        // An MP4 file cut off between two samples plays to a clean end, so only the sample table shows the loss
+        private bool IsInputCutOff(BufferedCommandResult result) =>
+            result.ExitCode == 1
+            && GetErrorOutput(result)
+                .Contains(
+                    "Quicktime/MP4 reader: Could not read chunk number",
+                    StringComparison.OrdinalIgnoreCase
+                );
 
         [GeneratedRegex(
             @"([^\s]+)\ v(?<version>.*?)\ \(",

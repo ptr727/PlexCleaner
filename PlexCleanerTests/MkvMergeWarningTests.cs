@@ -40,7 +40,7 @@ public sealed class MkvMergeWarningTests
     }
 
     [Fact]
-    public void GlobalOptions_Default_PrintsOnlyWarningsAndErrors()
+    public void GlobalOptions_Default_PrintsOnlyWarningsAndErrorsInEnglish()
     {
         string arguments = MkvMerge
             .Builder.Create("mkvmerge")
@@ -50,7 +50,7 @@ public sealed class MkvMergeWarningTests
             .Build()
             .Arguments;
 
-        _ = arguments.Should().StartWith("--quiet ");
+        _ = arguments.Should().StartWith("--quiet --ui-language en_US ");
     }
 
     [Fact]
@@ -67,6 +67,18 @@ public sealed class MkvMergeWarningTests
             .Contain("ReMuxToMkv : ")
             .And.Contain("structure at position 100. | Warning: Resync failed")
             .And.EndWith("\"file.mkv\"");
+    }
+
+    [Fact]
+    public void IsOutputWritten_InputCutOff_FailsAndLogsTheError()
+    {
+        (bool written, IReadOnlyList<LogEvent> events) = IsOutputWritten(
+            1,
+            "Warning: Quicktime/MP4 reader: Could not read chunk number 80/144 with size 1433 from position 153633. Aborting.\n"
+        );
+
+        _ = written.Should().BeFalse();
+        _ = events.Should().ContainSingle().Which.Level.Should().Be(LogEventLevel.Error);
     }
 
     [Fact]

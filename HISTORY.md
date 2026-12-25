@@ -23,11 +23,11 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Apart from the case below, a retried file that fails verify or repair again is judged invalid in that run. With `DeleteInvalidFiles` on it is deleted, so turn that option off before an upgrade that brings new tools if the old failures should stay.
     - With `AutoRepair` on, a file left with only post-decode DTS is kept again and marked `PostDecodeTimestamps` when the remux still cannot fix it.
   - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
-    - Media is judged invalid when verify or repair fails, the media tools cannot read the file, or neither MkvMerge nor FFmpeg can remux it.
+    - Media is judged invalid when verify or repair fails, or the media tools cannot read the file. So is media that neither MkvMerge nor FFmpeg can remux, and an MP4 file that MkvMerge finds cut off.
     - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
     - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as above.
     - A verify that finds damage counts only when the whole file can be read and the verify finds damage again. A verify that finds only out of order timestamps is not repeated. A failing disk or a lost network share makes healthy media look damaged, so such a file could be deleted before.
-    - A file the media tools reject, or that no tool can remux, is read in full and tried again before it is judged invalid. One read error that cleared was enough before.
+    - A file the media tools reject, or that fails to remux, is read in full and tried again before it is judged invalid. One read error that cleared was enough before.
     - No failure state is saved for a file that cannot be read in full, so the next run tries it again. A repair that failed on a read error marked the file `VerifyFailed` before, and later runs did not verify it again.
     - A repair that stops because reading the file's hash failed no longer judges the file invalid. The next run repairs it again.
     - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
@@ -56,7 +56,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Every track is re-encoded as before when the result does not verify clean. The same applies when the start or end of a track moves by more than 40 ms.
   - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`, and the original is kept.
     - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
-    - MkvMerge drops the end of an incomplete download without a warning, so FFprobe reads the whole file once to find the damage.
+    - MkvMerge drops the end of an incomplete Matroska file without a warning, so FFprobe reads the whole file once to find the damage.
+    - An MP4 file cut off exactly between two samples passes that check, so its remux fails instead and the file is judged invalid. The remux replaced the original with the shorter file before, also with `Verify` off or `--quickscan`.
+    - A fragmented MP4 file cut off between two fragments is not found, and the shorter file still replaces the original.
     - Only damage in a Matroska or MP4 container is found. With `--quickscan` no container is checked.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.

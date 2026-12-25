@@ -744,7 +744,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 - Re-multiplex the media file if required to fix inconsistencies.
   - `ReMux`
 - Verify the media container and stream integrity.
-  - A file whose Matroska or MP4 container is damaged or cut off fails before any step rewrites it. The original is kept, unless `DeleteInvalidFiles` is on. The check finds only damage that FFprobe reports. It does not run with `--quickscan` or with `Verify` off.
+  - A file whose Matroska or MP4 container is damaged or cut off fails before any step rewrites it. The original is kept, unless `DeleteInvalidFiles` is on. The check finds only damage that FFprobe reports. It does not run with `--quickscan` or with `Verify` off. A remux to MKV also fails when MkvMerge finds an MP4 file cut off, whatever those settings are. Neither finds a fragmented MP4 file cut off between two fragments.
   - Every audio and subtitle track that remains is checked. A file with a damaged subtitle track fails without a repair.
   - A file already marked `Verified` is not checked again. An `S_TEXT/WEBVTT` subtitle track passes unchecked, since FFprobe cannot decode it.
   - `MaximumBitrate`, `Verify`
