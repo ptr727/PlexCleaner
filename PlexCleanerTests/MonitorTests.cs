@@ -128,7 +128,7 @@ public sealed class MonitorTests : IDisposable
     public async Task Created_Folder_Is_Queued_And_Processed()
     {
         string empty = NewEmptyFolder("media");
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
 
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
             monitor.OnChanged(
@@ -151,7 +151,7 @@ public sealed class MonitorTests : IDisposable
     {
         string empty = NewEmptyFolder("media");
         TimeSpan settleTime = TimeSpan.FromSeconds(3);
-        Monitor monitor = new() { SettleTime = settleTime };
+        Monitor monitor = new() { SettleTime = settleTime, WatcherCreated = IgnoreEvents };
         Stopwatch stopwatch = Stopwatch.StartNew();
 
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "media")));
@@ -176,7 +176,7 @@ public sealed class MonitorTests : IDisposable
         );
         int delays = 0;
         bool existedWhileBusy = false;
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
 
         _ = await LogCapture.CaptureAsync(
@@ -291,7 +291,7 @@ public sealed class MonitorTests : IDisposable
         string media = Path.Combine(_directory, "media");
         _ = Directory.CreateDirectory(media);
         string empty = NewEmptyFolder("other");
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "other")));
         Directory.Delete(media);
@@ -325,7 +325,7 @@ public sealed class MonitorTests : IDisposable
         string file = Path.Combine(denied, "movie.mkv");
         File.WriteAllBytes(file, []);
         string empty = NewEmptyFolder("other");
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, denied));
         string target = denyFile ? file : denied;
         UnixFileMode mode = File.GetUnixFileMode(target);
@@ -370,7 +370,7 @@ public sealed class MonitorTests : IDisposable
         string file = Path.Combine(media, "movie.txt");
         File.WriteAllBytes(file, []);
         File.SetUnixFileMode(file, UnixFileMode.None);
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
 
         _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
@@ -395,7 +395,7 @@ public sealed class MonitorTests : IDisposable
         File.WriteAllBytes(Path.Combine(denied, "movie.txt"), []);
         UnixFileMode mode = File.GetUnixFileMode(denied);
         File.SetUnixFileMode(denied, UnixFileMode.None);
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         try
         {
             _ = (
