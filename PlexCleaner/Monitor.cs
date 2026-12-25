@@ -75,7 +75,6 @@ internal class Monitor
             Log.Information("Monitoring : {Folder}", folder);
             FileSystemWatcher watch = new();
             _watcher.Add(watch);
-            WatcherCreated?.Invoke(watch);
             // Events carry this path, and it has to match the full paths of the media files
             watch.Path = Path.GetFullPath(folder);
             _ = _rootFolders.Add(Path.TrimEndingDirectorySeparator(watch.Path));
@@ -93,6 +92,7 @@ internal class Monitor
             watch.Deleted += (_, e) => RunCallback(() => OnChanged(e), stopToken);
             watch.Renamed += (_, e) => RunCallback(() => OnRenamed(e), stopToken);
             watch.Error += (_, e) => RunCallback(() => OnError(e), stopToken);
+            WatcherCreated?.Invoke(watch);
         }
 
         // Enable event watching

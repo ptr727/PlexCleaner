@@ -10,6 +10,8 @@ The clean-compile is the `.NET Format` VS Code task, chaining `CSharpier Format`
 
 The part CI structurally cannot exercise is media processing. The unit tests need no media files and run everywhere, but the behavior of the tool depends on the media it processes and on the external tools (FFmpeg, HandBrake, MkvToolNix, MediaInfo, 7-Zip) it drives, and a pull request runner has neither a media collection nor a reason to trust one. So a change to processing, sidecar, media-tool, or language-tag code is verified locally against real media, by the Docker test script and by the regression harness described under Runbooks, before it is called done. Read [ARCHITECTURE.md](./ARCHITECTURE.md) before changing that code.
 
+CI tests more on the way to `main`. Every pull request runs the unit tests on Linux x64. A pull request into `main` also runs them on Windows x64, macOS arm64, and Linux arm64. A failure on any of them blocks the merge. Every publish, from `develop` or `main`, runs the same legs first. On Windows the tests that use fake media tools skip, since those tools are shell scripts. Run the legs on another branch by hand with `gh workflow run test-pull-request.yml --ref "<branch>"`.
+
 Running PlexCleaner against real media tools needs none of them installed on the host. So a missing or outdated host tool is never a reason to skip a real-tool check. The published image carries every tool at a version that passes the startup version gate. So the check runs in the image, per the runbooks below. A host tool older than `MediaTool.MinimumVersion` stops PlexCleaner at that gate. An older tool can also behave differently from the one the image ships, so a host-tool result proves nothing about shipped behavior. A change needing a tool version that no published tag carries yet still tests in a container, per the runbooks below.
 
 ## Runbooks
@@ -148,5 +150,5 @@ The `.NET Tool Update` and `.NET Outdated Upgrade` tasks refresh the local .NET 
 - [Samples/](./Samples/): the versioned sample settings files and sidecar fixtures the tests read.
 - The branch rulesets, repository settings, and required secret names are hub-hosted rather than carried here, and [AUDIT.md](./AUDIT.md) states how the self-audit reaches them.
 - [host-tools.json](./host-tools.json): the tools a host needs beyond the fleet's own declaration.
-- [.github/workflows/](./.github/workflows/): the CI and publish entry points, under the [WORKFLOW.md](./WORKFLOW.md) contract. The validate, build, publish, plan, merge-bot and Docker-Hub-overview tasks are hub-hosted and reached by a SHA pin.
+- [.github/workflows/](./.github/workflows/): the CI and publish entry points, under the [WORKFLOW.md](./WORKFLOW.md) contract. The validate, build, publish, plan, merge-bot and Docker-Hub-overview tasks are hub-hosted and reached by a SHA pin. `test-platforms-task.yml` is this repository's own.
 - [global.json](./global.json): the .NET 11 SDK line selection, and the Microsoft.Testing.Platform opt-in `dotnet test` needs on that SDK.

@@ -78,16 +78,25 @@ jobs:
         with:
           codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
+  # The platform tests a pull request into main runs, on the branch tip.
+  test-platforms:
+    name: Test platforms job
+    needs: [plan]
+    if: ${{ needs.plan.outputs.publish == 'true' }}
+    uses: ./.github/workflows/test-platforms-task.yml
+    permissions:
+      contents: read
+
   # Build, version, and publish the triggering branch: the multi-runtime PlexCleaner.7z and the
   # Docker image, then the GitHub release. Grants the write scopes the hub task needs, since it declares none
   # of its own: contents: write for the release, and actions: write to delete the consumed release-asset-*
   # transfer artifacts.
   publish:
     name: Publish project release job
-    needs: [plan, validate, integration]
+    needs: [plan, validate, integration, test-platforms]
     if: >-
       ${{ needs.plan.outputs.publish == 'true' && needs.validate.result == 'success'
-      && needs.integration.result == 'success' }}
+      && needs.integration.result == 'success' && needs.test-platforms.result == 'success' }}
     uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@438acec4d44fe46177a2c70e74e2eb7794fd1f41 # 2.0.1940
     secrets:
       DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}

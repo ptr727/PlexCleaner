@@ -45,6 +45,9 @@ public sealed class MonitorTests : IDisposable
     private static FileSystemEventArgs Changed(WatcherChangeTypes changeType, string path) =>
         new(changeType, Path.GetDirectoryName(path)!, Path.GetFileName(path));
 
+    // Windows and macOS can report the test's own setup after the watcher starts
+    private static void IgnoreEvents(FileSystemWatcher watcher) => watcher.Filter = "none";
+
     private string NewEmptyFolder(string parent)
     {
         string folder = Path.Combine(_directory, parent, "empty");
@@ -112,7 +115,7 @@ public sealed class MonitorTests : IDisposable
     {
         Program.Options.PreProcess = true;
         string empty = NewEmptyFolder("media");
-        Monitor monitor = new();
+        Monitor monitor = new() { WatcherCreated = IgnoreEvents };
 
         _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
             .Should()
@@ -125,7 +128,7 @@ public sealed class MonitorTests : IDisposable
     public async Task Created_Folder_Is_Queued_And_Processed()
     {
         string empty = NewEmptyFolder("media");
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
 
         IReadOnlyList<LogEvent> events = LogCapture.Capture(() =>
             monitor.OnChanged(
@@ -148,7 +151,7 @@ public sealed class MonitorTests : IDisposable
     {
         string empty = NewEmptyFolder("media");
         TimeSpan settleTime = TimeSpan.FromSeconds(3);
-        Monitor monitor = new() { SettleTime = settleTime };
+        Monitor monitor = new() { SettleTime = settleTime, WatcherCreated = IgnoreEvents };
         Stopwatch stopwatch = Stopwatch.StartNew();
 
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "media")));
@@ -173,7 +176,7 @@ public sealed class MonitorTests : IDisposable
         );
         int delays = 0;
         bool existedWhileBusy = false;
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
 
         _ = await LogCapture.CaptureAsync(
@@ -288,7 +291,7 @@ public sealed class MonitorTests : IDisposable
         string media = Path.Combine(_directory, "media");
         _ = Directory.CreateDirectory(media);
         string empty = NewEmptyFolder("other");
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, Path.Combine(_directory, "other")));
         Directory.Delete(media);
@@ -322,7 +325,7 @@ public sealed class MonitorTests : IDisposable
         string file = Path.Combine(denied, "movie.mkv");
         File.WriteAllBytes(file, []);
         string empty = NewEmptyFolder("other");
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, denied));
         string target = denyFile ? file : denied;
         UnixFileMode mode = File.GetUnixFileMode(target);
@@ -367,7 +370,7 @@ public sealed class MonitorTests : IDisposable
         string file = Path.Combine(media, "movie.txt");
         File.WriteAllBytes(file, []);
         File.SetUnixFileMode(file, UnixFileMode.None);
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         monitor.OnChanged(Changed(WatcherChangeTypes.Created, media));
 
         _ = (await RunMonitorUntilAsync(monitor, _directory, () => !Directory.Exists(empty)))
@@ -392,7 +395,7 @@ public sealed class MonitorTests : IDisposable
         File.WriteAllBytes(Path.Combine(denied, "movie.txt"), []);
         UnixFileMode mode = File.GetUnixFileMode(denied);
         File.SetUnixFileMode(denied, UnixFileMode.None);
-        Monitor monitor = new() { SettleTime = TimeSpan.Zero };
+        Monitor monitor = new() { SettleTime = TimeSpan.Zero, WatcherCreated = IgnoreEvents };
         try
         {
             _ = (
@@ -533,7 +536,11 @@ public sealed class MonitorTests : IDisposable
         string? queuedDuringPass = null
     )
     {
-        Monitor monitor = new() { SettleTime = TimeSpan.FromHours(1) };
+        Monitor monitor = new()
+        {
+            SettleTime = TimeSpan.FromHours(1),
+            WatcherCreated = IgnoreEvents,
+        };
         using CancellationTokenSource cancelSource = new();
         Task<bool> monitorTask = monitor.MonitorFoldersAsync(
             monitored,
@@ -576,7 +583,11 @@ public sealed class MonitorTests : IDisposable
         string first = NewEmptyFolder("first");
         string second = NewEmptyFolder("second");
         string watched = NewEmptyFolder("watched");
-        Monitor monitor = new() { SettleTime = TimeSpan.FromHours(1) };
+        Monitor monitor = new()
+        {
+            SettleTime = TimeSpan.FromHours(1),
+            WatcherCreated = IgnoreEvents,
+        };
         using CancellationTokenSource cancelSource = new();
         Task<bool> monitorTask = monitor.MonitorFoldersAsync(
             [watched],
@@ -734,7 +745,6 @@ public sealed class MonitorTests : IDisposable
         try
         {
             ProcessFile processFile = new(file);
-            using SemaphoreSlim changed = new(0);
             using FileSystemWatcher watcher = new(Path.GetDirectoryName(file)!);
             watcher.NotifyFilter = NotifyFilters.LastWrite;
             List<string> changes = [];
@@ -744,9 +754,33 @@ public sealed class MonitorTests : IDisposable
                 {
                     changes.Add(e.Name!);
                 }
-                _ = changed.Release();
             };
             watcher.EnableRaisingEvents = true;
+
+            // Events arrive in order, so a marker's event proves that every earlier one has arrived
+            void WaitForMarker(string name)
+            {
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(file)!, name), "x");
+                _ = SpinWait
+                    .SpinUntil(
+                        () =>
+                        {
+                            lock (changes)
+                            {
+                                return changes.Contains(name);
+                            }
+                        },
+                        s_bound
+                    )
+                    .Should()
+                    .BeTrue();
+            }
+
+            WaitForMarker("before");
+            lock (changes)
+            {
+                changes.Clear();
+            }
 
             _ = (
                 await processFile.SetLastWriteTimeUtcAsync(
@@ -758,15 +792,10 @@ public sealed class MonitorTests : IDisposable
                 .Should()
                 .BeTrue();
 
-            // Events arrive in order, so the marker's event proves an earlier one would have arrived
-            string marker = Path.Combine(Path.GetDirectoryName(file)!, "marker");
-            await File.WriteAllTextAsync(marker, "x", TestContext.Current.CancellationToken);
-            _ = (await changed.WaitAsync(s_bound, TestContext.Current.CancellationToken))
-                .Should()
-                .BeTrue();
+            WaitForMarker("after");
             lock (changes)
             {
-                _ = changes.Should().OnlyContain(name => name == "marker");
+                _ = changes.Should().NotContain(Path.GetFileName(file));
             }
         }
         finally
