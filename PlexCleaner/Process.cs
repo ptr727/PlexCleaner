@@ -569,7 +569,8 @@ internal static class Process
             state,
             processName,
             failedOperation,
-            invalidReason
+            invalidReason,
+            processFile?.InvalidMedia ?? default
         );
     }
 
@@ -806,6 +807,7 @@ internal static class Process
                             State = fileResult.State,
                             FailedOperation = fileResult.FailedOperation,
                             InvalidReason = fileResult.InvalidReason,
+                            InvalidMedia = fileResult.InvalidMedia,
                         }
                     );
                 }
@@ -941,6 +943,15 @@ internal static class Process
         bool modified = false;
         foreach (ProcessResultJsonSchema.ProcessResult item in invalidResults)
         {
+            // The batch can run for hours after the verdict, so another program can replace the file
+            if (new SidecarFile(item.NewFileName).GetMediaIdentity() != item.InvalidMedia)
+            {
+                Log.Warning(
+                    "Media file changed after it was judged invalid, not registering it : {FileName}",
+                    item.NewFileName
+                );
+                continue;
+            }
             if (ignoreList.Add(item.NewFileName))
             {
                 _ = s_ignoreListAdded.Add(item.NewFileName);

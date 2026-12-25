@@ -15,6 +15,7 @@ public sealed class PostRunWriteTests : IDisposable
     private readonly string _resultsFile = Program.Options.ResultsFile;
     private readonly string _settingsFile = Program.Options.SettingsFile;
     private readonly int _threadCount = Program.Options.ThreadCount;
+    private readonly ToolsOptions1 _toolsOptions = Program.Config.ToolsOptions;
     private readonly List<(MediaTool Tool, MediaToolInfo Info)> _toolInfos =
     [
         .. Tools.GetToolFamilyList().Select(tool => (tool, tool.Info)),
@@ -41,6 +42,7 @@ public sealed class PostRunWriteTests : IDisposable
         Program.Options.ResultsFile = _resultsFile;
         Program.Options.SettingsFile = _settingsFile;
         Program.Options.ThreadCount = _threadCount;
+        Program.Config.ToolsOptions = _toolsOptions;
         _toolInfos.ForEach(item => item.Tool.Info = item.Info);
         Process.s_ignoreListWritePending = false;
         Process.s_ignoreListAdded.Clear();
@@ -58,6 +60,7 @@ public sealed class PostRunWriteTests : IDisposable
             NewFileName = fileName,
             State = state,
             InvalidReason = "Verify failed",
+            InvalidMedia = new SidecarFile(fileName).GetMediaIdentity(),
         };
 
     [Fact]
@@ -74,6 +77,43 @@ public sealed class PostRunWriteTests : IDisposable
 
         _ = result.Should().BeTrue();
         _ = Program.Config.ProcessOptions.FileIgnoreList.Should().Equal(deleted);
+    }
+
+    // The second file is processed after the verdict on the first and before the batch ends
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProcessFiles_InvalidFileReplacedInTheBatch_IsNotRegistered(bool replaced)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string first = Path.Combine(_directory, "first.mkv");
+        string second = Path.Combine(_directory, "second.mkv");
+        await File.WriteAllTextAsync(first, "old", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(second, "old", TestContext.Current.CancellationToken);
+        Program.Config.VerifyOptions.RegisterInvalidFiles = true;
+        Program.Options.ResultsFile = string.Empty;
+        Program.Options.SettingsFile = Path.Combine(_directory, "settings.json");
+        Program.Config.ToolsOptions = new ToolsOptions1
+        {
+            UseSystem = false,
+            RootRelative = false,
+            RootPath = _directory,
+        };
+        string replace = replaced ? $"printf new > \"{first}\"" : ":";
+        FakeTools.WriteScript(
+            Tools.MediaInfo.GetToolPath(),
+            $"case \"$*\" in *second.mkv*) {replace} ;; esac\nexit 1\n"
+        );
+
+        (_, bool writeFailed) = await Process.ProcessFilesAsync(
+            [first, second],
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        _ = writeFailed.Should().BeFalse();
+        string[] expected = replaced ? [second] : [first, second];
+        _ = Program.Config.ProcessOptions.FileIgnoreList.Should().BeEquivalentTo(expected);
     }
 
     [Fact]
