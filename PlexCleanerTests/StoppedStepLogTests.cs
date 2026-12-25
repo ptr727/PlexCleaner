@@ -155,6 +155,6 @@ public sealed class StoppedStepLogTests : IDisposable
         _ = LogCapture
             .Messages(failed, LogEventLevel.Error)
             .Should()
-            .ContainSingle(error => error.StartsWith(message, StringComparison.Ordinal));
+            .Contain(error => error.StartsWith(message, StringComparison.Ordinal));
     }
 }

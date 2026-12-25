@@ -33,7 +33,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 - Added a CI integration test that runs the Docker image's test commands over synthetic media and checks each file's processing result and kept tracks.
 - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. It keeps `Verified`, so a verified file is not verified again.
 - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
-- With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. The next run retries an unmarked file. A cancel, a tool run that ends without a result, or a file the media tools cannot read leaves it unmarked. Run `createsidecar` on a marked file to process it again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
+- With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. The next run retries an unmarked file. A cancel or a tool run that ends without a result leaves it unmarked. So does a file that cannot be read in full, or that the media tools cannot read. Run `createsidecar` on a marked file to process it again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
 - `PreferredAudioFormats` is best quality first by default, and `RemoveDuplicateTracks` keeps one audio track per language by that order.
   - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.
   - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
@@ -161,7 +161,7 @@ PlexCleaner is optimized for processing large media libraries efficiently. Key p
 - Sidecar files allow re-processing of the same files to be very fast as the state will be read from the sidecar vs. re-computed from the media file.
 - The sidecar maintains a hash of small parts of the media file (timestamps are unreliable), and the media file will be reprocessed when a change in the media file is detected.
 - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes or `createsidecar` recreates its sidecar. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
-- The next run retries a file instead when a cancel or a tool failure left the run unproven. It also retries a file whose rename target holds another file, and one the media tools cannot read, since its sidecar needs their output.
+- The next run retries a file instead when a cancel or a tool failure left the run unproven. It also retries a file that cannot be read in full, or whose rename target holds another file. The same goes for one the media tools cannot read, since its sidecar needs their output.
 
 **Processing Operations:**
 
