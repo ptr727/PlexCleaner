@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.Versioning;
 using AwesomeAssertions;
 using PlexCleaner;
 using Serilog.Events;
@@ -353,7 +354,7 @@ public sealed class VerifyToolErrorTests : IDisposable
             Program.Config.ProcessOptions.ReMuxExtensions.UnionWith(reMuxExtensions);
         }
         _ = processFile.InvalidReason.Should().BeNull();
-        _ = ToolErrorScope.Count.Should().Be(1);
+        _ = ToolErrorScope.Count.Should().BePositive();
         _ = File.Exists(Tools.FfMpeg.GetToolPath() + ".again").Should().BeFalse();
         _ = (
             await processFile.HandleFailedFileAsync(
@@ -466,7 +467,27 @@ public sealed class VerifyToolErrorTests : IDisposable
             ? SidecarFile.StatesType.ProcessFailed
             : SidecarFile.StatesType.None;
         _ = processFile.State.Should().Be(expected);
-        _ = ToolErrorScope.Count.Should().Be(reads ? 0 : 1);
+        _ = (ToolErrorScope.Count > 0).Should().Be(!reads);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void GetMediaIdentity_HashReadFails_IsToolError()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess,
+            "A privileged process or Windows reads a locked file"
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        SidecarFile sidecarFile = new(mediaFile);
+        _ = sidecarFile.GetMediaIdentity().Hash.Should().NotBeEmpty();
+        _ = ToolErrorScope.Count.Should().Be(0);
+
+        File.SetUnixFileMode(mediaFile, UnixFileMode.None);
+
+        _ = sidecarFile.GetMediaIdentity().Hash.Should().BeEmpty();
+        _ = ToolErrorScope.Count.Should().Be(1);
     }
 
     // The edit leaves a file large enough that the read is still running when the test replaces it

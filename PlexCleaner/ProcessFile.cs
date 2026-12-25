@@ -45,6 +45,9 @@ public class ProcessFile
     // Null until a step's first call reads what an earlier run left, a later call follows this run
     private bool? _coverArtRemains;
     private bool _containerVerified;
+
+    // A failure without a verdict was saved after a full read
+    private bool _failureRead;
     private bool? _trackFlagsDoNotStick;
 
     public ProcessFile(string mediaFile)
@@ -1131,7 +1134,13 @@ public class ProcessFile
         // Can we repair
         if (!Program.Config.VerifyOptions.AutoRepair || !Program.Config.ProcessOptions.ReMux)
         {
-            return await SetVerifyFailedAsync("Matroska structure check", killToken, stopToken);
+            // A parse error counts only after a full read
+            return await SetVerifyFailedAsync(
+                "Matroska structure check",
+                killToken,
+                stopToken,
+                alreadyRead: issue == MatroskaStructure.SeekIndexIssue.ParseError
+            );
         }
 
         // Remux to rewrite the container structure
@@ -2613,11 +2622,12 @@ public class ProcessFile
             return;
         }
 
-        // A verdict has read the file already
+        // A verdict or a saved failure has read the file already
         // After a failed in-place edit, only this comparison shows a file replaced during the read
         (long Length, string Hash) media = _sidecarFile.GetMediaIdentity();
         if (
             InvalidReason == null
+            && !_failureRead
             && (!await CanReadMediaAsync(stopToken) || _sidecarFile.GetMediaIdentity() != media)
         )
         {
@@ -2754,6 +2764,7 @@ public class ProcessFile
                     return false;
                 }
 
+                _failureRead = true;
                 _sidecarFile.State |= SidecarFile.StatesType.VerifyFailed;
                 _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
                 _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;
@@ -3528,6 +3539,7 @@ public class ProcessFile
 
         // No tier could repair the detected DTS, it stays reported as a failure, a detected issue is
         // not cleared
+        _failureRead = true;
         _sidecarFile.State |= SidecarFile.StatesType.VerifyFailed;
         _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
         _sidecarFile.State |= SidecarFile.StatesType.RepairFailed;
