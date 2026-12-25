@@ -388,7 +388,7 @@ For one-time processing, see the [Getting Started](#getting-started-) example or
 
 ### macOS
 
-- macOS x64 and Arm64 binaries are built as part of [Releases][releases-latest-link], but are not tested during CI.
+- macOS x64 and Arm64 binaries are built as part of [Releases][releases-latest-link]. CI runs the unit tests on macOS Arm64 only, and never processes media on macOS.
 - For pre-compiled binaries: Install the [.NET 11 Runtime][dotnet-download-link].
 
 ### AOT

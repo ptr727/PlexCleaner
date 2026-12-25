@@ -13,6 +13,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - Added a CI integration test that runs the Docker image's test commands over synthetic media and checks each file's processing result and kept tracks.
     - Pull requests that change the application or the image run it, and a publish waits for it to pass.
     - Its coverage reports to Codecov under the `integration` flag.
+  - Added CI unit tests on Windows x64, macOS arm64, and Linux arm64. A pull request into `main` and every publish run them.
   - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
     - When a repair or a video re-encode then rewrites the file, the file is scanned again and deinterlaced if it is interlaced. A file whose scan fails, or is skipped again, is kept and marked `ProcessFailed` rather than `Verified`.
   - The interlace scan counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.

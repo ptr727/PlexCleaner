@@ -1,0 +1,5 @@
+# This GitHub-hosted label is newer than actionlint 1.7.12.
+# Remove it once a release knows it.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04-arm
