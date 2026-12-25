@@ -46,7 +46,7 @@ public class ProcessFile
     private bool? _coverArtRemains;
     private bool _containerVerified;
 
-    // A failure without a verdict was saved after a full read
+    // This run saved VerifyFailed after a full read
     private bool _failureRead;
     private bool? _trackFlagsDoNotStick;
 
