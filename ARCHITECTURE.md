@@ -392,9 +392,9 @@ flowchart TD
   PF --> RET
 ```
 
-`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. A failing disk or a lost network share makes healthy media look damaged. So a verify that finds damage counts as a failed run when `CanReadMediaAsync()` cannot read the whole file. `HandleFailedFileAsync()` makes the same read for every invalid file before it acts on it. Outside Windows, `ProcessFilesAsync()` counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does an FfProbe verify run that exits non-zero and names no damage. So does a sidecar save that fails, or one refused because the media was replaced. `ProcessFilesAsync()` counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
+`ProcessDriver.ProcessFilesAsync()` counts the tool runs of each file that fail to launch, are cancelled, or throw, since such a run leaves the media unjudged. A failing disk or a lost network share makes healthy media look damaged. So a verify that finds damage counts as a failed run when `CanReadMediaAsync()` cannot read the whole file. `SetInvalidAsync()` makes the same read before it judges a file invalid, and before any failure state is saved. A file that cannot be read is not judged, so the next run tries it again. Outside Windows, `ProcessFilesAsync()` counts a tool run a signal terminates the same way, since that run ended before a result. A tool run that fails and reports a full disk counts too. So does an FfProbe verify run that exits non-zero and names no damage. So does a sidecar save that fails, or one refused because the media was replaced. `ProcessFilesAsync()` counts a verify run a signal terminates apart, since an external kill and a crash on corrupt media exit alike. `HandleFailedFileAsync()` keeps a file that had any such tool run as it is, so the next run tries it again. It does the same for a cancel, and for media another program replaced or removed since it was last read. It also keeps a file whose remux or rename target already held another file, since the sidecar there names that file.
 
-Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A container check, a verify, or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
+Only a verdict judged in this run counts as invalid media, held in memory as `InvalidReason` rather than as a sidecar flag. A container check, a verify, or a repair that fails judges the media. So do the media tools rejecting the file in `GetMediaPropsAsync()`, and both MkvMerge and FfMpeg failing to remux its container. A read error that clears can fail either of those once. So `CanTryAgainAsync()` reads the whole file, the step runs again, and only a second failure judges the media. A repair that fails with post-decode only timestamps is not such a verdict. Nor is a `VerifyFailed` carried in from an earlier run's sidecar. With `RegisterInvalidFiles` on, an invalid file is kept and added to `FileIgnoreList` after the run. With `DeleteInvalidFiles` on, it is deleted. Setting both fails configuration validation. A media delete that throws is logged, and the file counts as not deleted. When the sidecar delete that follows throws, it is logged, and the file still counts as deleted with `FileDeleted` set.
 
 Every other failed file is kept and takes the single terminal state `ProcessFailed`. That covers a processing failure, a policy failure such as an audio-only file, and an invalid file with neither option on. In the `process` command, `GetMediaPropsAsync()` fails a file whose sidecar holds `ProcessFailed` before any other step runs. So no later run processes it again until the media changes, or the FfProbe, MkvMerge, or MediaInfo version the sidecar records changes with `SidecarUpdateOnToolChange` on. An explicit command such as `verify`, and a plugin, still reach the file. Without a sidecar, for a file that is not MKV, or for one the media tools reject, nothing keeps the state. So the next run processes the file again. A plugin's `RepairTimestampsAsync()` that verifies clean or repairs clears `ProcessFailed`, and so does a `VerifyAndRepairAsync()` that newly sets `Verified` or repairs. A `Verified` already saved skips the verify and leaves the flag. So does the `verify` command, which saves no state.
 
@@ -404,7 +404,7 @@ After `VerifyAndRepairAsync()`, when any step from `RemoveCoverArtAsync()` onwar
 
 ### Sidecar Refresh
 
-Every step that changes the file calls `RefreshAsync()`. `RefreshAsync(newName)` adds `FileReNamed` when the path changed, then reloads the media info. `GetMediaPropsAsync()` calls `RefreshAsync(false)`, then fails a file that any tool reports as unsupported, and in the `process` command a file whose state holds `ProcessFailed`. A step that only changes the state calls `SaveStateAsync()`, which calls `RefreshAsync(false)` only with `UseSidecarFiles` on.
+Every step that changes the file calls `RefreshAsync()`. `RefreshAsync(newName)` adds `FileReNamed` when the path changed, then reloads the media info. `GetMediaPropsAsync()` calls `RefreshAsync(false)`, and once more with `true` when the media tools reject the file. It then fails a file that any tool reports as unsupported, and in the `process` command a file whose state holds `ProcessFailed`. A step that only changes the state calls `SaveStateAsync()`, which calls `RefreshAsync(false)` only with `UseSidecarFiles` on.
 
 ```mermaid
 flowchart TD
@@ -619,13 +619,15 @@ flowchart TD
   RP --> AOK
   S0["RepairMatroskaStructureAsync()"] --> S1{"Verify option on, a video track, and no VerifyFailed?"}
   S1 -->|no| AOK
-  S1 -->|yes| S2{"MatroskaStructureValid(): seek index usable?"}
+  S1 -->|yes| S2{"GetSeekIndexIssueAsync(): seek index usable? One that does not parse is parsed again after the whole file reads"}
+  S2 -->|"file cannot be read"| RXF
   S2 -->|yes| AOK
   S2 -->|no| S3{"AutoRepair and ReMux options on?"}
   S3 -->|no| VF
   S3 -->|yes| S4["Convert.ReMuxToMkvAsync(), sets ReMuxed, RefreshAsync()"]
   S4 -->|fail| RXF
-  S4 --> S5{"MatroskaStructureValid()"}
+  S4 --> S5{"GetSeekIndexIssueAsync()"}
+  S5 -->|"file cannot be read"| RXF
   S5 -->|no| VF
   S5 -->|yes| AOK
 ```
@@ -871,6 +873,7 @@ flowchart TD
   TE --> FAIL
   C1 -->|no| NS{"A signal ended a verify?"}
   NS -->|yes| FAIL
+  NS -->|"no, but the file cannot be read in full"| FAIL
   NS -->|no| NF["Set VerifyFailed, clear Verified and Repaired, save state, fail"]
   C1 -->|yes| C2{"Result was TimestampOnly?"}
   C2 -->|yes| T0["RepairTimestampsAndSetStateAsync(): GetPacketAnalysisAsync()"]
@@ -919,7 +922,7 @@ flowchart TD
   RC -->|no| RS["SetRepairedStateAsync(): set Repaired, and Verified unless the interlace scan was skipped, clear VerifyFailed, RepairFailed, PostDecodeTimestamps and ProcessFailed, RefreshAsync()"]
   RS --> RB["VerifyBitrateAsync() again after a re-encode, clear Verified when a tool error ended the bitrate analysis, save state"]
   RB --> OK
-  RF{"Cancelled, a tool run during the repair failed to launch, threw, or was ended by a signal, or a signal ended a verify?"} -->|yes| FAIL
+  RF{"Cancelled, a tool run during the repair failed to launch, threw, or was ended by a signal, a signal ended a verify, or the file cannot be read in full?"} -->|yes| FAIL
   RF -->|no| RFF["Set VerifyFailed and RepairFailed, clear Verified and Repaired, set PostDecodeTimestamps after a remux-only ladder, save state, fail"]
 ```
 

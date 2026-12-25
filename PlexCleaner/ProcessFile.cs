@@ -66,7 +66,16 @@ public class ProcessFile
 
     public bool Modified => ChangeCount > 0;
 
-    private void SetInvalid(string reason) => InvalidReason ??= reason;
+    // Call before saving a failure state, so the next run tries a file again that does not read
+    private async Task<bool> SetInvalidAsync(string reason, CancellationToken stopToken)
+    {
+        if (!await CanReadMediaAsync(stopToken))
+        {
+            return false;
+        }
+        InvalidReason ??= reason;
+        return true;
+    }
 
     public bool DeleteMismatchedSidecarFile()
     {
@@ -259,19 +268,13 @@ public class ProcessFile
         }
 
         // ReMux the file, use the new filename
-        (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
-            FileInfo.FullName,
-            languageProps: null,
-            LogMediaReplaced,
+        (bool success, string outputName) = await ReMuxOrSetInvalidAsync(
+            null,
             killToken,
             stopToken
         );
         if (!success)
         {
-            if (rejected)
-            {
-                SetInvalid("Remux failed");
-            }
             return false;
         }
 
@@ -321,19 +324,13 @@ public class ProcessFile
         );
 
         // ReMux the file, use the new filename
-        (bool success, string outputName, bool rejected) = await Convert.ReMuxToMkvRejectedAsync(
-            FileInfo.FullName,
+        (bool success, string outputName) = await ReMuxOrSetInvalidAsync(
             MkvMergeProps,
-            LogMediaReplaced,
             killToken,
             stopToken
         );
         if (!success)
         {
-            if (rejected)
-            {
-                SetInvalid("Remux failed");
-            }
             return false;
         }
 
@@ -342,6 +339,33 @@ public class ProcessFile
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
         return await RefreshAsync(outputName, killToken, stopToken);
+    }
+
+    private async Task<(bool Success, string OutputName)> ReMuxOrSetInvalidAsync(
+        MediaProps? languageProps,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        (bool success, string outputName, bool rejected) = await ReMuxAsync();
+        if (rejected && await CanTryAgainAsync("Remux", stopToken))
+        {
+            (success, outputName, rejected) = await ReMuxAsync();
+            if (rejected)
+            {
+                _ = await SetInvalidAsync("Remux failed", stopToken);
+            }
+        }
+        return (success, outputName);
+
+        Task<(bool Success, string OutputName, bool Rejected)> ReMuxAsync() =>
+            Convert.ReMuxToMkvRejectedAsync(
+                FileInfo.FullName,
+                languageProps,
+                LogMediaReplaced,
+                killToken,
+                stopToken
+            );
     }
 
     public bool HasMetadataErrors() =>
@@ -591,6 +615,11 @@ public class ProcessFile
         CancellationToken stopToken
     )
     {
+        if (!await SetInvalidAsync("Verify failed", stopToken))
+        {
+            return false;
+        }
+
         // Mark verify failed so the file is reported
         Log.Error(
             "Verification failed, marking as VerifyFailed : {Operation} : {FileName}",
@@ -600,7 +629,6 @@ public class ProcessFile
         _sidecarFile.State |= SidecarFile.StatesType.VerifyFailed;
         _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
         _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;
-        SetInvalid("Verify failed");
 
         // Only an MKV file has a sidecar
         if (SidecarFile.IsMkvFile(FileInfo))
@@ -1083,8 +1111,11 @@ public class ProcessFile
         }
 
         // Read-only structural check
-        (bool valid, MatroskaStructure.SeekIndexIssue issue) = MatroskaStructureValid();
-        if (valid)
+        if (await GetSeekIndexIssueAsync(stopToken) is not { } issue)
+        {
+            return false;
+        }
+        if (issue == MatroskaStructure.SeekIndexIssue.None)
         {
             // Seek index is usable, do not remux valid files
             return true;
@@ -1122,17 +1153,26 @@ public class ProcessFile
         }
 
         // Stop if the remux did not fix the structure, else monitor mode loops
-        return MatroskaStructureValid().Valid
-            || await SetVerifyFailedAsync("Matroska structure remux", killToken, stopToken);
+        return await GetSeekIndexIssueAsync(stopToken) is { } remaining
+            && (
+                remaining == MatroskaStructure.SeekIndexIssue.None
+                || await SetVerifyFailedAsync("Matroska structure remux", killToken, stopToken)
+            );
     }
 
-    private (bool Valid, MatroskaStructure.SeekIndexIssue Issue) MatroskaStructureValid()
+    // A read error looks like a structure that does not parse
+    // Returns null when the file cannot be read
+    private async Task<MatroskaStructure.SeekIndexIssue?> GetSeekIndexIssueAsync(
+        CancellationToken stopToken
+    )
     {
-        // Read-only logical validation of the Matroska seek index
         MatroskaStructure.SeekIndexIssue issue = MatroskaStructure.GetSeekIndexIssue(
             FileInfo.FullName
         );
-        return (issue == MatroskaStructure.SeekIndexIssue.None, issue);
+        return issue != MatroskaStructure.SeekIndexIssue.ParseError ? issue
+            : await CanReadMediaAsync(stopToken)
+                ? MatroskaStructure.GetSeekIndexIssue(FileInfo.FullName)
+            : null;
     }
 
     public bool AnyTags() =>
@@ -2441,11 +2481,6 @@ public class ProcessFile
         {
             return false;
         }
-        // The read can take minutes, so the check for replaced media comes after it
-        if (InvalidReason != null)
-        {
-            _ = await CanReadMediaAsync(stopToken);
-        }
         string? keepReason = KeepFailedFileReason(stopToken);
         if (keepReason != null)
         {
@@ -2502,6 +2537,22 @@ public class ProcessFile
             ToolErrorScope.Record();
             return false;
         }
+    }
+
+    // A read error that clears fails a step once, so only a step that fails again judges the media
+    // The read can take minutes, so the check for replaced media comes after it
+    private async Task<bool> CanTryAgainAsync(string operation, CancellationToken stopToken)
+    {
+        if (!await CanReadMediaAsync(stopToken) || KeepFailedFileReason(stopToken) != null)
+        {
+            return false;
+        }
+        Log.Information(
+            "Trying again to confirm the failure : {Operation:l} : {FileName}",
+            operation,
+            FileInfo.FullName
+        );
+        return true;
     }
 
     // Damage shows in every run, and a read error that clears does not
@@ -2657,9 +2708,12 @@ public class ProcessFile
             }
 
             // A VerifyFailed carried in from an earlier run returns no verdict from this run
-            if (canRepair || _lastVerifyResult == VerifyResult.SubtitleError)
+            if (
+                (canRepair || _lastVerifyResult == VerifyResult.SubtitleError)
+                && !await SetInvalidAsync("Verify failed", stopToken)
+            )
             {
-                SetInvalid("Verify failed");
+                return false;
             }
 
             // Set VerifyFailed state if not already set
@@ -2706,7 +2760,10 @@ public class ProcessFile
             }
 
             // Repair failed and verify failed state
-            SetInvalid("Repair failed");
+            if (!await SetInvalidAsync("Repair failed", stopToken))
+            {
+                return false;
+            }
             _sidecarFile.State |= SidecarFile.StatesType.VerifyFailed;
             _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
             _sidecarFile.State |= SidecarFile.StatesType.RepairFailed;
@@ -3420,6 +3477,19 @@ public class ProcessFile
             return false;
         }
 
+        // A post-decode only DTS is a kept failure, not a verdict of invalid media
+        if (
+            !await (
+                postDecodeOnly
+                || _sidecarFile.State.HasFlag(SidecarFile.StatesType.PostDecodeTimestamps)
+                    ? CanReadMediaAsync(stopToken)
+                    : SetInvalidAsync("Repair failed", stopToken)
+            )
+        )
+        {
+            return false;
+        }
+
         // No tier could repair the detected DTS, it stays reported as a failure, a detected issue is
         // not cleared
         _sidecarFile.State |= SidecarFile.StatesType.VerifyFailed;
@@ -3430,12 +3500,6 @@ public class ProcessFile
         if (postDecodeOnly)
         {
             _sidecarFile.State |= SidecarFile.StatesType.PostDecodeTimestamps;
-        }
-
-        // A post-decode only DTS is a kept failure, not a verdict of invalid media
-        if (!_sidecarFile.State.HasFlag(SidecarFile.StatesType.PostDecodeTimestamps))
-        {
-            SetInvalid("Repair failed");
         }
         _ = await SaveStateAsync(killToken, stopToken);
         return false;
@@ -3791,18 +3855,24 @@ public class ProcessFile
         // Only MKV files in production use
         Debug.Assert(SidecarFile.IsMkvFile(FileInfo));
 
-        // Get media info, without a sidecar only the media tools can fail
-        if (!await RefreshAsync(false, killToken, stopToken))
+        // Get media info
+        bool refreshed = await RefreshAsync(false, killToken, stopToken);
+        if (!refreshed && ToolsRejected() && await CanTryAgainAsync("Media tools", stopToken))
+        {
+            // Update a sidecar that the first try read, else its old media info reads as replaced media
+            refreshed = await RefreshAsync(true, killToken, stopToken);
+            if (!refreshed && ToolsRejected())
+            {
+                _ = await SetInvalidAsync("Media tools rejected the file", stopToken);
+            }
+        }
+        if (!refreshed)
         {
             Log.Logger.LogErrorUnlessStopped(
                 "Failed to get media tool info : {FileName}",
                 FileInfo.FullName,
                 stopToken
             );
-            if (!Program.Config.ProcessOptions.UseSidecarFiles || _sidecarFile.ToolInfoFailed)
-            {
-                SetInvalid("Media tools rejected the file");
-            }
             return false;
         }
 
@@ -3837,6 +3907,10 @@ public class ProcessFile
 
         // Done
         return true;
+
+        // Without a sidecar only the media tools can fail
+        bool ToolsRejected() =>
+            !Program.Config.ProcessOptions.UseSidecarFiles || _sidecarFile.ToolInfoFailed;
     }
 
     internal async Task<BitrateInfo?> GetBitrateInfoAsync(
