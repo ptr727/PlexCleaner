@@ -207,7 +207,7 @@ Choose an installation method based on your platform and requirements:
   - Best for: Users who prefer native binaries over Docker.
 
 - **[macOS](#macos)**: Limited support.
-  - ⚠️ Binaries built but not tested in CI.
+  - ⚠️ CI runs only the unit tests, and only on Arm64.
   - ⚠️ Manual tool installation required.
 
 PlexCleaner exits with an error at startup when an installed tool is older than its minimum version. The minimum versions are:
