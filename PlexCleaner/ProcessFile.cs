@@ -67,9 +67,13 @@ public class ProcessFile
     public bool Modified => ChangeCount > 0;
 
     // Call before saving a failure state, so the next run tries a file again that does not read
-    private async Task<bool> SetInvalidAsync(string reason, CancellationToken stopToken)
+    private async Task<bool> SetInvalidAsync(
+        string reason,
+        CancellationToken stopToken,
+        bool alreadyRead = false
+    )
     {
-        if (!await CanReadMediaAsync(stopToken))
+        if (!alreadyRead && !await CanReadMediaAsync(stopToken))
         {
             return false;
         }
@@ -612,10 +616,11 @@ public class ProcessFile
     private async Task<bool> SetVerifyFailedAsync(
         string operation,
         CancellationToken killToken,
-        CancellationToken stopToken
+        CancellationToken stopToken,
+        bool alreadyRead = false
     )
     {
-        if (!await SetInvalidAsync("Verify failed", stopToken))
+        if (!await SetInvalidAsync("Verify failed", stopToken, alreadyRead))
         {
             return false;
         }
@@ -2384,7 +2389,12 @@ public class ProcessFile
             verifyResult == VerifyResult.ContainerError
             && ToolErrorScope.SignalCount == 0
             && !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
-            ? await SetVerifyFailedAsync("container damage", killToken, stopToken)
+            ? await SetVerifyFailedAsync(
+                "container damage",
+                killToken,
+                stopToken,
+                alreadyRead: true
+            )
             : _containerVerified;
     }
 
@@ -2575,13 +2585,13 @@ public class ProcessFile
         return IsDamage(secondResult) && !await CanReadMediaAsync(stopToken)
             ? VerifyResult.ToolError
             : secondResult;
-
-        static bool IsDamage(VerifyResult verifyResult) =>
-            verifyResult
-                is VerifyResult.ContainerError
-                    or VerifyResult.SubtitleError
-                    or VerifyResult.DecodeError;
     }
+
+    private static bool IsDamage(VerifyResult verifyResult) =>
+        verifyResult
+            is VerifyResult.ContainerError
+                or VerifyResult.SubtitleError
+                or VerifyResult.DecodeError;
 
     private async Task SetProcessFailedAsync(
         string failedOperation,
@@ -2598,6 +2608,17 @@ public class ProcessFile
             Log.Information(
                 "Keeping failed file : {Reason:l} : {FileName}",
                 failedOperation,
+                FileInfo.FullName
+            );
+            return;
+        }
+
+        // A verdict has read the file already
+        if (InvalidReason == null && !await CanReadMediaAsync(stopToken))
+        {
+            Log.Information(
+                "Keeping failed file : {Reason:l} : {FileName}",
+                KeepFailedFileReason(stopToken),
                 FileInfo.FullName
             );
             return;
@@ -2708,17 +2729,26 @@ public class ProcessFile
             }
 
             // A VerifyFailed carried in from an earlier run returns no verdict from this run
-            if (
-                (canRepair || _lastVerifyResult == VerifyResult.SubtitleError)
-                && !await SetInvalidAsync("Verify failed", stopToken)
-            )
-            {
-                return false;
-            }
-
             // Set VerifyFailed state if not already set
             if (!_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed))
             {
+                // A track count mismatch fails the file without a verdict
+                bool judged = canRepair || _lastVerifyResult == VerifyResult.SubtitleError;
+                if (
+                    !await (
+                        judged
+                            ? SetInvalidAsync(
+                                "Verify failed",
+                                stopToken,
+                                alreadyRead: IsDamage(_lastVerifyResult)
+                            )
+                            : CanReadMediaAsync(stopToken)
+                    )
+                )
+                {
+                    return false;
+                }
+
                 _sidecarFile.State |= SidecarFile.StatesType.VerifyFailed;
                 _sidecarFile.State &= ~SidecarFile.StatesType.Verified;
                 _sidecarFile.State &= ~SidecarFile.StatesType.Repaired;

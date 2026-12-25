@@ -371,15 +371,30 @@ public sealed class VerifyToolErrorTests : IDisposable
 
     // A read error that clears fails a tool once
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task GetMediaProps_ToolFailsOnce_GivesNoVerdict(bool useSidecarFiles)
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task GetMediaProps_ToolFailsOnce_GivesNoVerdict(
+        bool useSidecarFiles,
+        bool outdatedSidecar
+    )
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         Program.Config.ProcessOptions.UseSidecarFiles = useSidecarFiles;
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
-        File.Delete(SidecarFile.GetSidecarName(mediaFile));
+        if (outdatedSidecar)
+        {
+            await File.AppendAllTextAsync(
+                mediaFile,
+                "changed",
+                TestContext.Current.CancellationToken
+            );
+        }
+        else
+        {
+            File.Delete(SidecarFile.GetSidecarName(mediaFile));
+        }
         FakeTools.WriteSampleToolData(_directory);
         FakeTools.WriteScript(
             Tools.MediaInfo.GetToolPath(),
@@ -397,8 +412,61 @@ public sealed class VerifyToolErrorTests : IDisposable
             .BeTrue();
 
         _ = processFile.InvalidReason.Should().BeNull();
+        _ = ToolErrorScope.Count.Should().Be(0);
         _ = processFile.MediaInfoProps.Video.Should().NotBeEmpty();
         _ = File.Exists(SidecarFile.GetSidecarName(mediaFile)).Should().Be(useSidecarFiles);
+    }
+
+    // A step that fails without a verdict saves no state for a file that does not read
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HandleFailedFile_NoVerdict_MarksOnlyAFileThatReads(bool reads)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The unreadable file is in /proc");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        // Only a failed in-place edit keeps an unreadable file from reading as replaced media
+        processFile.MkvMergeProps.Video[0].Title = "title";
+        processFile.MkvMergeProps.Video[0].HasTags = true;
+        FakeTools.WriteScript(
+            Tools.MkvPropEdit.GetToolPath(),
+            (reads ? "" : $"ln -sf /proc/self/mem \"{mediaFile}\"\n") + "exit 2\n"
+        );
+        _ = (
+            await processFile.RemoveTagsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken,
+                ignoreConfig: true
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                MediaTool.OperationName(nameof(ProcessFile.RemoveTagsAsync)),
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        SidecarFile.StatesType expected = reads
+            ? SidecarFile.StatesType.ProcessFailed
+            : SidecarFile.StatesType.None;
+        _ = processFile.State.Should().Be(expected);
+        _ = ToolErrorScope.Count.Should().Be(reads ? 0 : 1);
     }
 
     // The first remux fails in both tools, and the second decides
