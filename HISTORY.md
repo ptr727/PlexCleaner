@@ -33,6 +33,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - With `UseSidecarFiles` on, a file that fails while another program replaces it is processed again on the next run too. The new file could be marked `ProcessFailed` unread before, and later runs then skipped it.
     - A step that rewrites the file, such as a remux, a re-encode, or a repair, keeps a file that replaced the original. The output made from the old file overwrote the new one before.
     - `DeleteInvalidFiles` keeps a file that replaced the one judged invalid, with `UseSidecarFiles` off too. The new file could be deleted unread before.
+    - `RegisterInvalidFiles` does not add a file that another program replaced after the verdict. The new file was added by name before, and later runs never processed it.
     - `RestoreFileTimestamp` does not write the old timestamp to a file that replaced the original.
     - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
     - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
