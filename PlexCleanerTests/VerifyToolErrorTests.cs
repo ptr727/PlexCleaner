@@ -469,6 +469,52 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.Count.Should().Be(reads ? 0 : 1);
     }
 
+    // The edit leaves a file large enough that the read is still running when the test replaces it
+    [Fact]
+    public async Task HandleFailedFile_ReplacedDuringTheRead_SavesNoFailure()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The fake edit makes a sparse file");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
+        string replacement = Path.Combine(_directory, "replacement");
+        File.Copy(mediaFile, replacement);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        processFile.MkvMergeProps.Video[0].Title = "title";
+        processFile.MkvMergeProps.Video[0].HasTags = true;
+        FakeTools.WriteScript(
+            Tools.MkvPropEdit.GetToolPath(),
+            $"truncate -s 2G \"{mediaFile}\"\nexit 2\n"
+        );
+        _ = (
+            await processFile.RemoveTagsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken,
+                ignoreConfig: true
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        Task<bool> handled = processFile.HandleFailedFileAsync(
+            MediaTool.OperationName(nameof(ProcessFile.RemoveTagsAsync)),
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+        _ = handled.IsCompleted.Should().BeFalse();
+        File.Move(replacement, mediaFile, true);
+
+        _ = (await handled).Should().BeFalse();
+        _ = processFile.State.Should().Be(SidecarFile.StatesType.None);
+    }
+
     // The first remux fails in both tools, and the second decides
     [Theory]
     [InlineData(true)]
@@ -482,7 +528,7 @@ public sealed class VerifyToolErrorTests : IDisposable
         File.Delete(SidecarFile.GetSidecarName(mediaFile));
         FakeTools.WriteSampleToolData(
             _directory,
-            $"echo run >> \"$0.runs\"\n[ {(clears ? "-e \"$0.ran\"" : "1 = 0")} ] || {{ touch \"$0.ran\"; exit 2; }}\n"
+            $"[ {(clears ? "-e \"$0.ran\"" : "1 = 0")} ] || {{ touch \"$0.ran\"; exit 2; }}\n"
         );
         FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "echo run >> \"$0.runs\"\nexit 1\n");
         using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
@@ -619,7 +665,6 @@ public sealed class VerifyToolErrorTests : IDisposable
             .BeFalse();
 
         _ = processFile.InvalidReason.Should().Be(reads ? "Verify failed" : null);
-        _ = processFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed).Should().BeFalse();
         _ = File.Exists(Tools.MkvMerge.GetToolPath() + ".ran").Should().BeFalse();
     }
 

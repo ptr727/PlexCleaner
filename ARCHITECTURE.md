@@ -381,7 +381,7 @@ flowchart TD
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])
-  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows, a sidecar save that failed, or another program replaced the media?"}
+  G5 -->|no| HF{"HandleFailedFileAsync(): state already ProcessFailed, cancelled, a rename target held another file, or a tool run for the file failed to launch, threw, reported a full disk, or was killed by a signal outside Windows, a file that could not be read in full, a sidecar save that failed, or another program replaced the media?"}
   HF -->|"yes, keep the file as it is"| RET
   HF -->|no| HI{"Judged invalid in this run?"}
   HI -->|"yes, RegisterInvalidFiles on"| RET
@@ -568,7 +568,7 @@ flowchart TD
 
 ### Metadata and Structure Repair
 
-`RepairMetadataErrorsAsync()` repairs the errors the media tools flagged while parsing. `SetVerifyFailedAsync()` sets `VerifyFailed`, clears `Verified` and `Repaired`, and fails the file, which stops later runs from retrying the repair until its media changes. An FfProbe, MkvMerge, or MediaInfo version change with `SidecarUpdateOnToolChange` on clears `VerifyFailed` and `ProcessFailed`. A later run then retries the repair of a file not deleted or registered.
+`RepairMetadataErrorsAsync()` repairs the errors the media tools flagged while parsing. `SetVerifyFailedAsync()` fails the file. Where the file can be read in full, it also sets `VerifyFailed` and clears `Verified` and `Repaired`. That stops later runs from retrying the repair until its media changes. An FfProbe, MkvMerge, or MediaInfo version change with `SidecarUpdateOnToolChange` on clears `VerifyFailed` and `ProcessFailed`. A later run then retries the repair of a file not deleted or registered.
 
 ```mermaid
 flowchart TD

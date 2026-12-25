@@ -106,7 +106,7 @@ public class SidecarFile
     // Call before a tool reads the media, so a file that replaces it during the read is detected
     public void RecordMediaRead() => _mediaRead = GetMediaIdentity();
 
-    private (long Length, string Hash) GetMediaIdentity()
+    public (long Length, string Hash) GetMediaIdentity()
     {
         _mediaFileInfo.Refresh();
         return _mediaFileInfo.Exists ? (_mediaFileInfo.Length, ComputeHash()) : (0, string.Empty);

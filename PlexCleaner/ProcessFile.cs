@@ -2614,11 +2614,16 @@ public class ProcessFile
         }
 
         // A verdict has read the file already
-        if (InvalidReason == null && !await CanReadMediaAsync(stopToken))
+        // After a failed in-place edit, only this comparison shows a file replaced during the read
+        (long Length, string Hash) media = _sidecarFile.GetMediaIdentity();
+        if (
+            InvalidReason == null
+            && (!await CanReadMediaAsync(stopToken) || _sidecarFile.GetMediaIdentity() != media)
+        )
         {
             Log.Information(
                 "Keeping failed file : {Reason:l} : {FileName}",
-                KeepFailedFileReason(stopToken),
+                KeepFailedFileReason(stopToken) ?? "Media changed",
                 FileInfo.FullName
             );
             return;
