@@ -226,7 +226,7 @@ A version with a release prefix, a HandBrake nightly (by branch or build date), 
 
 - Builds are published on [Docker Hub][docker-hub-link].
 - `ptr727/plexcleaner:latest` is based on [Ubuntu][ubuntu-hub-link] (`ubuntu:rolling`) built from the `main` branch.
-- `ptr727/plexcleaner:develop` is based on [Ubuntu][ubuntu-hub-link] (`ubuntu:rolling`) built from the `develop` branch, for `linux/amd64` only.
+- `ptr727/plexcleaner:develop` is based on [Ubuntu][ubuntu-hub-link] (`ubuntu:rolling`) built from the `develop` branch.
 - The `main` Docker image is rebuilt weekly on the latest `ubuntu:rolling` base image, and each new `main` version also publishes a GitHub Release. Either branch publishes on demand, and `develop` publishes only then. Pull requests are smoke-tested only and do not publish.
 - The container has all the prerequisite 3rd party tools pre-installed.
 

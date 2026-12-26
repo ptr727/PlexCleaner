@@ -180,7 +180,8 @@ runs, calling the hub's `validate-task.yml` by pin. The `smoke-build` job runs t
 job builds the image from the pull request tree and runs its test commands under coverage only when
 `integration` changed, or on dispatch. A workflow-only pull request, or a docs-only one that leaves `ARCHITECTURE.md`
 alone, therefore validates without either. One aggregator job, the ruleset-bound required check, gates the merge and passes a skipped smoke build
-or integration run.
+or integration run. The `test-platforms` job runs the unit tests on Windows x64, macOS arm64, and Linux arm64. It
+is main-only, so it runs on a pull request into `main` or a dispatch, and a pull request into `develop` skips it.
 
 On a `pull_request` event the entry workflow and its hub pins come from the pull request's merge commit. A
 pull request that edits CI therefore tests its own definition. The publisher calls the same hub validator
@@ -197,8 +198,8 @@ GitHub release. A target attaches release files only through the `release-asset-
 the tag-the-commit + create-the-release logic names no build job and is reusable as-is. The executable target
 publishes the multi-runtime `PlexCleaner.7z` through the seam, named for the project file this repo passes as
 `dotnet_publish_project`. The Docker target pushes tags straight to Docker Hub (`latest` for main, `develop` for
-develop, plus `:SemVer2`) and attaches no asset. A `main` image is `linux/amd64` and `linux/arm64`, and a
-`develop` image is `linux/amd64` only. The Docker Hub repository overview is a trimmed
+develop, plus `:SemVer2`) and attaches no asset. Every published image is `linux/amd64` and
+`linux/arm64`. The Docker Hub repository overview is a trimmed
 [`Docker/README.md`](./Docker/README.md). Its own `publish-docker-readme` job reaches the hub's
 `publish-docker-readme-task`, so the overview publishes once per release rather than once per image build. The
 task gates itself on `main`, since Docker Hub does not read the GitHub README and the overview has no
@@ -258,7 +259,7 @@ flowchart TD
     SK --> A
     I --> A
     ISK --> A
-    A{"Aggregator job, if: always()<br/>changes + validate succeeded,<br/>smoke-build + integration succeeded or skipped?"}:::gate
+    A{"Aggregator job, if: always()<br/>changes + validate succeeded,<br/>smoke-build + integration succeeded or skipped,<br/>test-platforms succeeded, or skipped off the way to main?"}:::gate
     A -- "yes" --> G(["pull_request: Check pull request workflow status job<br/>passes, merge unblocked<br/>dispatch: Check workflow status job passes,<br/>no required context posted"]):::pub
     A -- "no" --> R(["pull_request: required check fails, merge blocked<br/>dispatch: run fails"]):::stop
     classDef trig fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
@@ -281,7 +282,9 @@ flowchart TD
     PG -- "publish == true" --> VAL
     PG -- "publish == true" --> INT
     INT["Integration coverage job<br/>checks out github.sha<br/>test.sh under dotnet-coverage, results checked"] --> VG
-    VAL["Validate job<br/>hub validate-task.yml @pin<br/>checks out github.sha"] --> VG{"validate + integration succeeded?"}:::gate
+    PG -- "publish == true" --> TP
+    TP["Test platforms job<br/>Windows x64, macOS arm64, Linux arm64"] --> VG
+    VAL["Validate job<br/>hub validate-task.yml @pin<br/>checks out github.sha"] --> VG{"validate + integration<br/>+ test-platforms succeeded?"}:::gate
     VG -- "failed" --> VFAIL(["publish + readme skipped"]):::stop
     VG -- "ok" --> BRT
     subgraph BRT ["hub build-release-task.yml (github: true, dockerhub: true, smoke: false)"]
@@ -291,7 +294,7 @@ flowchart TD
         VR -- "ok" --> BE
         BE["Publish .NET project job<br/>hub dotnet-publish default<br/>RID matrix: win-x64, linux-x64,<br/>linux-musl-x64, linux-arm, linux-arm64,<br/>osx-x64, osx-arm64 -> PlexCleaner.7z<br/>release-asset-&lt;branch&gt;-dotnet-publish"]
         BE --> BD
-        BD["Build Docker image job<br/>hub build-docker-task<br/>main: linux/amd64 + linux/arm64<br/>develop: linux/amd64<br/>tags: latest|develop + :SemVer2<br/>skipped if any earlier build failed"]
+        BD["Build Docker image job<br/>hub build-docker-task<br/>linux/amd64 + linux/arm64<br/>tags: latest|develop + :SemVer2<br/>skipped if any earlier build failed"]
         BD --> DH[("Docker Hub push<br/>ptr727/plexcleaner<br/>latest|develop + :SemVer2")]:::pub
         BE --> GR
         BD --> GR
@@ -377,7 +380,10 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   HISTORY), `actionlint`, `editorconfig-checker`, and shellcheck plus shfmt. It runs `ruff` and `mypy` over
   the `RegressionTests` Python tooling, and that directory's unittest suite under coverage. The prose gate
   runs on pull requests, and the repo gate always runs. These cover the checks the editor and the Husky hook
-  run. *Prevents a pull request merging with no validation.*
+  run. The repo adds one main-only validator job, `test-platforms`, which runs the unit tests on Windows x64, macOS
+  arm64, and Linux arm64. Its condition is `github.event_name == 'workflow_dispatch' || github.base_ref == 'main'`,
+  so a pull request into `develop` tests on Linux x64 alone. Every publish runs it, from `develop` as well as `main`.
+  *Prevents a pull request merging with no validation, and a platform-only break reaching a release.*
 - **D1.3 Smoke never publishes and never uploads.** Output: a smoke build compiles/packs both targets but
   makes no GitHub release, no Docker push, no artifact upload. Every publish step is gated `!smoke`. The
   Docker Hub login is **not** gated: smoke logs in too, for higher pull/cache-read rate limits, so it does
@@ -390,9 +396,10 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   *Implication: a hub-pin bump is not smoke-built on its pull request. The validator still runs actionlint
   on it, and a `workflow_dispatch` of CI on the branch it targets, after it merges, smoke-builds the new pin.*
 - **D1.5 One required aggregator gates merge.** Output: a single aggregator job runs under `if: always()`
-  and `needs:` `changes`, `validate`, `smoke-build`, and `integration`. It must **succeed**, not merely "not
-  fail". It requires `changes` and `validate` to succeed, passes a skipped `smoke-build` or `integration`, and
-  blocks on failure or cancellation. Its name is ruleset-bound (D6.2) and must not be renamed. An expression
+  and `needs:` `changes`, `validate`, `smoke-build`, `integration`, and `test-platforms`. It must **succeed**, not
+  merely "not fail". It requires `changes` and `validate` to succeed, passes a skipped `smoke-build` or `integration`,
+  and blocks on failure or cancellation. It passes a skipped `test-platforms` only on a pull request into `develop`.
+  On a dispatch, and on a pull request into `main`, it requires that job to succeed. Its name is ruleset-bound (D6.2) and must not be renamed. An expression
   `name:` yields that name only on a `pull_request` run, so a dispatch run cannot post the required context.
   Its workflow triggers on `pull_request`, since a gate with no such trigger never runs the validator's
   pull-request-only steps, the prose gate among them.
@@ -481,8 +488,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D4.4 Release contents and flag.** Output: each release is a tag on the built commit plus the auto source
   zip, README, and LICENSE, with the multi-runtime `PlexCleaner.7z` attached via the `release-asset-*` seam.
   The GitHub-release `prerelease` boolean is `inputs.branch != 'main'`. The Docker target attaches no asset;
-  it pushes `latest`/`develop` + `:SemVer2` tags to Docker Hub, multi-arch from `main` and `linux/amd64` only
-  from `develop`.
+  it pushes `latest`/`develop` + `:SemVer2` tags to Docker Hub, multi-arch from
+  either branch.
 - **D4.5 No-op republish.** Input: a weekly re-run whose version is unchanged (no new commits). Output: the
   release-create step is skipped when the tag already exists (refreshed only on `workflow_dispatch`), while
   the Docker push still runs - re-pushing the same tags refreshes the base image. The paired transfer-artifact
@@ -507,8 +514,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   nothing publishes. `github-release` needs both builds, so a failed build skips it (no tag, no release). The
   Docker push is the terminal registry push, so `build-docker` needs the publish jobs before it. It guards with
   `!failure() && !cancelled()`, so a failed build skips it (no image, no push). A target skipped by its own
-  `enable_*: false` does not skip it. `publish` needs `validate` and `integration` to succeed, so a failed
-  integration run publishes nothing (D1.7). `publish-docker-readme` needs `publish`, so a failed release never
+  `enable_*: false` does not skip it. `publish` needs `validate`, `integration`, and `test-platforms` to
+  succeed, so a failed integration run or platform test publishes nothing (D1.2, D1.7). `publish-docker-readme` needs `publish`, so a failed release never
   refreshes the overview. *Prevents a half-published release set. That is an image without the executable, a
   tag without the image, or an overview advertising a release that never shipped.*
 
@@ -631,8 +638,9 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
   floor the `dotnet-codestyle` testing guidance defines. The validator's `lint` job runs CSharpier,
   `dotnet format style`, markdownlint, cspell on README/HISTORY, actionlint, editorconfig-checker,
   shellcheck, shfmt, ruff, and mypy. The aggregator runs under `if: always()` and `needs:` `changes`, `validate`,
-  `smoke-build`, and `integration`. It passes a skipped `smoke-build` or `integration` and blocks on failure or
-  cancellation. The `changes` job's `integration` entry lists every `release` path. The `integration` job
+  `smoke-build`, `integration`, and `test-platforms`. It passes a skipped `smoke-build` or `integration` and blocks on
+  failure or cancellation. It passes a skipped `test-platforms` only where `github.base_ref` is not `main` and the
+  event is not a dispatch. The `changes` job's `integration` entry lists every `release` path. The `integration` job
   `needs:` `changes`, runs only on an `integration` change or a dispatch, and calls
   `./.github/actions/integration-coverage` with `CODECOV_TOKEN`. That action uploads with `flags: integration`
   and `disable_search: true`, and `.codecov.yml` declares `integration` with `carryforward: true`.
@@ -653,7 +661,7 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
   `publish-docker-readme` job passes `repositories: '["ptr727/plexcleaner"]'` and the task self-gates to
   `main`.
   The `integration` job gates on `needs.plan.outputs.publish == 'true'` and checks out `github.sha`. The
-  `publish` job also needs `validate` and `integration` to succeed.
+  `publish` job also needs `validate`, `integration`, and `test-platforms` to succeed.
 - **D5:** every upload sets `retention-days: 1`; the release job collects `release-asset-<branch>-*` by
   pattern and deletes those same artifacts by pattern under the release-create condition, `continue-on-error`;
   the caller grants `actions: write`; no blanket artifact delete.
@@ -696,9 +704,9 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
   aggregator green, 0 artifacts left). Open a docs-only PR that leaves `ARCHITECTURE.md` alone and confirm S2 (smoke
   build skipped, aggregator green).
 - After a `main` publish (schedule or dispatch) confirm a stable release (`isPrerelease == false`) with the
-  `PlexCleaner.7z` attaching the runtime subfolders and a multi-arch `latest` + `:SemVer2`
-  (`docker buildx imagetools inspect` shows amd64 + arm64); after a `develop` dispatch confirm a prerelease
-  `X.Y.<height>-g<sha>` + `develop` image. A re-run adds no duplicate release. Absent publish rights, record
+  `PlexCleaner.7z` attaching the runtime subfolders. Confirm a multi-arch `latest` + `:SemVer2` too, where
+  `docker buildx imagetools inspect` shows amd64 + arm64. After a `develop` dispatch confirm a prerelease
+  `X.Y.<height>-g<sha>` + a multi-arch `develop` image. A re-run adds no duplicate release. Absent publish rights, record
   indeterminate and rely on 5A/5B.
 
 ### 5D. Configuration audit
