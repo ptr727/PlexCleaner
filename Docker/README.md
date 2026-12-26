@@ -17,7 +17,9 @@ The `latest` image is rebuilt weekly on the latest `ubuntu:rolling` base image. 
 - `latest`: built from the release [main branch][main-branch-link]. Multi-architecture (`linux/amd64`, `linux/arm64`) on the `ubuntu:rolling` base.
 - `develop`: built from the pre-release [develop branch][develop-branch-link]. Multi-architecture (`linux/amd64`, `linux/arm64`).
 - `X.Y.Z`: a specific released version (SemVer2 tag), for the same platforms as `latest`.
-- `X.Y.Z-g<commit>`: a specific `develop` build, for the same platform as `develop`.
+- `X.Y.Z-g<commit>`: a specific `develop` build, for the same platforms as `develop`.
+
+A pre-release published in 2026 may be `linux/amd64` alone.
 
 ## License
 
