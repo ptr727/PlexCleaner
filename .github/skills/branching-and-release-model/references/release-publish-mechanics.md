@@ -70,8 +70,8 @@ Pick by where each artifact *goes*, not by language:
   It runs behind an `environment: pypi` gate and with `skip-existing: true`.
   The `id-token: write` permission is granted only at that one entry point.
 - **Image-registry pushes** (Docker Hub): `build-docker-task.yml`, hub-hosted like
-  `build-release-task.yml`, pushes the default branch multi-arch (amd64+arm64) and any other
-  branch `amd64`-only, and contributes **no** `release-asset-*`. The image set comes from a docker-prepare hook (the hub default emits the
+  `build-release-task.yml`, pushes every publish multi-arch (amd64+arm64), from either
+  branch, and contributes **no** `release-asset-*`. A smoke build is `amd64`-only. The image set comes from a docker-prepare hook (the hub default emits the
   single vanilla entry an `image` input implies). A multi-image or upstream-pinned repo carries its
   own hook, and a shared base layer comes from a required docker-build-base hook with no hub
   default. To publish the Docker Hub repository overview, the hub-hosted `publish-docker-readme-task.yml`
