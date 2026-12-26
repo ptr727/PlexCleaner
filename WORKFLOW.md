@@ -242,6 +242,9 @@ flowchart TD
     C --> FI{"integration path changed<br/>or workflow_dispatch?"}:::gate
     FI -- "no" --> ISK(["integration skipped<br/>passes the aggregator"]):::stop
     FI -- "yes" --> I["Integration coverage job<br/>image built with --load, test.sh under dotnet-coverage<br/>results checked, Codecov flag integration"]
+    T --> FP{"dispatch, or base is main?"}:::gate
+    FP -- "no" --> PSK(["test-platforms skipped<br/>passes the aggregator"]):::stop
+    FP -- "yes" --> TPL["Test platforms job<br/>Windows x64, macOS arm64, Linux arm64"]
     subgraph VT ["hub validate-task.yml @pin (checks out github.sha)"]
         U["Unit test job (.NET 11.0)<br/>dotnet test under MTP + coverage, Codecov upload"]
         UP["Unit test job (Python X.Y)<br/>RegressionTests unittest under coverage"]
@@ -259,6 +262,8 @@ flowchart TD
     SK --> A
     I --> A
     ISK --> A
+    TPL --> A
+    PSK --> A
     A{"Aggregator job, if: always()<br/>changes + validate succeeded,<br/>smoke-build + integration succeeded or skipped,<br/>test-platforms succeeded, or skipped off the way to main?"}:::gate
     A -- "yes" --> G(["pull_request: Check pull request workflow status job<br/>passes, merge unblocked<br/>dispatch: Check workflow status job passes,<br/>no required context posted"]):::pub
     A -- "no" --> R(["pull_request: required check fails, merge blocked<br/>dispatch: run fails"]):::stop
@@ -398,9 +403,10 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D1.5 One required aggregator gates merge.** Output: a single aggregator job runs under `if: always()`
   and `needs:` `changes`, `validate`, `smoke-build`, `integration`, and `test-platforms`. It must **succeed**, not
   merely "not fail". It requires `changes` and `validate` to succeed, passes a skipped `smoke-build` or `integration`,
-  and blocks on failure or cancellation. It passes a skipped `test-platforms` only on a pull request into `develop`.
-  On a dispatch, and on a pull request into `main`, it requires that job to succeed. Its name is ruleset-bound (D6.2) and must not be renamed. An expression
-  `name:` yields that name only on a `pull_request` run, so a dispatch run cannot post the required context.
+  and blocks on failure or cancellation. It passes a skipped `test-platforms` only on a pull request whose
+  base is not `main`. On a dispatch, and on a pull request into `main`, it requires that job to succeed.
+  Its name is ruleset-bound (D6.2) and must not be renamed. An expression `name:`
+  yields that name only on a `pull_request` run, so a dispatch run cannot post the required context.
   Its workflow triggers on `pull_request`, since a gate with no such trigger never runs the validator's
   pull-request-only steps, the prose gate among them.
   *Prevents a defect merging unverified, and a filter error letting a release change merge unbuilt.*
@@ -694,9 +700,10 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
 | S15 | Dependabot bumps a `ptr727/ProjectTemplate` hub-task pin | the PR changes only workflow files, so `smoke-build` skips and `validate` runs at the new pin. A validator regression fails the required check. A dispatch of CI on the target branch after the merge smoke-builds the new release-task pin | D0.4, D1.4, D6.1 |
 | S13 | `develop` -> `main` promotion (merge commit) | the merge itself does not publish; `main`'s accumulated changes ship in the next weekly run | D4.1, D8.1 |
 | S14 | branch and version classification disagree (NBGV mis-classifies) | `validate-release` **fails loud** with `::error::`; the build and publish jobs skip, so nothing is built or pushed | D2.2 |
-| S16 | `workflow_dispatch` of `test-pull-request` on a branch | the filter is bypassed, so `validate`, `smoke-build` with `smoke: true`, and `integration` run at the branch's own pins. The aggregator runs as `Check workflow status job`, so it posts no required context. Nothing publishes | D1.1, D1.2, D1.5, D1.7, D6.1 |
+| S16 | `workflow_dispatch` of `test-pull-request` on a branch | the filter is bypassed, so `validate`, `smoke-build` with `smoke: true`, and `integration` run at the branch's own pins. `test-platforms` runs too, and the aggregator requires it to succeed. The aggregator runs as `Check workflow status job`, so it posts no required context. Nothing publishes | D1.1, D1.2, D1.5, D1.7, D6.1 |
 | S17 | PR changing only `RegressionTests/synthetic/**` | `changes` marks `integration` but not `release`, so `integration` runs and `smoke-build` skips. A builder whose result differs from the expected file fails `integration`, and the aggregator blocks the merge | D1.5, D1.7 |
 | S18 | `schedule` or `workflow_dispatch` where the integration run fails, such as a refreshed tool changing a result | `integration` fails, so `publish` and `publish-docker-readme` skip and nothing publishes | D1.7, D4.9 |
+| S19 | a PR into `develop`, and a PR into `main` | Into `develop`, `test-platforms` skips and the aggregator passes it. Into `main` it runs, and the aggregator fails unless it succeeds | D1.2, D1.5 |
 
 ### 5C. Live probe (where warranted, never publishing)
 
