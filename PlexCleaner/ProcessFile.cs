@@ -886,6 +886,54 @@ public class ProcessFile
             : (videoList[0], "First in the file");
     }
 
+    public async Task<bool> RemuxDuplicateTrackUidsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // MkvPropEdit finds a track by its UID, and drops the edits of all but the first track that shares one
+        // MkvMerge reports no UID for a track without one, so two of those share UID 0
+        int uidCount = MkvMergeProps.GetTrackList().Select(item => item.Uid).Distinct().Count();
+        if (uidCount == MkvMergeProps.Count)
+        {
+            return true;
+        }
+
+        Log.Warning(
+            "Duplicate track UIDs detected : Tracks: {Tracks}, Uids: {Uids} : {FileName}",
+            MkvMergeProps.Count,
+            uidCount,
+            FileInfo.FullName
+        );
+
+        // The file may need no edit of more than one track, so keep going
+        if (!Program.Config.ProcessOptions.ReMux)
+        {
+            Log.Warning(
+                "Duplicate track UIDs not repaired, ReMux option not enabled : {FileName}",
+                FileInfo.FullName
+            );
+            return true;
+        }
+
+        Log.Information("Remux to repair duplicate track UIDs : {FileName}", FileInfo.FullName);
+        (bool success, string outputName) = await Convert.ReMuxToMkvAsync(
+            FileInfo.FullName,
+            MkvMergeProps,
+            LogMediaReplaced,
+            killToken,
+            stopToken
+        );
+        if (!success)
+        {
+            return false;
+        }
+
+        ChangeCount++;
+        _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
+        return await RefreshAsync(outputName, killToken, stopToken);
+    }
+
     public async Task<bool> RepairMetadataFlagsAsync(
         CancellationToken killToken,
         CancellationToken stopToken
