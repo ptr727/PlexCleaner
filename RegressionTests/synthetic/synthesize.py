@@ -331,7 +331,7 @@ def build_cover_art(out: Path) -> None:
 
 
 def build_duplicate_uids(out: Path) -> None:
-    """Titled tracks that share one track UID, so an edit that names both tracks loses the second."""
+    """Titled tracks that share one track UID, so an edit that names both tracks lands on the first."""
     with tempfile.TemporaryDirectory() as td:
         clip = Path(td) / "clip.mkv"
         _gen_sdr_av(clip)

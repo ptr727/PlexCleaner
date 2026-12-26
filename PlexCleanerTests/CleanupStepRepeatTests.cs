@@ -270,7 +270,7 @@ public sealed class CleanupStepRepeatTests : IDisposable
                 )
             )
                 .Should()
-                .BeTrue();
+                .Be(reMux);
         }
         _ = Calls.Should().Equal(remuxed ? ["mkvmerge"] : []);
         _ = processFile.ChangeCount.Should().Be(remuxed ? 1 : 0);

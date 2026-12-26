@@ -183,7 +183,7 @@ Synthetic generation is a *targeted* tool, not a wholesale replacement for the r
 - [`synthetic/expected-results.json`][synthetic-expected-results] -- the expected process result of every file in the integration run, see *CI integration run* below.
 - [`integration-test.sh`][integration-test] and [`check_results.py`][check-results] -- the integration run and its result check. The same script compares two harness runs, see *Comparing two runs* above.
 
-Requires `ffmpeg` (with libx265), `ffprobe`, and `mkvmerge` on `PATH`. Examples:
+Requires `ffmpeg` (with libx265), `ffprobe`, `mkvmerge`, and `mkvpropedit` on `PATH`. Examples:
 
 ```shell
 python3 synthetic/synthesize.py hdr10-multitrack -o multitrack.mkv   # targets the track-structure set
@@ -205,6 +205,7 @@ Pick the detections a fixture must reproduce, build a candidate, then **validate
 - **Unwanted language tracks** -- a language not in `KeepLanguages` and not the original.
 - **Redundant Default flags** -- two or more tracks of a type flagged default, in different languages so the dedup keeps them.
 - **Extra video tracks** -- a second video stream.
+- **Duplicate track UIDs** -- two titled tracks with one track UID, set with `mkvpropedit`. Clearing the titles then edits both tracks.
 - **Tags** -- mkvmerge statistics tags plus a container title.
 - **HDR survives remux** -- the HDR SEI is copied through an mkvmerge remux; pairing it with a removable track (above) forces the remux, so the fixture guards HDR passthrough during cleanup.
 - **Closed captions on HDR** -- an injected A53 CC SEI on an HDR HEVC stream reaches the CC-on-HDR branch (which refuses removal to avoid stripping HDR metadata). `hdr10-cc` builds the static ST 2086 case; `hdr10plus-cc` also injects an ST 2094-40 SEI so the branch fires over the *dynamic* HDR10+ metadata that is genuinely at risk when the CC SEI is removed.

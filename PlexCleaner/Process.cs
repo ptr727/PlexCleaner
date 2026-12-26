@@ -215,7 +215,7 @@ internal static class Process
                 }
 
                 // ReMux tracks that share a UID, before the first step that edits tracks in place
-                // Conditional on ReMux option
+                // Conditional on ReMux option, fails if tracks share a UID and ReMux not enabled
                 operation = MediaTool.OperationName(
                     nameof(processFile.RemuxDuplicateTrackUidsAsync)
                 );

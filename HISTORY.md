@@ -18,7 +18,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - When a repair or a video re-encode then rewrites the file, the file is scanned again and deinterlaced if it is interlaced. A file whose scan fails, or is skipped again, is kept and marked `ProcessFailed` rather than `Verified`.
   - The interlace scan counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.
   - A DVD `VOB` file is remuxed on its own. MkvMerge appended the parts that follow it before, so each part was converted again.
-  - A Matroska file whose tracks share a track UID, or have none, is remuxed before its tracks are edited, with `ReMux` on. The edit failed before, and the file was marked `ProcessFailed`.
+  - A Matroska file whose tracks share a track UID, or have none, is remuxed before its tracks are edited, with `ReMux` on. The edit failed before, and the file was marked `ProcessFailed`. With `ReMux` off, the file fails before any edit.
     - A file an earlier version marked `ProcessFailed` for this is skipped until it changes. Run `createsidecar` on it to process it again.
   - A file name that holds a double quote is processed as named. Such a file always failed before, or a similarly named file was changed instead.
   - With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level, so processing a collection surveys its field orders.

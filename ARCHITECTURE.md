@@ -516,15 +516,14 @@ flowchart TD
   C3 --> COK
 ```
 
-`RemuxDuplicateTrackUidsAsync()` gives each track a UID of its own before the first in-place edit. MkvPropEdit finds a track by its UID. When one command edits two tracks that share a UID, it edits only the first and exits 1. Tracks with no UID all read as UID 0, so they fail the same way. Every later rewrite goes through MkvMerge, which keeps the UIDs apart, so the cleanup re-run does not repeat the step.
+`RemuxDuplicateTrackUidsAsync()` gives each track a UID of its own before the first in-place edit. MkvPropEdit finds a track by its UID. When one command edits two tracks that share a UID, it puts both edits on the first track and exits 1. The first value wins when both set the same property. Tracks with no UID all read as UID 0, so they fail the same way. Every later rewrite goes through MkvMerge, which keeps the UIDs apart, so the cleanup re-run does not repeat the step.
 
 ```mermaid
 flowchart TD
   U0["RemuxDuplicateTrackUidsAsync()"] --> U1{"Do tracks share a UID, or does more than one have none?"}
   U1 -->|no| UOK(["Continue"])
   U1 -->|yes| U2{"ReMux option on?"}
-  U2 -->|no| U3["Warn, a later edit of more than one track fails"]
-  U3 --> UOK
+  U2 -->|no| UF(["Fail"])
   U2 -->|yes| U4["Convert.ReMuxToMkvAsync(), sets ReMuxed"]
   U4 --> UOK
 ```
