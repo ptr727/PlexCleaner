@@ -19,7 +19,7 @@ The `latest` image is rebuilt weekly on the latest `ubuntu:rolling` base image. 
 - `X.Y.Z`: a specific released version (SemVer2 tag), for the same platforms as `latest`.
 - `X.Y.Z-g<commit>`: a specific `develop` build, for the same platforms as `develop`.
 
-A pre-release published in 2026 may be `linux/amd64` alone.
+A tag published in 2026 or earlier may be `linux/amd64` alone.
 
 ## License
 
