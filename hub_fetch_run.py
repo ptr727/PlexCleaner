@@ -4,6 +4,7 @@
 Never pinned or vendored: a pin nothing keeps current goes stale by construction.
 CI (this repo's own, and the hub's) is the backstop for a change that lands broken on `main`.
 A fetch failure fails the caller loudly rather than silently skipping the gate it guards.
+A download retries a transient failure, such as a 503, within a limit of about a minute that every file shares.
 The script runs as `uv run --no-project --script`.
 The packages its PEP 723 block declares therefore resolve, beside the data files it reads, which are fetched from the same ref.
 The script gets this process's whole environment, `GH_TOKEN` and `GITHUB_TOKEN` included, by design.
@@ -18,15 +19,19 @@ On SIGINT or SIGTERM it stops its direct child, the `uv run` that runs the scrip
 """
 
 import contextlib
+import http.client
 import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from types import FrameType
 
@@ -46,6 +51,12 @@ COMPANIONS = {
     "scripts/docker_lint.py": ("scripts/docker-lint-pins/Dockerfile",),
 }
 LOOKUP_TIMEOUT = 5
+REQUEST_TIMEOUT = 30.0
+LAST_TRY_TIMEOUT = 5.0
+RETRY_SECONDS = 60.0
+RETRY_FIRST_DELAY = 1.0
+# The statuses `curl --retry` counts as transient, so the shell downloaders and this one agree.
+TRANSIENT_STATUS = frozenset({408, 429, 500, 502, 503, 504, 522, 524})
 STOP_TIMEOUT = 10
 
 
@@ -121,15 +132,67 @@ class FetchError(Exception):
         self.cause = cause
 
 
-def fetch_all(ref: str, paths: tuple[str, ...]) -> dict[str, bytes]:
+class Budget:
+    """The time a run may still spend on refused attempts and the waits between them."""
+
+    def __init__(self) -> None:
+        self.left = RETRY_SECONDS
+
+
+def is_transient(exc: Exception) -> bool:
+    """Whether another try can succeed: a status in `TRANSIENT_STATUS`, a timeout, or a failed name lookup."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in TRANSIENT_STATUS
+    cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    return isinstance(cause, (TimeoutError, socket.gaierror))
+
+
+def retry_after(exc: Exception) -> float:
+    """The seconds a refusal's `Retry-After` asks for, as a count or a date, else 0."""
+    if not isinstance(exc, urllib.error.HTTPError) or not exc.headers:
+        return 0.0
+    value = str(exc.headers.get("Retry-After", "")).strip()
+    if re.fullmatch(r"[0-9]+", value):
+        return float(value)
+    try:
+        return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
+def fetch(url: str, budget: Budget) -> bytes:
+    """Fetch `url`, retrying a transient failure while `budget` lasts, else raising the last one.
+
+    A `Retry-After` past what is left raises at once. A signal during a wait ends it at once.
+    Each try's socket timeout is what is left of `budget`, between `LAST_TRY_TIMEOUT` and `REQUEST_TIMEOUT`.
+    """
+    delay = RETRY_FIRST_DELAY
+    while True:
+        timeout = min(REQUEST_TIMEOUT, max(budget.left, LAST_TRY_TIMEOUT))
+        started = time.monotonic()
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as response:
+                body: bytes = response.read()
+                return body
+        except (http.client.HTTPException, OSError) as exc:
+            budget.left -= time.monotonic() - started
+            asked = retry_after(exc)
+            if not is_transient(exc) or budget.left <= 0 or asked > budget.left:
+                raise
+            wait = min(max(delay, asked), budget.left)
+        time.sleep(wait)
+        budget.left -= wait
+        delay *= 2
+
+
+def fetch_all(ref: str, paths: tuple[str, ...], budget: Budget) -> dict[str, bytes]:
     """Fetch each hub path at `ref` in order, raising FetchError naming the first that fails."""
     fetched: dict[str, bytes] = {}
     for path in paths:
         url = f"{HUB_RAW_BASE}/{ref}/{path}"
         try:
-            with urllib.request.urlopen(url, timeout=30) as response:
-                fetched[path] = response.read()
-        except (urllib.error.URLError, OSError) as exc:
+            fetched[path] = fetch(url, budget)
+        except (http.client.HTTPException, OSError) as exc:
             raise FetchError(url, exc) from exc
     return fetched
 
@@ -192,9 +255,11 @@ def main(argv: list[str]) -> int:
         env[PROVENANCE_VAR] = f"{HUB_REPO}@{provenance}"
     with tempfile.TemporaryDirectory() as scratch:
         paths = (*COMPANIONS.get(hub_path, ()), hub_path)
+        budget = Budget()
         try:
-            fetched = fetch_all(ref, paths)
-            if commit is None and len(paths) > 1 and fetch_all(ref, paths) != fetched:
+            fetched = fetch_all(ref, paths, budget)
+            paired = commit is None and len(paths) > 1
+            if paired and fetch_all(ref, paths, budget) != fetched:
                 print(
                     "hub_fetch_run: main moved while the files were fetched, "
                     "so a mixed pair was refused, re-run to fetch a consistent pair.",
