@@ -141,11 +141,11 @@ skill covers all of it, scoped down by what the maintainer actually asks for.
    timeout. Report and stop rather than guessing once the interval elapses with zero or more than
    one candidate still matching. Only once exactly one candidate is confirmed, poll that one run
    id to completion in one further bounded background wait with an explicit, finite timeout.
-   The timeout is 2700 seconds (45 minutes, matching `scripts/pr_review.py`'s own default) unless
-   the maintainer states a different bound for this specific release. Use `timeout 2700 gh run
-   watch "<run-id>" --repo owner/repo --exit-status` on a host with GNU `timeout`, with the maintainer's bound in place of 2700 where they state
-   one. On a host without
-   it (macOS without coreutils, native Windows), use the equivalent bounded-wait mechanism
+   The timeout is 4500 seconds (75 minutes) unless the maintainer states a different bound for this
+   specific release. That covers a slow check using the whole 45 minutes the hub's Windows suite may
+   take, and the release jobs after it. Use `timeout 4500 gh run watch "<run-id>" --repo owner/repo
+   --exit-status` on a host with GNU `timeout`, with the maintainer's bound in place of 4500 where they
+   state one. On a host without it (macOS without coreutils, native Windows), use the equivalent bounded-wait mechanism
    enforcing the same bound. Never pipe `gh run watch` into another command unless the shell running it sets
    `pipefail`. That is because without it a pipeline reports its last stage's exit status and
    `gh run watch ... | tail` reports whether `tail` succeeded rather than whether the run

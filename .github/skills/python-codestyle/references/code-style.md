@@ -80,8 +80,8 @@ Whether a public API must have a docstring depends on whether the project is pub
   habit. No other `spec/` code has a reason to hedge. Therefore that import or a quoted annotation
   appearing anywhere else in `spec/` is a sign this one exception got copied. It is not a pattern
   to follow.
-- **First-party code is fixed, never excepted.** A type error in it is corrected in the code, and a
-  new port doesn't change that.
+- **Live first-party code is fixed, never excepted.** A type error in it is corrected in the code,
+  and a new port doesn't change that.
 - **A third-party library with missing or partial types is handled in this order:**
   1. Use the library's own types, or a maintained stub package such as `types-PyYAML`.
   2. Write a thin typed wrapper, so the untyped call sits in one place. The wrapper binds the
@@ -113,6 +113,10 @@ Whether a public API must have a docstring depends on whether the project is pub
   third-party module the check does not install. CI runs mypy there with no library or stub
   present. A value from such a module is annotated where it enters our code. A directory that
   declares its requirements is a build-profile one, and installs its types.
+- **Retired Python, neither run nor maintained any more, is the one exception to these rules.** It
+  stays outside the declared Python directories and owes no annotation or type check, where a
+  registry `driftNote` naming `(python.directories.coverage)` records it with its reason. The
+  maintainer decides that note, never an agent.
 - **A stale ignore fails the check.** mypy's strict flags include `warn_unused_ignores`, which
   does it. pyright's strict mode leaves the equivalent off. So the config of a pyright that CI runs
   sets `reportUnnecessaryTypeIgnoreComment` to `"error"`. Where CI runs mypy too, that config also

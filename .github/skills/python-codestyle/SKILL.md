@@ -64,7 +64,7 @@ declaration, and versioning.
 | [pytest][docs-link] | test runner (build profile only, lint-only uses `unittest`) | `pyproject.toml` `[tool.pytest.ini_options]` |
 
 **Type checking targets strongly typed, deterministic code.** Each checker CI runs is strict over
-all first-party code, tests included, in both profiles. pyright does that with
+all live first-party code, tests included, in both profiles. pyright does that with
 `typeCheckingMode = "strict"`, and mypy with `strict = true`. The tests are in pyright's
 `include`, where it is set, and in mypy's `files`. pyright is the default in a build-profile directory, and mypy is the
 checker in a lint-only one. A build-profile repo may instead run mypy in CI and keep pyright
@@ -78,14 +78,14 @@ where it installs none.
 The standalone `ms-pyright.pyright` extension stays in
 `unwantedRecommendations` because Pylance covers it.
 
-**First-party code is fixed, never excepted.** A third-party library with missing or partial types
+**Live first-party code is fixed, never excepted.** A third-party library with missing or partial types
 is handled in this order. Use its own types or a maintained stub package first. Next, write a thin
 typed wrapper that binds the untyped symbol to a declared type and calls it through that name. For
 a one-off, use a per-line ignore naming the rule and the reason. Never exclude a file or folder to
 get past a type error, and never switch a rule off project-wide. A stale ignore fails the check.
 mypy's strict flags do that, and the config of a pyright that CI runs sets
 `reportUnnecessaryTypeIgnoreComment` to `"error"`. `references/code-style.md` "Type hints" holds the
-full rule, with the wrapper, local stub file and both-checkers cases.
+full rule, with the wrapper, local stub file, retired code and both-checkers cases.
 
 **mypy is allowed, and required where the ecosystem demands it, it is not banned.** Running more
 than one checker is normal when each serves a purpose (the .NET side pairs CSharpier and

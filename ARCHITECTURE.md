@@ -1208,7 +1208,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 
 - **test-pull-request.yml**: CI on every pull request, and on `workflow_dispatch`. `validate` (the hub's `validate-task.yml`, unit tests plus the full lint set) runs always. `changes` paths-filters the release target, and `smoke-build` runs when that target changed or on a dispatch. It is the hub's `build-release-task.yml` with `smoke: true`, which builds both targets and hard-disables every publish path. `integration` runs the image's test commands under coverage when its paths changed or on a dispatch. `test-platforms` runs the unit tests on Windows x64, macOS arm64, and Linux arm64, through this repository's own `test-platforms-task.yml`. It runs on a pull request into `main` or on a dispatch. All of them feed the `Check pull request workflow status job` aggregator, whose name on a `pull_request` run is the ruleset-bound required check.
 - **publish-release.yml**: the sole publisher (weekly `schedule` plus `workflow_dispatch`). `plan` (the hub's `publish-plan-task.yml`) makes the release-gate decision once, and `validate` re-runs the gate on the branch tip. `integration` and `test-platforms` run there too, from either branch. `publish` (the hub's `build-release-task.yml`) versions once and builds the executable 7z and the Docker image before cutting the GitHub release. `publish-docker-readme` (the hub's `publish-docker-readme-task.yml`) pushes the Docker Hub overview on `main`.
-- The executable and Docker builds run the hub's default hooks rather than repo-specific ones: `dotnet_publish_project` names `./PlexCleaner/PlexCleaner.csproj`, which the default publishes across the 7-runtime matrix and archives as `PlexCleaner.7z`, and `docker_image` names `ptr727/plexcleaner`, which the default builds from `./Docker/Dockerfile` for `linux/amd64,linux/arm64` on a `main` publish.
+- The executable and Docker builds run the hub's default hooks rather than repo-specific ones. `dotnet_publish_project` names `./PlexCleaner/PlexCleaner.csproj`, which the default publishes across the 7-runtime matrix and archives as `PlexCleaner.7z`. `docker_image` names `ptr727/plexcleaner`, which the default builds from `./Docker/Dockerfile`. Every publish builds it for `linux/amd64,linux/arm64`.
 - Version info: `version.json` with Nerdbank.GitVersioning format. The hub's `get-version-task.yml`, reached from inside `build-release-task.yml`, surfaces `SemVer2`, the assembly versions, and `GitCommitId` (used to pin the release `target_commitish`).
 - Branches: `main` (stable releases, `latest`), `develop` (pre-releases, `develop`).
 - Release notes: `README.md` carries a short summary of the current version only, and `HISTORY.md` carries the full release history. [OPERATIONS.md][operations] "Ship a change" says when each is updated.
@@ -1217,7 +1217,7 @@ Two entry-point workflows, whose build and publish jobs are thin callers of the 
 
 - Multi-stage builds in `Docker/Dockerfile`
 - Base image: `ubuntu:rolling` only (no longer publishing Alpine or Debian variants)
-- Supported architectures: `linux/amd64` and `linux/arm64` from `main`, `linux/amd64` only from `develop` (no longer supporting `linux/arm/v7`)
+- Supported architectures: `linux/amd64` and `linux/arm64` (no longer supporting `linux/arm/v7`)
 - Tool installation: Ubuntu package manager (apt)
 - Media tool versions match Windows versions for consistent behavior
 - Test script: `Docker/test.sh` validates all commands
