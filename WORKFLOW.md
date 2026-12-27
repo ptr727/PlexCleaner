@@ -40,7 +40,7 @@ pins (D4.6).
   triggers. The orchestrator that an event or a person starts.
 - **Reusable workflow (task)** - a `workflow_call` workflow invoked through a `uses:` reference, never
   triggered directly. File ends in `-task.yml`. Every task here is a hub task, reached by an owner-scoped,
-  SHA-pinned `uses:`.
+  SHA-pinned `uses:`, except `test-platforms-task.yml`, which this repository holds itself.
 - **Target** - one shipped output: the **executable** (the hub's `dotnet-publish` default, driven by
   `dotnet_publish_project`) or the **Docker image** (the hub's `build-docker-task.yml`, driven by
   `docker_image`). The hub's `build-release-task.yml` orchestrates both plus the GitHub release.
