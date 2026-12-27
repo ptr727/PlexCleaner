@@ -30,7 +30,7 @@ Dependabot pull requests merge themselves once their checks pass.
 
 The **validate, build, publish, plan, merge-bot and Docker-Hub-overview jobs are thin callers of hub-hosted
 reusable tasks** in `ptr727/ProjectTemplate`. Each is reached by a commit-SHA `uses:` pin that Dependabot
-bumps, per that repo's `docs/reusable-workflows.md`. This repo holds no copy of any workflow task. The hub validator
+bumps, per that repo's `docs/reusable-workflows.md`. This repo holds no copy of any hub task. The hub validator
 checks out `github.sha` itself, so the publisher's `validate` job validates the exact commit its `publish` job
 pins (D4.6).
 
@@ -142,9 +142,10 @@ branch being published.* The `plan` job is the one gate: a dispatch from anythin
 fails loudly rather than running a silent no-op, so a mistyped release attempt is visible. To release
 `develop`, dispatch the workflow from `develop`.
 
-Every task the publisher calls, `validate-task.yml` included, is hub-hosted and resolves from the commit its
-`uses:` pin names. The pins come from the run's own branch, so a `develop` dispatch runs the validator and
-release chain `develop` carries, and the schedule runs main's. That is the point of the pin: the chain a
+Every hub task the publisher calls, `validate-task.yml` included, resolves from the commit its `uses:` pin
+names. The publisher also calls this repository's own `test-platforms-task.yml`, which takes no pin. The pins
+come from the run's own branch, so a `develop` dispatch runs the validator and release chain `develop`
+carries, and the schedule runs main's. That is the point of the pin: the chain a
 branch builds with is the one its `uses:` names, not whatever the hub holds today.
 
 ### Versioning: compute once, thread everywhere
@@ -359,7 +360,7 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D0.4 The validate, build, and publish chain is hub-hosted, reached by pin.** Output: both `validate`
   jobs, `plan`, `publish`, `publish-docker-readme`, the smoke build, and the merge-bot each call a hub reusable
   workflow. Each `uses:` names a `ptr727/ProjectTemplate` commit SHA with a release-tag comment. This repo holds no
-  copy of any workflow task. *Prevents the fleet's release chain drifting per repo, and prevents a
+  copy of any hub task. *Prevents the fleet's release chain drifting per repo. Also prevents a
   hub change reaching this repo without a bump pull request that the required checks gate.*
 - **D0.3 One version, threaded.** Output: NBGV runs once, every consumer reads it via
   `needs:` outputs; no consumer recomputes it. *Allowed:* checking out a specific commit to compile it, and
