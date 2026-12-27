@@ -207,7 +207,7 @@ public sealed partial class SignalTests : IDisposable
         _ = _standardError
             .ToString()
             .Should()
-            .Contain("Unhandled exception")
+            .Contain("Unhandled exception: ")
             .And.Contain(StartupHook.Message);
         _ = output.ToString().Should().Contain($"status={128 + SigAbort}");
     }

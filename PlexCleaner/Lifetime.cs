@@ -84,6 +84,8 @@ internal sealed partial class Lifetime
 
     public int Decide(int exitCode)
     {
+        // The caller logs this status, and an abort replaces it.
+        WaitIfAborting();
         if (_decided)
         {
             return _decision;
@@ -109,11 +111,7 @@ internal sealed partial class Lifetime
 
     public int Exit()
     {
-        // The runtime aborts once the exception handler returns, and a normal exit would hide that.
-        if (_aborting)
-        {
-            Thread.Sleep(Timeout.Infinite);
-        }
+        WaitIfAborting();
         _cleanupDone.Set();
         int status = Decide(ErrorExitCode);
         int number = _decisionSignal;
@@ -131,6 +129,15 @@ internal sealed partial class Lifetime
             _ = Kill(Environment.ProcessId, number);
         }
         return status;
+    }
+
+    // The runtime aborts once the exception handler returns, and a normal exit would hide that.
+    private void WaitIfAborting()
+    {
+        if (_aborting)
+        {
+            Thread.Sleep(Timeout.Infinite);
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
