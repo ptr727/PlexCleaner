@@ -17,6 +17,7 @@ Cutting strategy per file:
   issue-localized windows for defects deep in the file
 - the cutter ladder tries mkvmerge and ffmpeg cuts plus in-place IETF surgery, because the cutters
   have mirror-image side effects and only the prove-equivalence gate can pick the safe one
+- a track UID that tracks of the source share is set on the clip again, since every cutter repairs it
 - ``artificial-container``: last-resort rung that re-muxes the head with the MP4 muxer under the
   ``.mkv`` name, reproducing a source that IS a renamed MP4 (a genuine MKV fails the gate here)
 - relaxed acceptance (from the rules file): a named file may declare a bounded, benign delta in
@@ -51,6 +52,7 @@ from corpus_common import (
     make_head_clip,
     parse_log,
     reg_dir,
+    restore_shared_uids,
     scratch_dir,
     set_language_ietf,
     src_dir,
@@ -438,6 +440,8 @@ def main() -> None:
                 made = strip_language_ietf(pristine)
             elif made and cutter.endswith("-fixietf"):
                 made = set_language_ietf(pristine)
+            if made and pristine.suffix.lower() == ".mkv" and base != "artificial-container":
+                made = restore_shared_uids(src, pristine)
             if not made:
                 attempt = {"cutter": cutter, "error": "CLIP FAILED"}
                 continue

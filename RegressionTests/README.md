@@ -132,6 +132,7 @@ Cutting a clip can silently repair the very defect the sample exists to capture,
 
 - head clips and region clips via `mkvmerge` and `ffmpeg`. The order is defect-type driven: a decode-signature file (its defect lives in the video packets) tries the `ffmpeg` stream-copy first, because `mkvmerge` can pass the coarse gate while losing the physical error shape; other files try `mkvmerge` first, to preserve timestamp defects `ffmpeg` would normalize.
 - surgical rungs that edit the header in place with no remux: a `noietf` rung re-injects the missing-IETF-metadata defect an `mkvmerge` cut would repair, and a `fixietf` rung sets IETF on an `ffmpeg` cut so a timestamp defect drives the verify-and-repair chain.
+- a cut of a real MKV gets a track UID that the source's tracks share set again. Both cutters give each track a UID of its own. A source whose tracks have no UID stays whole, since MkvPropEdit cannot remove one.
 - an `artificial-container` last-resort rung that re-muxes the head with the MP4 muxer under the `.mkv` name, reproducing a source that IS a renamed MP4. It sits after every real MKV cutter, so a genuine MKV never reaches it (and would be rejected by the gate if it did).
 
 Samples at or near the window length ship verbatim, because any cut remuxes and would repair container or metadata defects.

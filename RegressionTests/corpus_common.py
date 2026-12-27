@@ -15,6 +15,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -228,6 +229,39 @@ def set_language_ietf(path):
         cmd += ["--edit", f"track:@{i}", "--set", f"language-ietf={lang}"]
     r = run_child(cmd, stdin=_sp.DEVNULL, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
     return r.returncode == 0
+
+
+def _track_uids(path: Path) -> list[int]:
+    result = run_child(
+        ["mkvmerge", "-J", str(path)], stdin=subprocess.DEVNULL, capture_output=True, text=True
+    )
+    tracks = json.loads(result.stdout).get("tracks", [])
+    return [t.get("properties", {}).get("uid", 0) for t in tracks]
+
+
+def restore_shared_uids(src: Path, clip: Path) -> bool:
+    """Set the track UIDs that tracks of the source share on the clip again, in place.
+
+    Both cutters give every track a UID of its own, which repairs that defect. A source whose tracks
+    share none leaves the clip as it is. Tracks with no UID stay repaired, since MkvPropEdit cannot
+    remove the element, so the equivalence gate keeps such a source whole."""
+    try:
+        source_uids, clip_uids = _track_uids(src), _track_uids(clip)
+    except (OSError, ValueError):
+        return False
+    shared = [uid if uid and source_uids.count(uid) > 1 else 0 for uid in source_uids]
+    if not any(shared):
+        return True
+    if len(source_uids) != len(clip_uids):
+        return False
+    cmd = ["mkvpropedit", str(clip)]
+    for number, uid in enumerate(shared, start=1):
+        if uid:
+            cmd += ["--edit", f"track:{number}", "--set", f"track-uid={uid}"]
+    result = run_child(
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    return result.returncode == 0
 
 
 def make_head_clip(src, out, seconds, run=None, cutter="mkvmerge"):
