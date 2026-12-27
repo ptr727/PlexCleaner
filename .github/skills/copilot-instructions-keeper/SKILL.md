@@ -8,8 +8,8 @@ description: >-
   for drift against the hub, whenever GitHub Copilot's review mechanics in this file look stale,
   wrong, or incomplete, or whenever standing up a new repo and carrying this file for the first
   time. Also triggers on "why isn't the audit catching that this file is out of date," since the
-  audit checks only this file's presence, its section headings, and a date-based staleness hint,
-  never content drift inside a section. So content drift here stays this skill's after an
+  audit checks only this file's presence, its section headings, and a staleness hint that names hub
+  text since replaced, never what the copy lacks. So content drift here stays this skill's after an
   `audit-a-repo` run, and a resync fires it beside `resync-a-repo` and
   `carried-instruction-file-guard`, which guards the other carried files.
 ---
@@ -25,10 +25,11 @@ the bootstrap.
 
 `spec/files.json` declares it `intent` fidelity, `whole: true`, covering named sections
 (`Commit Messages and Pull Request Titles`, `Reviewing Carried Fleet Content`, `GitHub Copilot
-Review Runbook`, `When in Doubt`). **The fleet audit checks an `intent` file for file presence and each named section's
-heading, never for content drift inside a section.** A section that is present but has fallen out
-of date against the hub produces no finding anywhere in the mechanical audit. Such staleness is the
-exact gap this skill exists to catch. Noticing that has to happen in a live session like this one.
+Review Runbook`, `When in Doubt`). **The fleet audit checks an `intent` file for file presence, each named section's
+heading, and a staleness hint, never for what a section lacks.** The hint compares dates and names
+hub text the copy still holds after the hub replaced it. A copy committed since the hub's change, and
+missing only what the hub added, produces no finding anywhere in the mechanical audit. Such staleness
+is the exact gap this skill exists to catch. Noticing that has to happen in a live session like this one.
 
 ## The one thing this file has that others don't: repo-local ledger entries
 
