@@ -25,6 +25,7 @@ import re
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -55,8 +56,18 @@ REQUEST_TIMEOUT = 30.0
 LAST_TRY_TIMEOUT = 5.0
 RETRY_SECONDS = 60.0
 RETRY_FIRST_DELAY = 1.0
-# The statuses `curl --retry` counts as transient, so the shell downloaders and this one agree.
+# The answers a later try can get past.
 TRANSIENT_STATUS = frozenset({408, 429, 500, 502, 503, 504, 522, 524})
+TRANSIENT_ERRORS = (
+    TimeoutError,
+    socket.gaierror,
+    ConnectionError,
+    http.client.IncompleteRead,
+    # A server closing during the TLS handshake.
+    # No other SSLError is here, so a bad certificate fails at once.
+    ssl.SSLEOFError,
+    ssl.SSLZeroReturnError,
+)
 STOP_TIMEOUT = 10
 
 
@@ -140,11 +151,17 @@ class Budget:
 
 
 def is_transient(exc: Exception) -> bool:
-    """Whether another try can succeed: a status in `TRANSIENT_STATUS`, a timeout, or a failed name lookup."""
+    """Whether another try can succeed.
+
+    True for a status in `TRANSIENT_STATUS` and for each of `TRANSIENT_ERRORS`.
+    Those are a timeout, a failed name lookup, and any `ConnectionError`, such as a reset.
+    So are a connection closed during the TLS handshake and a transfer cut off part way.
+    A cut transfer counts since the whole file is fetched again.
+    """
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code in TRANSIENT_STATUS
     cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
-    return isinstance(cause, (TimeoutError, socket.gaierror))
+    return isinstance(cause, TRANSIENT_ERRORS)
 
 
 def retry_after(exc: Exception) -> float:
@@ -180,6 +197,7 @@ def fetch(url: str, budget: Budget) -> bytes:
             if not is_transient(exc) or budget.left <= 0 or asked > budget.left:
                 raise
             wait = min(max(delay, asked), budget.left)
+        # A wait that uses up the budget still earns one more try, or the wait is wasted.
         time.sleep(wait)
         budget.left -= wait
         delay *= 2

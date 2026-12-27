@@ -604,7 +604,7 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   left unpinned to track latest.
 - **D9.2** File/workflow/job/step names follow the suffix rules; a ruleset-bound `context:` name moves only in
   lockstep with the hub's `repo-config/` payloads.
-- **D9.3** Bash `run:` blocks start `set -euo pipefail`; multi-line `if:` uses `>-`.
+- **D9.3** Multi-line bash `run:` blocks start `set -Eeuo pipefail`. Multi-line `if:` uses `>-`.
 - **D9.4** Line endings follow `.editorconfig`.
 - **D9.5 No decorative / dropped workflows, and no local copy of a hub task.** No date-badge
   (`build-datebadge-*`), no tool-versions task, no `PUBLISH_ON_MERGE` variable. A local `validate-task.yml`,
