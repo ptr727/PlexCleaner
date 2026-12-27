@@ -167,11 +167,16 @@ public sealed partial class SignalTests : IDisposable
         AssertMediaDirectoryHoldsOnlyTheMedia();
     }
 
-    [Fact]
-    public void App_With_An_Unhandled_Exception_While_Remuxing_Changes_No_Later_File()
+    // A tool that ignores the stop ends only by the kill, which the partial output removal waits on
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void App_With_An_Unhandled_Exception_While_Remuxing_Changes_No_Later_File(
+        bool toolIgnoresStop
+    )
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
-        PrepareRemuxFixture(toolIgnoresStop: false);
+        PrepareRemuxFixture(toolIgnoresStop);
         string source = Path.Combine(_mediaDirectory, "a.mp4");
         // Processing renames this extension to lowercase without running a tool
         string later = Path.Combine(_mediaDirectory, "b.MKV");
