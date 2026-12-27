@@ -17,6 +17,7 @@ internal sealed partial class Lifetime
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _kill = new();
     private readonly ManualResetEventSlim _cleanupDone = new();
+    private readonly ManualResetEventSlim _killDone = new();
     private readonly PosixSignalRegistration[] _registrations;
     private int _stopCount;
     private int _killArmed;
@@ -25,6 +26,7 @@ internal sealed partial class Lifetime
     private bool _decided;
     private int _decision;
     private int _decisionSignal;
+    private volatile bool _aborting;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Reliability",
@@ -33,6 +35,8 @@ internal sealed partial class Lifetime
     )]
     public Lifetime()
     {
+        // Callbacks run last-registered first, so this one runs after every tool's kill.
+        _ = _kill.Token.Register(_killDone.Set);
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         List<PosixSignalRegistration> registrations =
@@ -105,6 +109,11 @@ internal sealed partial class Lifetime
 
     public int Exit()
     {
+        // The runtime aborts once the exception handler returns, and a normal exit would hide that.
+        if (_aborting)
+        {
+            Thread.Sleep(Timeout.Infinite);
+        }
         _cleanupDone.Set();
         int status = Decide(ErrorExitCode);
         int number = _decisionSignal;
@@ -191,10 +200,18 @@ internal sealed partial class Lifetime
     )]
     private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
+        _aborting = true;
         Console.Error.WriteLine($"Unhandled exception: {e.ExceptionObject}");
         try
         {
-            _kill.Cancel();
+            // Stop outcomes are decided on the stop token, so cancel it before a tool can end.
+            _ = _stop.CancelAsync();
+            // The stopped run can continue on the cancelling thread, and it waits in Exit for this one.
+            Task kill = _kill.CancelAsync();
+            if (_killDone.Wait(TimeSpan.FromSeconds(3)))
+            {
+                _ = kill.Wait(TimeSpan.FromSeconds(3));
+            }
         }
         catch (Exception exception)
         {

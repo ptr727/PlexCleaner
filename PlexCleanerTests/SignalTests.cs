@@ -14,6 +14,7 @@ public sealed partial class SignalTests : IDisposable
     private const int SigInt = 2;
     private const int SigKill = 9;
     private const int SigTerm = 15;
+    private const int SigAbort = 6;
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(60);
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -149,6 +150,63 @@ public sealed partial class SignalTests : IDisposable
         _ = File.ReadAllText(Path.Combine(_mediaDirectory, "a.mp4")).Should().Be("source");
     }
 
+    [Fact]
+    public void App_With_An_Unhandled_Exception_Dies_By_The_Abort_And_Holds_Nothing()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
+        PrepareFixture(toolIgnoresStop: false);
+
+        StringBuilder output = Start(loop: false, throwOnTrigger: true);
+        WaitForToolRunning();
+        int toolPid = ReadPid("tool.pid")!.Value;
+
+        ThrowInApp();
+
+        AssertDiedByTheAbort(output);
+        WaitFor(() => !IsAlive(toolPid), "the tool to end");
+        AssertMediaDirectoryHoldsOnlyTheMedia();
+    }
+
+    [Fact]
+    public void App_With_An_Unhandled_Exception_While_Remuxing_Changes_No_Later_File()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
+        PrepareRemuxFixture(toolIgnoresStop: false);
+        string source = Path.Combine(_mediaDirectory, "a.mp4");
+        // Processing renames this extension to lowercase without running a tool
+        string later = Path.Combine(_mediaDirectory, "b.MKV");
+        File.WriteAllText(later, "later");
+
+        StringBuilder output = Start(loop: false, throwOnTrigger: true, [source, later]);
+        WaitForToolRunning();
+        int toolPid = ReadPid("tool.pid")!.Value;
+
+        ThrowInApp();
+
+        AssertDiedByTheAbort(output);
+        WaitFor(() => !IsAlive(toolPid), "the tool to end");
+        _ = Directory
+            .GetFileSystemEntries(_mediaDirectory)
+            .Should()
+            .BeEquivalentTo([source, later]);
+        _ = File.ReadAllText(source).Should().Be("source");
+    }
+
+    // The startup hook in the app throws once this file exists
+    private void ThrowInApp() => File.WriteAllText(Path.Combine(_directory, "throw"), string.Empty);
+
+    private void AssertDiedByTheAbort(StringBuilder output)
+    {
+        WaitForRunnerExit();
+
+        _ = _standardError
+            .ToString()
+            .Should()
+            .Contain("Unhandled exception")
+            .And.Contain(StartupHook.Message);
+        _ = output.ToString().Should().Contain($"status={128 + SigAbort}");
+    }
+
     private void AssertMediaDirectoryHoldsOnlyTheMedia(string name = "a.mkv") =>
         _ = Directory
             .GetFileSystemEntries(_mediaDirectory)
@@ -201,7 +259,7 @@ public sealed partial class SignalTests : IDisposable
         }
     }
 
-    private StringBuilder Start(bool loop)
+    private StringBuilder Start(bool loop, bool throwOnTrigger = false, string[]? mediaFiles = null)
     {
         string dotnet = Path.GetFullPath(
             Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet")
@@ -212,6 +270,11 @@ public sealed partial class SignalTests : IDisposable
         string script = loop
             ? $"for i in 1 2; do {recorder} $i env --default-signal=INT,QUIT \"$@\"; echo \"iteration-$i status=$?\"; done; echo loop-completed"
             : $"{recorder} \"\" env --default-signal=INT,QUIT \"$@\"; echo \"status=$?\"";
+        if (throwOnTrigger)
+        {
+            // The abort is expected, so it leaves no core dump behind
+            script = $"ulimit -c 0; {script}";
+        }
         SystemProcess runner = new()
         {
             StartInfo = new ProcessStartInfo("env")
@@ -235,12 +298,23 @@ public sealed partial class SignalTests : IDisposable
                     "process",
                     "--settingsfile",
                     _settingsFile,
-                    "--mediafiles",
-                    _mediaDirectory,
+                    .. (mediaFiles ?? [_mediaDirectory]).SelectMany(path =>
+                        (string[])["--mediafiles", path]
+                    ),
                 ]
         )
         {
             runner.StartInfo.ArgumentList.Add(argument);
+        }
+        if (throwOnTrigger)
+        {
+            runner.StartInfo.Environment["DOTNET_STARTUP_HOOKS"] = typeof(StartupHook)
+                .Assembly
+                .Location;
+            runner.StartInfo.Environment[StartupHook.ThrowFileVariable] = Path.Combine(
+                _directory,
+                "throw"
+            );
         }
         runner.StartInfo.Environment["FIXTURE"] = _directory;
         runner.StartInfo.Environment["PATH"] =
