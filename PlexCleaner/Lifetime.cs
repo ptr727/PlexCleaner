@@ -213,7 +213,7 @@ internal sealed partial class Lifetime
         {
             // Stop outcomes are decided on the stop token, so cancel it before a tool can end.
             _ = _stop.CancelAsync();
-            // The stopped run can continue on the cancelling thread, and it waits in Exit for this one.
+            // The stopped run can continue on the cancelling thread, and it waits in Decide or Exit for this one.
             Task kill = _kill.CancelAsync();
             if (_killDone.Wait(TimeSpan.FromSeconds(3)))
             {
