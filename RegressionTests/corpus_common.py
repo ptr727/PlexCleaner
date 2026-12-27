@@ -272,8 +272,7 @@ def make_head_clip(src, out, seconds, run=None, cutter="mkvmerge"):
       tags (repairs the "Metadata errors" defect the large samples carry).
     - ffmpeg (-bitexact): preserves the missing-IETF defect, but STRIPS IETF tags from clean files
       (introducing a spurious SetLanguage) and can break DTS-repair clips.
-    - ffmpeg-tags (no -bitexact): preserves IETF on clean files AND the metadata defect where
-      present, at the cost of writing Lavf writing-app tags.
+    - ffmpeg-tags (no -bitexact): strips IETF tags the same way, and writes Lavf writing-app tags.
     All add their own track tags (ffmpeg: DURATION even with -bitexact; mkvmerge: statistics) -
     the caller strips them with mkvpropedit when the source had none. Non-mkv sources always use
     ffmpeg (mkvmerge cannot write their containers)."""
