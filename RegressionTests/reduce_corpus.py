@@ -17,7 +17,7 @@ Cutting strategy per file:
   issue-localized windows for defects deep in the file
 - the cutter ladder tries mkvmerge and ffmpeg cuts plus in-place IETF surgery, because the cutters
   have mirror-image side effects and only the prove-equivalence gate can pick the safe one
-- a track UID that tracks of the source share is set on the clip again, since every cutter repairs it
+- a source whose tracks share a UID has its track UIDs set on the clip, since every cutter repairs it
 - ``artificial-container``: last-resort rung that re-muxes the head with the MP4 muxer under the
   ``.mkv`` name, reproducing a source that IS a renamed MP4 (a genuine MKV fails the gate here)
 - relaxed acceptance (from the rules file): a named file may declare a bounded, benign delta in

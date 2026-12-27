@@ -382,17 +382,23 @@ class RestoreSharedUidsTests(unittest.TestCase):
         with mock.patch.object(cc, "run_child", fake_run):
             return cc.restore_shared_uids(Path("src.mkv"), Path("clip.mkv")), edits
 
-    def test_sets_only_the_shared_uids(self) -> None:
-        expected = ["--edit", "track:1", "--set", "track-uid=7"]
-        expected += ["--edit", "track:3", "--set", "track-uid=7"]
-        result = self.restore("video:7 audio:8 subtitles:7", "video:1 audio:2 subtitles:3")
-        self.assertEqual(result, (True, [expected]))
+    def edits(self, *uids: int) -> list[str]:
+        """The edit of each track in order, skipping a track whose UID is 0."""
+        edits: list[str] = []
+        for number, uid in enumerate(uids, start=1):
+            if uid:
+                edits += ["--edit", f"track:{number}", "--set", f"track-uid={uid}"]
+        return edits
+
+    def test_sets_every_uid_of_a_source_that_shares_one(self) -> None:
+        result = self.restore("video:9 audio:1 audio:1", "video:1 audio:2 audio:3")
+        self.assertEqual(result, (True, [self.edits(9, 1, 1)]))
+        result = self.restore("video:7 audio:0 audio:7", "video:1 audio:2 audio:3")
+        self.assertEqual(result, (True, [self.edits(7, 0, 7)]))
 
     def test_matches_tracks_a_cut_has_reordered(self) -> None:
-        expected = ["--edit", "track:2", "--set", "track-uid=7"]
-        expected += ["--edit", "track:3", "--set", "track-uid=7"]
         result = self.restore("audio:7 video:8 audio:7", "video:1 audio:2 audio:3")
-        self.assertEqual(result, (True, [expected]))
+        self.assertEqual(result, (True, [self.edits(8, 7, 7)]))
 
     def test_leaves_unique_and_missing_uids(self) -> None:
         self.assertEqual(self.restore("video:7 audio:8", "video:1 audio:2"), (True, []))

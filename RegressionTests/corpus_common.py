@@ -247,26 +247,25 @@ def _track_uids(path: Path) -> dict[tuple[str, int], int]:
 
 
 def restore_shared_uids(src: Path, clip: Path) -> bool:
-    """Set the track UIDs that tracks of the source share on the clip again, in place.
+    """Give the clip the track UIDs of a source whose tracks share one, in place.
 
     Both cutters give every track a UID of its own, which repairs that defect. An mkvmerge cut also
     orders the tracks by type, so a track is matched by its position in its type. A source whose
-    tracks share no UID leaves the clip as it is. Tracks with no UID stay repaired, since MkvPropEdit cannot
-    remove the element, so the equivalence gate keeps such a source whole."""
+    tracks share no UID leaves the clip as it is. Tracks with no UID stay repaired, since
+    MkvPropEdit cannot remove the element, so the equivalence gate keeps such a source whole."""
     try:
         source, cut = _track_uids(src), _track_uids(clip)
     except (OSError, ValueError):
         return False
-    count = Counter(source.values())
-    shared = {key: uid for key, uid in source.items() if uid and count[uid] > 1}
-    if not shared:
+    present = [uid for uid in source.values() if uid]
+    if len(present) == len(set(present)):
         return True
     if source.keys() != cut.keys():
         return False
     cmd = ["mkvpropedit", str(clip)]
     for number, key in enumerate(cut, start=1):
-        if key in shared:
-            cmd += ["--edit", f"track:{number}", "--set", f"track-uid={shared[key]}"]
+        if source[key]:
+            cmd += ["--edit", f"track:{number}", "--set", f"track-uid={source[key]}"]
     result = run_child(
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
