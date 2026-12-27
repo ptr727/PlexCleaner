@@ -156,7 +156,7 @@ public sealed partial class SignalTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
         PrepareFixture(toolIgnoresStop: false);
 
-        StringBuilder output = Start(loop: false, throwOnTrigger: true);
+        StringBuilder output = Start(loop: false, hook: StartupHook.ThrowFileVariable);
         WaitForToolRunning();
         int toolPid = ReadPid("tool.pid")!.Value;
 
@@ -182,7 +182,7 @@ public sealed partial class SignalTests : IDisposable
         string later = Path.Combine(_mediaDirectory, "b.MKV");
         File.WriteAllText(later, "later");
 
-        StringBuilder output = Start(loop: false, throwOnTrigger: true, [source, later]);
+        StringBuilder output = Start(loop: false, StartupHook.ThrowFileVariable, [source, later]);
         WaitForToolRunning();
         int toolPid = ReadPid("tool.pid")!.Value;
 
@@ -195,6 +195,18 @@ public sealed partial class SignalTests : IDisposable
             .Should()
             .BeEquivalentTo([source, later]);
         _ = File.ReadAllText(source).Should().Be("source");
+    }
+
+    [Fact]
+    public void App_With_An_Unhandled_Exception_Waits_For_The_Kill_Before_It_Aborts()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
+        PrepareFixture(toolIgnoresStop: false);
+
+        StringBuilder output = Start(loop: false, hook: StartupHook.ThrowDuringKillVariable);
+
+        AssertDiedByTheAbort(output);
+        _ = _standardError.ToString().Should().Contain(StartupHook.KillFinished);
     }
 
     // The startup hook in the app throws once this file exists
@@ -264,7 +276,7 @@ public sealed partial class SignalTests : IDisposable
         }
     }
 
-    private StringBuilder Start(bool loop, bool throwOnTrigger = false, string[]? mediaFiles = null)
+    private StringBuilder Start(bool loop, string? hook = null, string[]? mediaFiles = null)
     {
         string dotnet = Path.GetFullPath(
             Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet")
@@ -275,7 +287,7 @@ public sealed partial class SignalTests : IDisposable
         string script = loop
             ? $"for i in 1 2; do {recorder} $i env --default-signal=INT,QUIT \"$@\"; echo \"iteration-$i status=$?\"; done; echo loop-completed"
             : $"{recorder} \"\" env --default-signal=INT,QUIT \"$@\"; echo \"status=$?\"";
-        if (throwOnTrigger)
+        if (hook is not null)
         {
             // The abort is expected, so it leaves no core dump behind
             script = $"ulimit -c 0; {script}";
@@ -311,15 +323,13 @@ public sealed partial class SignalTests : IDisposable
         {
             runner.StartInfo.ArgumentList.Add(argument);
         }
-        if (throwOnTrigger)
+        if (hook is not null)
         {
             runner.StartInfo.Environment["DOTNET_STARTUP_HOOKS"] = typeof(StartupHook)
                 .Assembly
                 .Location;
-            runner.StartInfo.Environment[StartupHook.ThrowFileVariable] = Path.Combine(
-                _directory,
-                "throw"
-            );
+            // The kill mode reads only that its variable is set
+            runner.StartInfo.Environment[hook] = Path.Combine(_directory, "throw");
         }
         runner.StartInfo.Environment["FIXTURE"] = _directory;
         runner.StartInfo.Environment["PATH"] =

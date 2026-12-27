@@ -1177,7 +1177,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Version parsing: `VersionParsingTests.cs`
 - Wildcards: `WildcardTests.cs`
 - File name escaping in tool arguments: `ToolFileNameTests.cs`
-- Signals: `SignalTests.cs` signals the built app mid-run, with a shell script as the child tool, run on Linux only. A hung script holds the run at the first tool check, before any media file is opened, or in the middle of a remux. The unhandled exception tests load `StartupHook.cs` into the app to throw at either point. `RegressionTests/integration-test.sh` ends the app as PID 1 with SIGTERM in the image.
+- Signals: `SignalTests.cs` signals the built app mid-run, with a shell script as the child tool, run on Linux only. A hung script holds the run at the first tool check, before any media file is opened, or in the middle of a remux. The unhandled exception tests load `StartupHook.cs` into the app to throw at either point, and during a slow kill. `RegressionTests/integration-test.sh` ends the app as PID 1 with SIGTERM in the image.
 - Persistent state writes: `PersistentFileTests.cs`
 - Exit decision: `LifetimeExitDecisionTests.cs`
 

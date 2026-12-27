@@ -8,11 +8,17 @@
 internal static class StartupHook
 {
     internal const string ThrowFileVariable = "PLEXCLEANER_TEST_THROW_FILE";
+    internal const string ThrowDuringKillVariable = "PLEXCLEANER_TEST_THROW_DURING_KILL";
     internal const string Message = "Thrown by the startup hook";
+    internal const string KillFinished = "Kill finished before the abort";
 
     // Throws once the file exists, on a thread that no catch in the app covers
     public static void Initialize()
     {
+        if (Environment.GetEnvironmentVariable(ThrowDuringKillVariable) is not null)
+        {
+            ThrowDuringKill();
+        }
         string? path = Environment.GetEnvironmentVariable(ThrowFileVariable);
         if (path is null)
         {
@@ -34,5 +40,24 @@ internal static class StartupHook
             IsBackground = true,
         };
         thread.Start();
+    }
+
+    // Never returns, so the app's own Main does not start
+    private static void ThrowDuringKill()
+    {
+        PlexCleaner.Lifetime lifetime = new();
+        using ManualResetEventSlim killFinished = new();
+        _ = lifetime.KillToken.Register(() =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(1));
+            killFinished.Set();
+        });
+
+        // Added after the handler under test, so it runs once that one has returned
+        AppDomain.CurrentDomain.UnhandledException += (_, _) =>
+            Console.Error.WriteLine(killFinished.IsSet ? KillFinished : "Kill still running");
+        Thread thread = new(() => throw new InvalidOperationException(Message));
+        thread.Start();
+        Thread.Sleep(Timeout.Infinite);
     }
 }
