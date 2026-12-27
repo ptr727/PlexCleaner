@@ -340,44 +340,45 @@ flowchart TD
     P08["VerifyContainer(): Verify"] --> P09["RemuxNonMkvContainer(): ReMux"]
     P09 --> P10["RemuxRemoveExtraVideoTracks(): ReMux"]
     P10 --> P11["VerifyTrackCounts()"]
-    P11 --> P12["RemoveCoverArt(): ReMux"]
-    P12 --> P13["RemoveTags(): RemoveTags"]
-    P13 --> P14["VerifyMediaInfo()"]
-    P14 --> P15["RepairMetadataErrors(): AutoRepair"]
-    P15 --> P16["RepairMatroskaStructure(): Verify"]
-    P16 --> P17["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P17 --> P18["DeInterlace(): DeInterlace"]
-    P18 --> P19["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P19 --> P20["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P20 --> P21["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P21 --> P22["RepairDefaultFlags(): SetTrackFlags"]
-    P22 --> P23["ReEncode(): ReEncode"]
-    P23 --> P24["VerifyAndRepair(): Verify, AutoRepair"]
+    P11 --> P12["RemuxDuplicateTrackUids(): ReMux"]
+    P12 --> P13["RemoveCoverArt(): ReMux"]
+    P13 --> P14["RemoveTags(): RemoveTags"]
+    P14 --> P15["VerifyMediaInfo()"]
+    P15 --> P16["RepairMetadataErrors(): AutoRepair"]
+    P16 --> P17["RepairMatroskaStructure(): Verify"]
+    P17 --> P18["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P18 --> P19["DeInterlace(): DeInterlace"]
+    P19 --> P20["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P20 --> P21["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P21 --> P22["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P22 --> P23["RepairDefaultFlags(): SetTrackFlags"]
+    P23 --> P24["ReEncode(): ReEncode"]
+    P24 --> P25["VerifyAndRepair(): Verify, AutoRepair"]
   end
-  P24 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
+  P25 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
   G6 -->|yes| CLEAN
-  G6 -->|no| P35
+  G6 -->|no| P36
   subgraph CLEAN["Cleanup re-run"]
-    P25["DeInterlaceAfterRepair(): DeInterlace"] --> P26["RemoveCoverArt(): ReMux"]
-    P26 --> P27["RemoveTags(): RemoveTags"]
-    P27 --> P28["RepairMetadataErrors(): AutoRepair"]
-    P28 --> P29["RepairMatroskaStructure(): Verify"]
-    P29 --> P30["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P30 --> P31["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P31 --> P32["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P32 --> P33["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P33 --> P34["RepairDefaultFlags(): SetTrackFlags"]
+    P26["DeInterlaceAfterRepair(): DeInterlace"] --> P27["RemoveCoverArt(): ReMux"]
+    P27 --> P28["RemoveTags(): RemoveTags"]
+    P28 --> P29["RepairMetadataErrors(): AutoRepair"]
+    P29 --> P30["RepairMatroskaStructure(): Verify"]
+    P30 --> P31["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P31 --> P32["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P32 --> P33["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P33 --> P34["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P34 --> P35["RepairDefaultFlags(): SetTrackFlags"]
   end
-  P34 --> P35["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
-  P35 --> P36["VerifyMediaInfo()"]
-  P36 --> OK(["Result true"])
+  P35 --> P36["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
+  P36 --> P37["VerifyMediaInfo()"]
+  P37 --> OK(["Result true"])
   P03 -.->|"false or cancel"| AB
   P06 -.->|false| AB
   P07 -.->|"false or cancel"| AB
   MAIN -.->|"any step false or cancel"| AB
   CLEAN -.->|"any step false or cancel"| AB
-  P35 -.->|"false or cancel"| AB
-  P36 -.->|false| AB
+  P36 -.->|"false or cancel"| AB
+  P37 -.->|false| AB
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])
@@ -513,6 +514,18 @@ flowchart TD
   C2 -->|no| CF(["Fail"])
   C2 -->|yes| C3["MkvMerge remux keeping the first video track that is not cover art, sets ReMuxed"]
   C3 --> COK
+```
+
+`RemuxDuplicateTrackUidsAsync()` gives each track a UID of its own before the first in-place edit. MkvPropEdit finds a track by its UID. When one command edits two tracks that share a UID, it puts both edits on the first track and exits 1. The first value wins when both set the same property. Tracks with no UID all read as UID 0, so they fail the same way. Every later rewrite goes through MkvMerge, which keeps the UIDs apart, so the cleanup re-run does not repeat the step.
+
+```mermaid
+flowchart TD
+  U0["RemuxDuplicateTrackUidsAsync()"] --> U1{"Do tracks share a UID, or does more than one have none?"}
+  U1 -->|no| UOK(["Continue"])
+  U1 -->|yes| U2{"ReMux option on?"}
+  U2 -->|no| UF(["Fail"])
+  U2 -->|yes| U4["Convert.ReMuxToMkvAsync(), sets ReMuxed"]
+  U4 --> UOK
 ```
 
 `RemoveCoverArtAsync()` removes the cover art each tool reports, and it does not repeat a removal that could not complete.
@@ -966,7 +979,7 @@ The table lists the `StatesType` flags each step sets, and the flags it clears. 
 | `DeleteMismatchedSidecarFile()`, `DeleteNonMkvFile()`, `DeleteFailedFile()` | `FileDeleted` | |
 | `HandleFailedFile()` | `ProcessFailed` | |
 | `MakeExtensionLowercase()` | `FileReNamed` | |
-| `RemuxByExtension()`, `RemuxNonMkvContainer()`, `RemuxRemoveExtraVideoTracks()` | `ReMuxed` | |
+| `RemuxByExtension()`, `RemuxNonMkvContainer()`, `RemuxRemoveExtraVideoTracks()`, `RemuxDuplicateTrackUids()` | `ReMuxed` | |
 | `VerifyContainer()` | `VerifyFailed` | `Verified`, `Repaired` |
 | `RemoveCoverArt()` | `ReMuxed`, `RemovedCoverArt`, `RemovedAttachments`, `ClearedTags` | |
 | `RemoveTags()` | `RemovedAttachments`, `ClearedTags` | |

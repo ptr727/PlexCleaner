@@ -226,6 +226,57 @@ public sealed class CleanupStepRepeatTests : IDisposable
     private string SetsCommentaryFlag(string flagged) =>
         $"t=; for a; do case $a in track:@*) t=${{a#track:@}} ;; flag-commentary=1) [ \"$t\" = 2 ] && cp \"{flagged}\" \"{_directory}/MkvMergeInfoData.json\" ;; esac; done";
 
+    // A remux gives every track a UID of its own, as MkvMerge does
+    [Theory]
+    [InlineData("shared", true)]
+    [InlineData("shared", false)]
+    [InlineData("missing", true)]
+    [InlineData("unique", true)]
+    public async Task RemuxDuplicateTrackUids_RemuxesOnlyTracksThatShareAUid(
+        string uids,
+        bool reMux
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        Program.Config.ProcessOptions.ReMux = reMux;
+        ProcessFile processFile = await CreateProcessFileAsync(
+            SidecarFile.StatesType.None,
+            mkvMerge: data =>
+            {
+                foreach (JsonNode? track in data["tracks"]!.AsArray())
+                {
+                    JsonObject properties = track!["properties"]!.AsObject();
+                    if (uids == "shared")
+                    {
+                        properties["uid"] = 1234;
+                    }
+                    else if (uids == "missing")
+                    {
+                        _ = properties.Remove("uid");
+                    }
+                }
+            },
+            mkvMergeRemuxBody: $"cp \"{_directory}/MkvMergeInfoData.orig.json\" \"{_directory}/MkvMergeInfoData.json\""
+        );
+        bool remuxed = reMux && uids != "unique";
+
+        // The second call finds nothing left to repair
+        for (int i = 0; i < 2; i++)
+        {
+            _ = (
+                await processFile.RemuxDuplicateTrackUidsAsync(
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .Be(reMux);
+        }
+        _ = Calls.Should().Equal(remuxed ? ["mkvmerge"] : []);
+        _ = processFile.ChangeCount.Should().Be(remuxed ? 1 : 0);
+        _ = processFile.State.HasFlag(SidecarFile.StatesType.ReMuxed).Should().Be(remuxed);
+    }
+
     [Fact]
     public async Task RemoveCoverArt_MediaInfoCoverArtRemains_RemuxesOnceAcrossRuns()
     {

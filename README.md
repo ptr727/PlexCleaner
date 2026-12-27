@@ -705,6 +705,8 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 
 - Re-multiplex non-MKV containers to MKV format.
   - `ReMuxExtensions`, `ReMux`
+- Re-multiplex Matroska files whose tracks share a track UID, or have none, so that each track can be edited.
+  - `ReMux`
 - Remove all tags, titles, thumbnails, cover art, and attachments. A remux or re-encode drops tags and attachments whatever this setting says.
   - `RemoveTags`
 

@@ -115,6 +115,19 @@
       "Verified"
     ]
   },
+  "duplicate-uids.mkv": {
+    "FailedOperation": null,
+    "Modified": true,
+    "NewFileName": "duplicate-uids.mkv",
+    "Result": true,
+    "State": [
+      "ClearedTags",
+      "ReMuxed",
+      "ScannedCaptions",
+      "ScannedInterlace",
+      "Verified"
+    ]
+  },
   "hdr10-cc.mkv": {
     "FailedOperation": "RemoveClosedCaptions",
     "Modified": false,

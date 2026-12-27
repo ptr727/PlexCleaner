@@ -214,6 +214,21 @@ internal static class Process
                     break;
                 }
 
+                // ReMux tracks that share a UID, before the first step that edits tracks in place
+                // Conditional on ReMux option, fails if tracks share a UID and ReMux not enabled
+                operation = MediaTool.OperationName(
+                    nameof(processFile.RemuxDuplicateTrackUidsAsync)
+                );
+                if (
+                    !await processFile.RemuxDuplicateTrackUidsAsync(killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
+                {
+                    // Error
+                    result = false;
+                    break;
+                }
+
                 int changesBeforeCleanup = processFile.ChangeCount;
 
                 // Remove all cover art attachments or video tracks that interfere with processing logic

@@ -5,7 +5,7 @@ target specific PlexCleaner detections, so a regression fixture can be reproduce
 shipping media. Validate a generated file the same way the reduced corpus proves equivalence:
 process it through the PlexCleaner image and confirm its detections and State.
 
-Requires ffmpeg (with libx265), ffprobe, and mkvmerge on PATH.
+Requires ffmpeg (with libx265), ffprobe, mkvmerge, and mkvpropedit on PATH.
 
 Targeting notes - the PlexCleaner behaviors these builders exploit (see the README):
 
@@ -19,6 +19,7 @@ Targeting notes - the PlexCleaner behaviors these builders exploit (see the READ
 - Redundant Default flags: two or more tracks of a type flagged default, in different languages so the dedup keeps them.
 - Extra video tracks: a second video stream.
 - Tags: mkvmerge statistics tags plus a container title.
+- Duplicate UIDs: two titled tracks with one track UID, which a remux must separate before the titles are cleared.
 - HDR survives remux: the HDR SEI is copied through an mkvmerge remux (a regression guard).
 - Closed captions on HDR: an A53 CC SEI (see ``inject_cc_sei``) on an HDR (ST 2086 / 2094) HEVC
   stream, which reaches PlexCleaner's CC-on-HDR branch.
@@ -43,6 +44,7 @@ from interrupts import reserve_sibling, run_child, run_main
 FFMPEG = "ffmpeg"
 FFPROBE = "ffprobe"
 MKVMERGE = "mkvmerge"
+MKVPROPEDIT = "mkvpropedit"
 
 # The ffmpeg idet filter reads small testsrc2 frames as interlaced, so a progressive SDR clip uses testsrc.
 SDR_SOURCE = "testsrc"
@@ -328,6 +330,21 @@ def build_cover_art(out: Path) -> None:
         )  # fmt: skip
 
 
+def build_duplicate_uids(out: Path) -> None:
+    """Titled tracks that share one track UID, so an edit that names both tracks lands on the first."""
+    with tempfile.TemporaryDirectory() as td:
+        clip = Path(td) / "clip.mkv"
+        _gen_sdr_av(clip)
+        run(
+            [MKVMERGE, "-o", str(out), "--language", "0:en", "--track-name", "0:Video",
+             "--language", "1:en", "--track-name", "1:Audio", str(clip)]
+        )  # fmt: skip
+        run(
+            [MKVPROPEDIT, str(out), "--edit", "track:1", "--set", "track-uid=1234",
+             "--edit", "track:2", "--set", "track-uid=1234"]
+        )  # fmt: skip
+
+
 def build_language_tags(out: Path) -> None:
     """Tracks whose language needs setting: an undefined audio and no IETF tag on any track.
 
@@ -426,6 +443,7 @@ TARGETS: dict[str, Callable[[Path], None]] = {
     "uppercase-extension": build_uppercase_extension,
     "unwanted-extension": build_unwanted_extension,
     "cover-art": build_cover_art,
+    "duplicate-uids": build_duplicate_uids,
     "language-tags": build_language_tags,
     "title-flags": build_title_flags,
     "interlaced": build_interlaced,
