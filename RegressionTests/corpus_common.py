@@ -15,7 +15,9 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "synthetic"))
@@ -230,6 +232,46 @@ def set_language_ietf(path):
     return r.returncode == 0
 
 
+def _track_uids(path: Path) -> dict[tuple[str, int], int]:
+    """The UID of each track in file order, 0 for none, keyed by type and position in that type."""
+    result = run_child(
+        ["mkvmerge", "-J", str(path)], stdin=subprocess.DEVNULL, capture_output=True, text=True
+    )
+    uids: dict[tuple[str, int], int] = {}
+    seen: Counter[str] = Counter()
+    for track in json.loads(result.stdout).get("tracks", []):
+        kind = track.get("type", "")
+        uids[kind, seen[kind]] = track.get("properties", {}).get("uid", 0)
+        seen[kind] += 1
+    return uids
+
+
+def restore_shared_uids(src: Path, clip: Path) -> bool:
+    """Give the clip the track UIDs of a source whose tracks share one, in place.
+
+    Both cutters give every track a UID of its own, which repairs that defect. An mkvmerge cut also
+    orders the tracks by type, so a track is matched by its position in its type. A source whose
+    tracks share no UID leaves the clip as it is. Tracks with no UID stay repaired, since
+    MkvPropEdit cannot remove the element, so the equivalence gate keeps such a source whole."""
+    try:
+        source, cut = _track_uids(src), _track_uids(clip)
+    except (OSError, ValueError):
+        return False
+    present = [uid for uid in source.values() if uid]
+    if len(present) == len(set(present)):
+        return True
+    if source.keys() != cut.keys():
+        return False
+    cmd = ["mkvpropedit", str(clip)]
+    for number, key in enumerate(cut, start=1):
+        if source[key]:
+            cmd += ["--edit", f"track:{number}", "--set", f"track-uid={source[key]}"]
+    result = run_child(
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    return result.returncode == 0
+
+
 def make_head_clip(src, out, seconds, run=None, cutter="mkvmerge"):
     """Cut [0, seconds] from src into out (stream copy). Returns True on a non-empty output.
 
@@ -238,8 +280,7 @@ def make_head_clip(src, out, seconds, run=None, cutter="mkvmerge"):
       tags (repairs the "Metadata errors" defect the large samples carry).
     - ffmpeg (-bitexact): preserves the missing-IETF defect, but STRIPS IETF tags from clean files
       (introducing a spurious SetLanguage) and can break DTS-repair clips.
-    - ffmpeg-tags (no -bitexact): preserves IETF on clean files AND the metadata defect where
-      present, at the cost of writing Lavf writing-app tags.
+    - ffmpeg-tags (no -bitexact): strips IETF tags the same way, and writes Lavf writing-app tags.
     All add their own track tags (ffmpeg: DURATION even with -bitexact; mkvmerge: statistics) -
     the caller strips them with mkvpropedit when the source had none. Non-mkv sources always use
     ffmpeg (mkvmerge cannot write their containers)."""

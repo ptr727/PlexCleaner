@@ -17,6 +17,7 @@ Cutting strategy per file:
   issue-localized windows for defects deep in the file
 - the cutter ladder tries mkvmerge and ffmpeg cuts plus in-place IETF surgery, because the cutters
   have mirror-image side effects and only the prove-equivalence gate can pick the safe one
+- a source whose tracks share a UID has its track UIDs set on the clip, since every cutter repairs it
 - ``artificial-container``: last-resort rung that re-muxes the head with the MP4 muxer under the
   ``.mkv`` name, reproducing a source that IS a renamed MP4 (a genuine MKV fails the gate here)
 - relaxed acceptance (from the rules file): a named file may declare a bounded, benign delta in
@@ -51,6 +52,7 @@ from corpus_common import (
     make_head_clip,
     parse_log,
     reg_dir,
+    restore_shared_uids,
     scratch_dir,
     set_language_ietf,
     src_dir,
@@ -444,13 +446,13 @@ def main() -> None:
             # Source close to / shorter than the window -> ship VERBATIM: a cut remuxes, silently
             # repairing container/metadata defects, and already-short hand-made samples need no cut.
             verbatim = pristine.stat().st_size >= 0.5 * ssz
+            real_matroska = pristine.suffix.lower() == ".mkv" and base != "artificial-container"
             if verbatim:
                 shutil.copy2(src, pristine)
-            elif (
-                pristine.suffix.lower() == ".mkv"
-                and base != "artificial-container"  # an MP4-in-mkv clip is not real Matroska
-                and "ClearedTags" not in gt_state
-            ):
+            elif real_matroska and not restore_shared_uids(src, pristine):
+                attempt = {"cutter": cutter, "error": "CLIP FAILED"}
+                continue
+            elif real_matroska and "ClearedTags" not in gt_state:
                 # both cutters add their own track tags (ffmpeg DURATION / mkvmerge statistics);
                 # when the source had none, strip them in place (no remux, defects untouched) so
                 # the clip does not pick up a spurious ClearedTags state
