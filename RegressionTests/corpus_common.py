@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "synthetic"))
@@ -231,33 +232,41 @@ def set_language_ietf(path):
     return r.returncode == 0
 
 
-def _track_uids(path: Path) -> list[int]:
+def _track_uids(path: Path) -> dict[tuple[str, int], int]:
+    """The UID of each track in file order, 0 for none, keyed by type and position in that type."""
     result = run_child(
         ["mkvmerge", "-J", str(path)], stdin=subprocess.DEVNULL, capture_output=True, text=True
     )
-    tracks = json.loads(result.stdout).get("tracks", [])
-    return [t.get("properties", {}).get("uid", 0) for t in tracks]
+    uids: dict[tuple[str, int], int] = {}
+    seen: Counter[str] = Counter()
+    for track in json.loads(result.stdout).get("tracks", []):
+        kind = track.get("type", "")
+        uids[kind, seen[kind]] = track.get("properties", {}).get("uid", 0)
+        seen[kind] += 1
+    return uids
 
 
 def restore_shared_uids(src: Path, clip: Path) -> bool:
     """Set the track UIDs that tracks of the source share on the clip again, in place.
 
-    Both cutters give every track a UID of its own, which repairs that defect. A source whose tracks
-    share none leaves the clip as it is. Tracks with no UID stay repaired, since MkvPropEdit cannot
+    Both cutters give every track a UID of its own, which repairs that defect. An mkvmerge cut also
+    orders the tracks by type, so a track is matched by its position in its type. A source whose
+    tracks share no UID leaves the clip as it is. Tracks with no UID stay repaired, since MkvPropEdit cannot
     remove the element, so the equivalence gate keeps such a source whole."""
     try:
-        source_uids, clip_uids = _track_uids(src), _track_uids(clip)
+        source, cut = _track_uids(src), _track_uids(clip)
     except (OSError, ValueError):
         return False
-    shared = [uid if uid and source_uids.count(uid) > 1 else 0 for uid in source_uids]
-    if not any(shared):
+    count = Counter(source.values())
+    shared = {key: uid for key, uid in source.items() if uid and count[uid] > 1}
+    if not shared:
         return True
-    if len(source_uids) != len(clip_uids):
+    if source.keys() != cut.keys():
         return False
     cmd = ["mkvpropedit", str(clip)]
-    for number, uid in enumerate(shared, start=1):
-        if uid:
-            cmd += ["--edit", f"track:{number}", "--set", f"track-uid={uid}"]
+    for number, key in enumerate(cut, start=1):
+        if key in shared:
+            cmd += ["--edit", f"track:{number}", "--set", f"track-uid={shared[key]}"]
     result = run_child(
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )

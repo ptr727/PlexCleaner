@@ -6,7 +6,6 @@ import re
 import subprocess
 import tempfile
 import unittest
-from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -364,17 +363,20 @@ class HeadClipTests(unittest.TestCase):
 
 
 class RestoreSharedUidsTests(unittest.TestCase):
-    def restore(
-        self, source: list[int | None], clip: list[int], code: int = 0
-    ) -> tuple[bool, list[list[str]]]:
+    def restore(self, source: str, clip: str, code: int = 0) -> tuple[bool, list[list[str]]]:
+        """Each track is its type and UID, as in "video:7", with no UID where the number is 0."""
         edits: list[list[str]] = []
-        uids: dict[str, Sequence[int | None]] = {"src.mkv": source, "clip.mkv": clip}
+        files = {"src.mkv": source, "clip.mkv": clip}
 
         def fake_run(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
             if cmd[0] == "mkvpropedit":
                 edits.append(cmd[2:])
                 return subprocess.CompletedProcess(cmd, code, "")
-            tracks = [{"properties": {"uid": u} if u else {}} for u in uids[Path(cmd[-1]).name]]
+            tracks = []
+            for track in files[Path(cmd[-1]).name].split():
+                kind, uid = track.split(":")
+                properties = {"uid": int(uid)} if int(uid) else {}
+                tracks.append({"type": kind, "properties": properties})
             return subprocess.CompletedProcess(cmd, 0, json.dumps({"tracks": tracks}))
 
         with mock.patch.object(cc, "run_child", fake_run):
@@ -383,15 +385,22 @@ class RestoreSharedUidsTests(unittest.TestCase):
     def test_sets_only_the_shared_uids(self) -> None:
         expected = ["--edit", "track:1", "--set", "track-uid=7"]
         expected += ["--edit", "track:3", "--set", "track-uid=7"]
-        self.assertEqual(self.restore([7, 8, 7], [7, 8, 9]), (True, [expected]))
+        result = self.restore("video:7 audio:8 subtitles:7", "video:1 audio:2 subtitles:3")
+        self.assertEqual(result, (True, [expected]))
+
+    def test_matches_tracks_a_cut_has_reordered(self) -> None:
+        expected = ["--edit", "track:2", "--set", "track-uid=7"]
+        expected += ["--edit", "track:3", "--set", "track-uid=7"]
+        result = self.restore("audio:7 video:8 audio:7", "video:1 audio:2 audio:3")
+        self.assertEqual(result, (True, [expected]))
 
     def test_leaves_unique_and_missing_uids(self) -> None:
-        self.assertEqual(self.restore([7, 8], [7, 8]), (True, []))
-        self.assertEqual(self.restore([None, None], [1, 2]), (True, []))
+        self.assertEqual(self.restore("video:7 audio:8", "video:1 audio:2"), (True, []))
+        self.assertEqual(self.restore("video:0 audio:0", "video:1 audio:2"), (True, []))
 
     def test_fails_when_the_tracks_differ_or_the_edit_fails(self) -> None:
-        self.assertEqual(self.restore([7, 7], [7]), (False, []))
-        self.assertFalse(self.restore([7, 7], [7, 8], code=2)[0])
+        self.assertEqual(self.restore("video:7 audio:7", "video:1"), (False, []))
+        self.assertFalse(self.restore("video:7 audio:7", "video:1 audio:2", code=2)[0])
 
 
 if __name__ == "__main__":

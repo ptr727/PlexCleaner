@@ -440,21 +440,19 @@ def main() -> None:
                 made = strip_language_ietf(pristine)
             elif made and cutter.endswith("-fixietf"):
                 made = set_language_ietf(pristine)
-            if made and pristine.suffix.lower() == ".mkv" and base != "artificial-container":
-                made = restore_shared_uids(src, pristine)
             if not made:
                 attempt = {"cutter": cutter, "error": "CLIP FAILED"}
                 continue
             # Source close to / shorter than the window -> ship VERBATIM: a cut remuxes, silently
             # repairing container/metadata defects, and already-short hand-made samples need no cut.
             verbatim = pristine.stat().st_size >= 0.5 * ssz
+            real_matroska = pristine.suffix.lower() == ".mkv" and base != "artificial-container"
             if verbatim:
                 shutil.copy2(src, pristine)
-            elif (
-                pristine.suffix.lower() == ".mkv"
-                and base != "artificial-container"  # an MP4-in-mkv clip is not real Matroska
-                and "ClearedTags" not in gt_state
-            ):
+            elif real_matroska and not restore_shared_uids(src, pristine):
+                attempt = {"cutter": cutter, "error": "CLIP FAILED"}
+                continue
+            elif real_matroska and "ClearedTags" not in gt_state:
                 # both cutters add their own track tags (ffmpeg DURATION / mkvmerge statistics);
                 # when the source had none, strip them in place (no remux, defects untouched) so
                 # the clip does not pick up a spurious ClearedTags state
