@@ -1020,10 +1020,10 @@ services:
 - When reporting a new bug, please include:
   - PlexCleaner version (`PlexCleaner --version`).
   - Operating system and architecture (Windows/Linux/Docker, x64/arm64).
-  - Media tool versions (`PlexCleaner gettoolinfo`).
+  - Media tool versions (`PlexCleaner getversioninfo --settingsfile <file>`).
   - Complete command line and relevant configuration settings.
-  - Full log output with `--debug` flag enabled.
-  - Sample media file information (`PlexCleaner getmediainfo --mediafiles <file>`).
+  - The full log, written by adding `--loglevel Debug --logfile <file>` to the command. Attach the file to the form's first field, since its Logs field takes only pasted text.
+  - Sample media file information (`PlexCleaner getmediainfo --settingsfile <file> --mediafiles <file>`).
   - Steps to reproduce the issue.
 
 See [`CONTRIBUTING.md`][contributing] for what never to post, who writes the changes, and how AI is used here.
