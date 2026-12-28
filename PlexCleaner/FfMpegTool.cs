@@ -597,6 +597,27 @@ internal partial class FfMpeg
 
         private const int DecodeErrorRateExceededExitCode = 69;
 
+        // https://ffmpeg.org/ffmpeg-filters.html#idet
+        // The default intl_thres of 1.04 reads weak combing in progressive video as interlaced
+        // Measured with FFmpeg 8.1.2, as top field first and progressive frames at 1.04, then at 1.10
+        // - A progressive 1080p film source: 317 and 164, then 30 and 451
+        // - A real interlaced broadcast: 1069 and 130, then 968 and 231
+        // Values of 1.20 and above start to miss frames of real interlaced video
+        // Measure again if FFmpeg changes the filter or its default
+        private const string IdetFilter = "idet=intl_thres=1.1";
+
+        internal static Command GetIdetCommand(string toolPath, string fileName) =>
+            Builder
+                .Create(toolPath)
+                // Leave loglevel at default to get idet output, do not use -loglevel error
+                // Counting can report stream errors, keep going, do not use -xerror
+                .GlobalOptions(options => options.HideBanner().NoStats().AbortOnEmptyOutput())
+                .InputOptions(options => options.Default().InputFile(fileName).QuickScan())
+                .OutputOptions(options =>
+                    options.NoAudio().NoSubtitles().NoData().VideoFilter(IdetFilter).NullOutput()
+                )
+                .Build();
+
         public async Task<(
             bool Success,
             string Text,
@@ -608,18 +629,7 @@ internal partial class FfMpeg
         )
         {
             // Use Idet to get frame statistics
-            // https://ffmpeg.org/ffmpeg-filters.html#idet
-
-            // Build command line
-            Command command = GetBuilder()
-                // Leave loglevel at default to get idet output, do not use -loglevel error
-                // Counting can report stream errors, keep going, do not use -xerror
-                .GlobalOptions(options => options.HideBanner().NoStats().AbortOnEmptyOutput())
-                .InputOptions(options => options.Default().InputFile(fileName).QuickScan())
-                .OutputOptions(options =>
-                    options.NoAudio().NoSubtitles().NoData().VideoFilter("idet").NullOutput()
-                )
-                .Build();
+            Command command = GetIdetCommand(GetToolPath(), fileName);
 
             // Execute command
             // Every segment's counts are kept, and of the rest, such as a warning per packet, only the first and last lines
