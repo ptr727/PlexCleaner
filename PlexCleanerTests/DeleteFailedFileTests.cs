@@ -284,7 +284,8 @@ public sealed class DeleteFailedFileTests : IDisposable
     private static (bool Result, IReadOnlyList<LogEvent> Events) DeleteEmptyFolders(
         string folder,
         Func<string, bool>? keepFolder = null,
-        Action<LogEvent>? onEvent = null
+        Action<LogEvent>? onEvent = null,
+        IReadOnlyList<string>? emptiedFolders = null
     )
     {
         Program.Config.ProcessOptions.DeleteEmptyFolders = true;
@@ -296,7 +297,8 @@ public sealed class DeleteFailedFileTests : IDisposable
                 result = Process.DeleteEmptyFolders(
                     [folder],
                     TestContext.Current.CancellationToken,
-                    keepFolder
+                    keepFolder,
+                    emptiedFolders: emptiedFolders
                 ),
             onEvent
         );
@@ -365,6 +367,37 @@ public sealed class DeleteFailedFileTests : IDisposable
                     Directory.Delete(gone);
                 }
             }
+        );
+
+        AssertNothingFailed(result, events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeleteEmptyFolders_EmptiedFolderGone_IsNotAFailure(bool beforeDelete)
+    {
+        string gone = Path.Combine(_directory, "gone");
+        if (beforeDelete)
+        {
+            _ = Directory.CreateDirectory(gone);
+        }
+
+        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(
+            Path.Combine(_directory, "missing"),
+            onEvent: logEvent =>
+            {
+                if (
+                    logEvent.MessageTemplate.Text.StartsWith(
+                        "Deleting {What",
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    Directory.Delete(gone);
+                }
+            },
+            emptiedFolders: [gone]
         );
 
         AssertNothingFailed(result, events);

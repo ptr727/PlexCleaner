@@ -742,8 +742,7 @@ internal static class Process
         {
             while (
                 rootFolders?.Contains(directory) != true
-                && Directory.Exists(directory)
-                && !Directory.EnumerateFileSystemEntries(directory).Any()
+                && IsEmptyFolder(new DirectoryInfo(directory))
             )
             {
                 (int emptyDeleted, int emptyFailed) = DeleteEmptyDirectory(directory);
@@ -754,10 +753,6 @@ internal static class Process
                 deleted++;
                 directory = Path.GetDirectoryName(directory)!;
             }
-        }
-        catch (DirectoryNotFoundException)
-        {
-            LogFolderGone(directory);
         }
         catch (Exception e) when (Log.Logger.LogAndHandle(e))
         {
