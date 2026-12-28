@@ -46,7 +46,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The converted text is checked before it replaces the original.
     - Any other such track that is kept marks the file `VerifyFailed`, and the original stays unchanged. Examples are a Russian track, and one that is in part UTF-8.
     - The check runs with `Verify` on. The conversion also needs `AutoRepair` and `ReMux` on. With either of those off, the file is marked `VerifyFailed`.
-    - In a Matroska file, such a track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on. A duplicate track is treated as any kept track.
+    - In a Matroska file, such a track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on. An MP4 file with such a track fails. A duplicate track is treated as any kept track.
     - When FFprobe and MkvMerge list different numbers of subtitle tracks, a damaged track cannot be named, so it fails the file. This applies when MkvMerge lists a text subtitle track.
     - A remux that would replace such characters fails, whatever the settings are, and the subtitle text is kept. With `--quickscan`, the check reads only the start of the file, so a later bad character fails there.
   - With `DeleteInvalidFiles` on, a file that fails one of these checks is deleted, as any other file that fails verify.
