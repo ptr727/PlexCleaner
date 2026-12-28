@@ -100,14 +100,15 @@ Legibility rules. Necessary but not sufficient: a perfectly styled workflow can 
 - **Concurrency.** Every entry workflow declares a `concurrency` group. CI uses
   `group: '${{ github.workflow }}-${{ github.ref }}'`, `cancel-in-progress: true`. The publisher keeps that
   ref-scoped group with `cancel-in-progress: false`, so two publishes of one branch never overlap and none is
-  cancelled mid-release (D7.1). The merge-bot overrides it: it keys on the PR number with `cancel-in-progress: false`
-  so each PR's events run to completion in order.
+  cancelled mid-release (D7.1). The merge-bot overrides it: it keys on the PR number with `cancel-in-progress: false`,
+  so a run in progress finishes. GitHub holds one pending run per group, and a newer run replaces it.
 - **Shells.** Every multi-line bash `run:` starts with `set -Eeuo pipefail`.
 - **Conditionals.** Multi-line `if:` uses the folded scalar `if: >-`, which joins the wrapped source lines back
   into one line. A literal block (`if: |`) evaluates the same, so this is a legibility rule rather than a
   correctness one. D9.3 requires it regardless.
 - **Boolean inputs.** A boolean used by both `workflow_call` and `workflow_dispatch` is declared in both
-  trigger blocks and compared against `true` and `'true'`.
+  trigger blocks. An `inputs.<name>` read keeps the boolean and is used directly. A `github.event.inputs.<name>`
+  read is always a string and is compared against `'true'` (D7.3).
 - **Reusable-workflow permissions.** Job-level `permissions:` are validated before `if:`, so even a skipped
   job needs valid permissions. Grant least privilege; a callee's extra scope is granted by the caller.
 - **Allowlist `success` and `skipped` explicitly** across an optional dependency: use
@@ -570,7 +571,11 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   leaving a partial release.*
 - **D7.2 Skipped jobs still need valid permissions.** Output: every reusable job runs under valid least-privilege
   `permissions:`; a callee's extra scope is granted by the caller.
-- **D7.3 Boolean inputs both forms.** Declared in both trigger blocks, compared against `true` and `'true'`.
+- **D7.3 A `github.event.inputs` boolean is compared as a string.** Output: a boolean input is declared in each
+  trigger block the workflow carries. A `github.event.inputs.<name>` read is compared against `'true'`, since that
+  context delivers every input as a string. An `inputs.<name>` read keeps the boolean and is used directly. A job or
+  step output is always a string too, and takes the same `== 'true'`. *Prevents a string read as truthy, and a
+  comparison against the boolean `true` that can never match.*
 
 ### D8 - Bots and automation
 
