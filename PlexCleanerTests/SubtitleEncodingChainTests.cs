@@ -82,6 +82,41 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         _ = Calls[1].Should().NotContain("--sub-charset");
     }
 
+    [Fact]
+    public async Task RemuxByExtension_MisnamedMatroska_ConvertsWithoutASidecar()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = Path.ChangeExtension(CreateMediaFile("eng", "en", true), ".avi");
+        File.Move(Path.ChangeExtension(mediaFile, ".mkv"), mediaFile);
+        ProcessFile processFile = new(mediaFile);
+        bool result = false;
+
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            result = await processFile.RemuxByExtensionAsync(
+                true,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        _ = result.Should().BeTrue();
+        _ = Calls.Should().HaveCount(2);
+        _ = Calls[0].Should().Contain("--sub-charset 2:WINDOWS-1252").And.Contain(".tmp13");
+        _ = Calls[1].Should().NotContain("--sub-charset");
+        _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.ReMuxed);
+        _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.FileModified);
+        _ = events
+            .Should()
+            .NotContain(item =>
+                item.MessageTemplate.Text.StartsWith(
+                    "Sidecar out of sync",
+                    StringComparison.Ordinal
+                )
+            );
+        _ = File.Exists(mediaFile).Should().BeFalse();
+        _ = File.Exists(Path.ChangeExtension(mediaFile, ".mkv")).Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("rus", "ru", true, true)]
     [InlineData("gre", "el", false, true)]
@@ -670,7 +705,8 @@ public sealed class SubtitleEncodingChainTests : IDisposable
                 esac
                 for a; do case $a in *.tmp*) cp "{{sample}}" "$a" ;; esac; done
                 case "$*" in
-                *--sub-charset*) if [ -e "{{_directory}}/warning.txt" ]; then cat "{{_directory}}/warning.txt"; exit 1; fi ;;
+                *--sub-charset*) for a; do case $a in *.tmp*) echo >> "$a" ;; esac; done
+                    if [ -e "{{_directory}}/warning.txt" ]; then cat "{{_directory}}/warning.txt"; exit 1; fi ;;
                 esac ;;
             esac
 
