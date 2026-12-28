@@ -599,10 +599,11 @@ internal partial class FfMpeg
 
         // https://ffmpeg.org/ffmpeg-filters.html#idet
         // The default intl_thres of 1.04 reads weak combing in progressive video as interlaced
-        // Measured with FFmpeg 8.1.2, as top field first and progressive frames at 1.04, then at 1.10
+        // Measured with FFmpeg 8.1.2, as multi frame counts of top field first and progressive at 1.04, then at 1.10
         // - A progressive 1080p film source: 317 and 164, then 30 and 451
         // - A real interlaced broadcast: 1069 and 130, then 968 and 231
-        // Values of 1.20 and above start to miss frames of real interlaced video
+        // - A generated interlaced clip: 463 and 0, then 459 and 0
+        // Higher values lose more real interlaced frames, as the generated clip reads 340 and 94 at 1.50
         // Measure again if FFmpeg changes the filter or its default
         private const string IdetFilter = "idet=intl_thres=1.1";
 
