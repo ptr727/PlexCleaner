@@ -433,7 +433,7 @@ public sealed class MonitorTests : IDisposable
                 TestContext.Current.CancellationToken
             )
             .Should()
-            .BeFalse();
+            .BeTrue();
 
         _ = Directory.Exists(empty).Should().BeFalse();
     }

@@ -125,6 +125,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A plugin can use only the plugin interfaces and the public members of `ProcessFile` and `SidecarFile`. The app's other types are internal, and so are the members that expose them, such as `ProcessFile.FfProbeProps`. Helpers that only the app uses are internal too, such as `ProcessFile.IsTempFile()` and the `FileInfo` overloads of `SidecarFile.IsMkvFile()` and `SidecarFile.GetSidecarName()`. The overloads that take a file name stay public.
     - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
     - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before. A folder that cannot be listed is logged and tried again.
+    - A folder that another program removes before the empty folder cleanup reaches it is not an error. The cleanup logged a stack trace and counted a failure before.
     - The `monitor` command leaves a subfolder that is still changing alone until it settles. It processed the subfolder with its parent before, so a file still being copied could be processed.
     - The `monitor` command deletes a settled folder that its own cleanup emptied. It left the folder behind before.
     - The `monitor` command processes a file once when its folder and a parent folder settle together. On Linux it keeps folders that differ only by case apart.

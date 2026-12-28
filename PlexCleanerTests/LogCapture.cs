@@ -19,9 +19,9 @@ internal static class LogCapture
     }
 
     // Swaps the global Log.Logger, so every caller joins the Sequential collection
-    public static IReadOnlyList<LogEvent> Capture(Action action)
+    public static IReadOnlyList<LogEvent> Capture(Action action, Action<LogEvent>? onEvent = null)
     {
-        CapturingSink sink = new();
+        CapturingSink sink = new(onEvent);
         using LoggerSwap swap = new(sink);
         action();
         return sink.Events;
