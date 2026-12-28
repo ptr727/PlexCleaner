@@ -464,12 +464,12 @@ def main() -> None:
                 ]  # fmt: skip
         else:
             ladder = ["ffmpeg"]
-        if legacy is None:
-            print(f"    subtitle tracks cannot be read: {name}", file=sys.stderr)
-            ladder = []
 
         ok = False
         attempt: dict = {}
+        if legacy is None:
+            attempt = {"error": "SUBTITLES UNREADABLE"}
+            ladder = []
         attempts: list[dict] = []
         for cutter in ladder:
             fw = work_root / stem

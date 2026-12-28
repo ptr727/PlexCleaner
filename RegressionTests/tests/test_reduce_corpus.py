@@ -1,5 +1,6 @@
 """Tests for the helpers in reduce_corpus."""
 
+import io
 import json
 import os
 import subprocess
@@ -228,7 +229,7 @@ class SubtitleGateTests(unittest.TestCase):
             with (
                 mock.patch.multiple(reduce_corpus, **fakes),
                 mock.patch.object(reduce_corpus.sys, "argv", argv),
-                mock.patch("sys.stdout"),
+                mock.patch("sys.stdout", new_callable=io.StringIO) as self.output,
                 mock.patch("sys.stderr"),
             ):
                 reduce_corpus.main()
@@ -254,10 +255,12 @@ class SubtitleGateTests(unittest.TestCase):
                 self.assertEqual(tried[-1], "artificial-container")
                 self.assertEqual(entry["decision"], "kept-full")
                 self.assertEqual(entry["lost_invalid_subtitles"], [0])
+                self.assertEqual("CLIP FAILED" in self.output.getvalue(), bool(fails))
 
     def test_unreadable_source_is_kept_whole(self) -> None:
         tried, entry = self.reduce(None, ())
         self.assertEqual((tried, entry["decision"]), ([], "kept-full"))
+        self.assertIn("SUBTITLES UNREADABLE", self.output.getvalue())
 
 
 if __name__ == "__main__":
