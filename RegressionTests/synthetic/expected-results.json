@@ -128,6 +128,20 @@
       "Verified"
     ]
   },
+  "h264-concealed.mkv": {
+    "FailedOperation": null,
+    "Modified": true,
+    "NewFileName": "h264-concealed.mkv",
+    "Result": true,
+    "State": [
+      "ClearedDefaultFlags",
+      "ClearedTags",
+      "Repaired",
+      "ScannedCaptions",
+      "ScannedInterlace",
+      "Verified"
+    ]
+  },
   "hdr10-cc.mkv": {
     "FailedOperation": "RemoveClosedCaptions",
     "Modified": false,

@@ -489,14 +489,13 @@ internal abstract partial class MediaTool
     protected async Task<VerifyResult> ExecuteVerifyAsync(
         Command command,
         string fileName,
-        VerifyResult failure,
+        VerifyClassifier.Accumulator classifier,
         CancellationToken killToken,
         CancellationToken stopToken,
-        IReadOnlySet<string>? ignoredDecoders = null,
         [CallerMemberName] string operation = ""
     )
     {
-        VerifyClassifier.Accumulator classifier = new(failure, ignoredDecoders);
+        VerifyResult failure = classifier.Failure;
         Metrics.OpStarted(Metrics.Operation.Verify);
         if (
             await ExecuteStreamStdErrAsync(

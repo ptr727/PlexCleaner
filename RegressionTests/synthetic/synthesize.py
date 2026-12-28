@@ -27,10 +27,12 @@ Targeting notes - the PlexCleaner behaviors these builders exploit (see the READ
 - DTS duplicate PTS: one repeated frame timestamp, a real repeat that verify reports at native precision.
 - DTS mixed: a demux-visible audio timestamp step back plus a B-frame video timestamp swap that only surfaces after decode.
 - DTS audio tagged: the audio step back alone under a global tag and an attachment, which the lossless setts tier repairs.
+- H.264 concealment: one slice missing from a frame, which FFmpeg hides and names in a ``concealing`` line.
 """
 
 import argparse
 import os
+import re
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -45,6 +47,14 @@ FFMPEG = "ffmpeg"
 FFPROBE = "ffprobe"
 MKVMERGE = "mkvmerge"
 MKVPROPEDIT = "mkvpropedit"
+
+# The same patterns as VerifyClassifier.LevelTagRegex() and VerifyClassifier.ConcealingRegex()
+LEVEL_TAG = re.compile(
+    r"^(?P<context>(?:\[[^\]]+ @ [^\]]+\] )*)\[(?:quiet|panic|fatal|error|warning|info|verbose|debug|trace)\] ?"
+)
+CONCEALING = re.compile(
+    r"^\[(?P<name>[^ \]]+) @ [^\]]+\] concealing [0-9]+ DC, [0-9]+ AC, [0-9]+ MV errors"
+)
 
 # The ffmpeg idet filter reads small testsrc2 frames as interlaced, so a progressive SDR clip uses testsrc.
 SDR_SOURCE = "testsrc"
@@ -429,6 +439,63 @@ def build_no_cues(out: Path) -> None:
         run([MKVMERGE, "-o", str(out), "--no-cues", str(clip)])
 
 
+def drop_slice(data: bytes, index: int) -> bytes:
+    """Return an H.264 Annex-B stream without the slice NAL at ``index``, counting slice NALs from zero."""
+    starts = [m.start() for m in re.finditer(b"\x00\x00\x01", data)]
+    slices = [i for i, start in enumerate(starts) if data[start + 3] & 0x1F in (1, 5)]
+    if index >= len(slices):
+        raise ValueError(f"no slice {index}, the stream has {len(slices)}")
+    first = slices[index]
+    end = starts[first + 1] if first + 1 < len(starts) else len(data)
+    return data[: starts[first]] + data[end:]
+
+
+def require_concealment(media: Path) -> None:
+    """Fail unless FFmpeg logs the line that PlexCleaner reads as hidden damage.
+
+    The exit code also reports this damage, at random, so it cannot show that the wording still matches.
+    """
+    output = run(
+        [FFMPEG, "-nostdin", "-loglevel", "level+info", "-hide_banner", "-nostats",
+         "-i", str(media), "-map", "0:V", "-f", "null", "-"]
+    )  # fmt: skip
+    if not any(
+        CONCEALING.match(LEVEL_TAG.sub(r"\g<context>", line.strip()))
+        for line in output.splitlines()
+    ):
+        raise RuntimeError(
+            "FFmpeg changed the wording or the behavior of its concealment log line. "
+            "Check VerifyClassifier.ConcealingRegex() against this FFmpeg."
+        )
+
+
+def build_h264_concealed(out: Path) -> None:
+    """H.264 video with one slice missing, which FFmpeg conceals, beside healthy AAC audio.
+
+    Every repair that re-encodes all tracks turns the AAC audio into AC-3, so the audio shows a copy.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        video, damaged, audio = work / "video.h264", work / "damaged.h264", work / "audio.m4a"
+        # One encoder thread and a fixed slice count keep the stream the same on every host
+        run(
+            [FFMPEG, "-y", "-f", "lavfi", "-i", f"{SDR_SOURCE}=size=320x240:duration=4:rate=24",
+             "-c:v", "libx264", "-preset", "veryfast", "-bf", "0", "-pix_fmt", "yuv420p",
+             "-x264-params", "slices=4:threads=1", str(video)]
+        )  # fmt: skip
+        # The third slice of the forty-first frame
+        damaged.write_bytes(drop_slice(video.read_bytes(), 40 * 4 + 2))
+        run(
+            [FFMPEG, "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+             "-ac", "2", "-c:a", "aac", "-b:a", "128k", str(audio)]
+        )  # fmt: skip
+        run(
+            [MKVMERGE, "-o", str(out), "--default-duration", "0:24fps", "--language", "0:en",
+             str(damaged), "--language", "0:en", str(audio)]
+        )  # fmt: skip
+    require_concealment(out)
+
+
 TARGETS: dict[str, Callable[[Path], None]] = {
     "hdr10-base": gen_hdr10_base,
     "hdr10-multitrack": build_hdr10_multitrack,
@@ -451,6 +518,7 @@ TARGETS: dict[str, Callable[[Path], None]] = {
     "sdr-cc": build_sdr_cc,
     "bitrate-exceeded": build_bitrate_exceeded,
     "no-cues": build_no_cues,
+    "h264-concealed": build_h264_concealed,
 }
 
 # The file name each target takes in a corpus, its extension being part of what a target tests.

@@ -687,13 +687,7 @@ internal static class Process
         int failed = 0;
 
         // Find all directories in this directory, not all subdirectories, we will call recursively
-        DirectoryInfo parentInfo = new(directory);
-        foreach (
-            DirectoryInfo dirInfo in parentInfo.EnumerateDirectories(
-                "*",
-                SearchOption.TopDirectoryOnly
-            )
-        )
+        foreach (DirectoryInfo dirInfo in GetSubfolders(directory))
         {
             if (keepFolder?.Invoke(dirInfo.FullName) == true)
             {
@@ -710,23 +704,46 @@ internal static class Process
             failed += subFailed;
 
             // Test for files and directories, if none, delete this directory, but never a root folder
-            if (
-                rootFolders?.Contains(dirInfo.FullName) == true
-                || dirInfo.EnumerateFileSystemInfos().Any()
-            )
+            if (rootFolders?.Contains(dirInfo.FullName) == true || !IsEmptyFolder(dirInfo))
             {
                 continue;
             }
-            if (!DeleteEmptyDirectory(dirInfo.FullName))
-            {
-                failed++;
-                continue;
-            }
-            deleted++;
+            (int emptyDeleted, int emptyFailed) = DeleteEmptyDirectory(dirInfo.FullName);
+            deleted += emptyDeleted;
+            failed += emptyFailed;
         }
 
         return (deleted, failed);
     }
+
+    private static DirectoryInfo[] GetSubfolders(string directory)
+    {
+        try
+        {
+            return new DirectoryInfo(directory).GetDirectories("*", SearchOption.TopDirectoryOnly);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            LogFolderGone(directory);
+            return [];
+        }
+    }
+
+    private static bool IsEmptyFolder(DirectoryInfo dirInfo)
+    {
+        try
+        {
+            return !dirInfo.EnumerateFileSystemInfos().Any();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            LogFolderGone(dirInfo.FullName);
+            return false;
+        }
+    }
+
+    private static void LogFolderGone(string directory) =>
+        Log.Debug("Folder no longer exists : {Folder}", directory);
 
     // Deletes the folder, then each parent it leaves empty, up to but not including a root folder
     private static (int Deleted, int Failed) DeleteEmptyParents(
@@ -739,13 +756,13 @@ internal static class Process
         {
             while (
                 rootFolders?.Contains(directory) != true
-                && Directory.Exists(directory)
-                && !Directory.EnumerateFileSystemEntries(directory).Any()
+                && IsEmptyFolder(new DirectoryInfo(directory))
             )
             {
-                if (!DeleteEmptyDirectory(directory))
+                (int emptyDeleted, int emptyFailed) = DeleteEmptyDirectory(directory);
+                if (emptyDeleted == 0)
                 {
-                    return (deleted, 1);
+                    return (deleted, emptyFailed);
                 }
                 deleted++;
                 directory = Path.GetDirectoryName(directory)!;
@@ -758,14 +775,31 @@ internal static class Process
         return (deleted, 0);
     }
 
-    private static bool DeleteEmptyDirectory(string directory) =>
-        FileDelete.TryDelete(
+    private static (int Deleted, int Failed) DeleteEmptyDirectory(string directory)
+    {
+        bool gone = false;
+        bool result = FileDelete.TryDelete(
             LogEventLevel.Information,
             "folder",
             "Empty",
             directory,
-            Directory.Delete
+            path =>
+            {
+                try
+                {
+                    Directory.Delete(path);
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    gone = true;
+                    LogFolderGone(path);
+                }
+            }
         );
+        return !result ? (0, 1)
+            : gone ? (0, 0)
+            : (1, 0);
+    }
 
     public static async Task<(bool Result, bool WriteFailed)> ProcessFilesAsync(
         List<string> fileList,

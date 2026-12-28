@@ -60,6 +60,23 @@ internal partial class FfMpeg
         return decoderNames;
     }
 
+    // A concealing line names only the decoder, so it names a video track only when one track uses that decoder
+    internal static bool IsNamedDamaged(
+        TrackProps trackProps,
+        IReadOnlyList<TrackProps> allTracks,
+        VerifyDamage damage
+    ) =>
+        damage.Streams.Contains(trackProps.Id)
+        || (
+            trackProps.Type == TrackProps.TrackType.Video
+            && damage.ConcealingDecoders.Any(decoder =>
+                GetDecoderNames(trackProps.Format).Contains(decoder, StringComparer.Ordinal)
+                && allTracks.Count(item =>
+                    GetDecoderNames(item.Format).Contains(decoder, StringComparer.Ordinal)
+                ) == 1
+            )
+        );
+
     public static int GetNalUnit(string format) =>
         // Get SEI NAL unit based on video format
         // H264 = 6, H265/HEVC = 39, MPEG2 = 178
@@ -189,6 +206,7 @@ internal partial class FfMpeg
             long trackId
         ) => GetVerifyCommand(toolPath, fileName, false, [$"0:{trackId}"]);
 
+        // VerifyClassifier.ConcealingRegex() says why the run keeps its threads and logs at info level
         private static Command GetVerifyCommand(
             string toolPath,
             string fileName,
@@ -198,7 +216,7 @@ internal partial class FfMpeg
             Builder
                 .Create(toolPath)
                 // Exit on error
-                .GlobalOptions(options => options.Default().ExitOnError())
+                .GlobalOptions(options => options.DefaultLevelInfo().ExitOnError())
                 .InputOptions(options =>
                     (quickScan ? options.Default().QuickScan() : options.Default()).InputFile(
                         fileName
@@ -221,19 +239,23 @@ internal partial class FfMpeg
         protected internal override bool EndedBySignal(int exitCode) =>
             base.EndedBySignal(exitCode) || (!OperatingSystem.IsWindows() && exitCode == 255);
 
-        public Task<VerifyResult> VerifyMediaAsync(
+        public async Task<(VerifyResult Result, VerifyDamage Damage)> VerifyMediaAsync(
             string fileName,
             int audioTracks,
             CancellationToken killToken,
             CancellationToken stopToken
-        ) =>
-            ExecuteVerifyAsync(
+        )
+        {
+            VerifyClassifier.Accumulator classifier = new();
+            VerifyResult verifyResult = await ExecuteVerifyAsync(
                 GetVerifyMediaCommand(GetToolPath(), fileName, audioTracks),
                 fileName,
-                VerifyResult.DecodeError,
+                classifier,
                 killToken,
                 stopToken
             );
+            return (verifyResult, classifier.Damage);
+        }
 
         // FfMpeg decodes the start of every track to identify the file, so it also logs the damage of the others
         public Task<VerifyResult> VerifyTrackAsync(
@@ -246,10 +268,12 @@ internal partial class FfMpeg
             ExecuteVerifyAsync(
                 GetVerifyTrackCommand(GetToolPath(), fileName, trackProps.Id),
                 fileName,
-                VerifyResult.DecodeError,
+                new VerifyClassifier.Accumulator(
+                    VerifyResult.DecodeError,
+                    GetOtherDecoderNames(trackProps.Format, allTracks.Select(item => item.Format))
+                ),
                 killToken,
-                stopToken,
-                GetOtherDecoderNames(trackProps.Format, allTracks.Select(item => item.Format))
+                stopToken
             );
 
         // The data muxer writes the packet bytes as stored, with no timing text or header between them
@@ -666,6 +690,28 @@ internal partial class FfMpeg
 
         private const int DecodeErrorRateExceededExitCode = 69;
 
+        // https://ffmpeg.org/ffmpeg-filters.html#idet
+        // The default intl_thres of 1.04 reads weak combing in progressive video as interlaced
+        // Measured with FFmpeg 8.1.2, as multi frame counts of top field first and progressive at 1.04, then at 1.10
+        // - A progressive 1080p film source: 317 and 164, then 30 and 451
+        // - A real interlaced broadcast: 1069 and 130, then 968 and 231
+        // - A generated interlaced clip: 463 and 0, then 459 and 0
+        // Higher values lose more real interlaced frames, as the generated clip reads 340 and 94 at 1.50
+        // Measure again if FFmpeg changes the filter or its default
+        private const string IdetFilter = "idet=intl_thres=1.1";
+
+        internal static Command GetIdetCommand(string toolPath, string fileName) =>
+            Builder
+                .Create(toolPath)
+                // Leave loglevel at default to get idet output, do not use -loglevel error
+                // Counting can report stream errors, keep going, do not use -xerror
+                .GlobalOptions(options => options.HideBanner().NoStats().AbortOnEmptyOutput())
+                .InputOptions(options => options.Default().InputFile(fileName).QuickScan())
+                .OutputOptions(options =>
+                    options.NoAudio().NoSubtitles().NoData().VideoFilter(IdetFilter).NullOutput()
+                )
+                .Build();
+
         public async Task<(
             bool Success,
             string Text,
@@ -677,18 +723,7 @@ internal partial class FfMpeg
         )
         {
             // Use Idet to get frame statistics
-            // https://ffmpeg.org/ffmpeg-filters.html#idet
-
-            // Build command line
-            Command command = GetBuilder()
-                // Leave loglevel at default to get idet output, do not use -loglevel error
-                // Counting can report stream errors, keep going, do not use -xerror
-                .GlobalOptions(options => options.HideBanner().NoStats().AbortOnEmptyOutput())
-                .InputOptions(options => options.Default().InputFile(fileName).QuickScan())
-                .OutputOptions(options =>
-                    options.NoAudio().NoSubtitles().NoData().VideoFilter("idet").NullOutput()
-                )
-                .Build();
+            Command command = GetIdetCommand(GetToolPath(), fileName);
 
             // Execute command
             // Every segment's counts are kept, and of the rest, such as a warning per packet, only the first and last lines

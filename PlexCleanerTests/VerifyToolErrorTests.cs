@@ -72,7 +72,7 @@ public sealed class VerifyToolErrorTests : IDisposable
                 TestContext.Current.CancellationToken
             )
         )
-            .Should()
+            .Result.Should()
             .Be(VerifyResult.ToolError);
 
     [Theory]
@@ -93,7 +93,7 @@ public sealed class VerifyToolErrorTests : IDisposable
                 TestContext.Current.CancellationToken
             )
         )
-            .Should()
+            .Result.Should()
             .Be(VerifyResult.DecodeError);
         _ = ToolErrorScope.SignalCount.Should().Be(1);
         _ = ToolErrorScope.Count.Should().Be(0);
@@ -117,7 +117,7 @@ public sealed class VerifyToolErrorTests : IDisposable
                 TestContext.Current.CancellationToken
             )
         )
-            .Should()
+            .Result.Should()
             .Be(VerifyResult.Clean);
     }
 
@@ -139,7 +139,7 @@ public sealed class VerifyToolErrorTests : IDisposable
                 TestContext.Current.CancellationToken
             )
         )
-            .Should()
+            .Result.Should()
             .Be(VerifyResult.DecodeError);
         _ = ToolErrorScope.SignalCount.Should().Be(0);
     }
