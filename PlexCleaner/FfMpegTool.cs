@@ -60,6 +60,23 @@ internal partial class FfMpeg
         return decoderNames;
     }
 
+    // A concealing line names only the decoder, so it names a video track only when one track uses that decoder
+    internal static bool IsNamedDamaged(
+        TrackProps trackProps,
+        IReadOnlyList<TrackProps> allTracks,
+        VerifyDamage damage
+    ) =>
+        damage.Streams.Contains(trackProps.Id)
+        || (
+            trackProps.Type == TrackProps.TrackType.Video
+            && damage.ConcealingDecoders.Any(decoder =>
+                GetDecoderNames(trackProps.Format).Contains(decoder, StringComparer.Ordinal)
+                && allTracks.Count(item =>
+                    GetDecoderNames(item.Format).Contains(decoder, StringComparer.Ordinal)
+                ) == 1
+            )
+        );
+
     public static int GetNalUnit(string format) =>
         // Get SEI NAL unit based on video format
         // H264 = 6, H265/HEVC = 39, MPEG2 = 178
@@ -189,6 +206,7 @@ internal partial class FfMpeg
             long trackId
         ) => GetVerifyCommand(toolPath, fileName, false, [$"0:{trackId}"]);
 
+        // VerifyClassifier.ConcealingRegex() says why the run keeps its threads and logs at info level
         private static Command GetVerifyCommand(
             string toolPath,
             string fileName,
@@ -198,7 +216,7 @@ internal partial class FfMpeg
             Builder
                 .Create(toolPath)
                 // Exit on error
-                .GlobalOptions(options => options.Default().ExitOnError())
+                .GlobalOptions(options => options.DefaultLevelInfo().ExitOnError())
                 .InputOptions(options =>
                     (quickScan ? options.Default().QuickScan() : options.Default()).InputFile(
                         fileName
@@ -221,19 +239,23 @@ internal partial class FfMpeg
         protected internal override bool EndedBySignal(int exitCode) =>
             base.EndedBySignal(exitCode) || (!OperatingSystem.IsWindows() && exitCode == 255);
 
-        public Task<VerifyResult> VerifyMediaAsync(
+        public async Task<(VerifyResult Result, VerifyDamage Damage)> VerifyMediaAsync(
             string fileName,
             int audioTracks,
             CancellationToken killToken,
             CancellationToken stopToken
-        ) =>
-            ExecuteVerifyAsync(
+        )
+        {
+            VerifyClassifier.Accumulator classifier = new();
+            VerifyResult verifyResult = await ExecuteVerifyAsync(
                 GetVerifyMediaCommand(GetToolPath(), fileName, audioTracks),
                 fileName,
-                VerifyResult.DecodeError,
+                classifier,
                 killToken,
                 stopToken
             );
+            return (verifyResult, classifier.Damage);
+        }
 
         // FfMpeg decodes the start of every track to identify the file, so it also logs the damage of the others
         public Task<VerifyResult> VerifyTrackAsync(
@@ -246,10 +268,12 @@ internal partial class FfMpeg
             ExecuteVerifyAsync(
                 GetVerifyTrackCommand(GetToolPath(), fileName, trackProps.Id),
                 fileName,
-                VerifyResult.DecodeError,
+                new VerifyClassifier.Accumulator(
+                    VerifyResult.DecodeError,
+                    GetOtherDecoderNames(trackProps.Format, allTracks.Select(item => item.Format))
+                ),
                 killToken,
-                stopToken,
-                GetOtherDecoderNames(trackProps.Format, allTracks.Select(item => item.Format))
+                stopToken
             );
 
         public Task<bool> ReMuxToMkvAsync(

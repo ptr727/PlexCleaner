@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace PlexCleaner;
@@ -18,6 +19,44 @@ internal static partial class VerifyClassifier
 
     [GeneratedRegex(@"^\[(?<name>[^ \]]+) @ ")]
     private static partial Regex LoggerNameRegex();
+
+    // FfMpeg writes the level after the context names when the log level asks for it
+    [GeneratedRegex(
+        @"^(?<context>(?:\[[^\]]+ @ [^\]]+\] )*)\[(?<level>quiet|panic|fatal|error|warning|info|verbose|debug|trace)\] ?"
+    )]
+    private static partial Regex LevelTagRegex();
+
+    // A decoder can hide damage this way, log it below error level, and exit clean.
+    // Changed FFmpeg behavior or wording is checked against these facts, measured or read from source on FFmpeg 8.1.2.
+    // With frame threading, output_frame() in h264dec.c copies decode_error_flags from a shared atomic.
+    // It does not wait for the thread that decodes the frame.
+    // Its comment says the frame has already finished decoding, which is not always true.
+    // So the "corrupt decoded frame" message is lost at random, and so is exit code 183 with -xerror.
+    // - The single-track command on three damaged files found it in 0 of 18 runs with several threads.
+    // - The same command found it in 9 of 9 runs with -threads 1.
+    // - The whole-file command also missed it once in 27 runs.
+    // FFmpeg fixed an earlier form of this in 2023: https://ffmpeg.org/pipermail/ffmpeg-devel/2023-September/314350.html
+    // A related open report: https://trac.ffmpeg.org/ticket/10965
+    // FFmpeg 8.1.2 built with a wait before that copy found the damage in 18 of 18 runs.
+    // Once FFmpeg ships such a fix, the exit code alone is enough for H.264.
+    // FFmpeg master had the same code in December 2026.
+    // In error_resilience.c, ff_er_frame_end() logs the "concealing" line at info level from the decoding thread.
+    // So the line does not depend on the flag, and it appeared in 36 of 36 runs.
+    // Alternatives:
+    // - -err_detect explode does not work, since ff_er_frame_end() returns no error.
+    // - -thread_type slice does not work, since it turns concealment off and missed one of the three files.
+    // - -threads 1 works, but it takes about seven times as long.
+    // Limits:
+    // - HEVC has no concealment step, and 5 of 48 damaged HEVC clips were reported in every mode, -threads 1 included.
+    // - FFmpeg skips concealment for field-coded H.264.
+    [GeneratedRegex(
+        @"^\[(?<name>[^ \]]+) @ [^\]]+\] concealing [0-9]+ DC, [0-9]+ AC, [0-9]+ MV errors"
+    )]
+    private static partial Regex ConcealingRegex();
+
+    // Only an input stream context carries the index that the track list uses
+    [GeneratedRegex(@"^\[[va]ist#0:(?<index>[0-9]+)/")]
+    private static partial Regex InputStreamRegex();
 
     // The demuxer lines that mean lost packets, most others only name metadata they ignore
     // No packet starts in the first 100 bytes of the file, so stray bytes there lose nothing
@@ -65,6 +104,16 @@ internal static partial class VerifyClassifier
 
         private bool _timestamp;
 
+        // A line with no level tag continues the line before it
+        private bool _errorLevel = true;
+
+        private readonly HashSet<long> _damagedStreams = [];
+        private readonly HashSet<string> _concealingDecoders = [];
+
+        public VerifyResult Failure => failure;
+
+        public VerifyDamage Damage => new(_damagedStreams, _concealingDecoders);
+
         // Unique decode-error lines kept for the failure log, deduped by normalized key, insertion ordered
         private readonly HashSet<string> _errorKeys = [];
         private readonly List<string> _errors = [];
@@ -107,6 +156,12 @@ internal static partial class VerifyClassifier
                 return;
             }
 
+            // Only the decode run logs below error level and needs the level read
+            if (failure == VerifyResult.DecodeError && !IsDamageLevel(ref line))
+            {
+                return;
+            }
+
             if (!IsJudged(line))
             {
                 LastIgnored = line;
@@ -131,11 +186,42 @@ internal static partial class VerifyClassifier
                 return;
             }
 
+            AddDamageSource(line);
+
             // Any other line at error loglevel is a decode error, fail closed; keep the unique lines for
             // the log, deduped by normalized key and capped as a backstop
             if (_errors.Count < MaxErrorLines && _errorKeys.Add(NormalizeKey(line)))
             {
                 _errors.Add(line);
+            }
+        }
+
+        // Strips the level tag, so the line reads as it does in a run at error level
+        private bool IsDamageLevel(ref string line)
+        {
+            Match match = LevelTagRegex().Match(line);
+            if (match.Success)
+            {
+                _errorLevel = match.Groups["level"].Value is "panic" or "fatal" or "error";
+                line = string.Concat(match.Groups["context"].ValueSpan, line.AsSpan(match.Length))
+                    .Trim();
+            }
+            return _errorLevel || ConcealingRegex().IsMatch(line);
+        }
+
+        private void AddDamageSource(string line)
+        {
+            Match stream = InputStreamRegex().Match(line);
+            if (stream.Success)
+            {
+                _ = _damagedStreams.Add(
+                    long.Parse(stream.Groups["index"].ValueSpan, CultureInfo.InvariantCulture)
+                );
+            }
+            Match concealing = ConcealingRegex().Match(line);
+            if (concealing.Success)
+            {
+                _ = _concealingDecoders.Add(concealing.Groups["name"].Value);
             }
         }
     }

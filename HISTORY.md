@@ -73,6 +73,9 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, since no repair fixes a subtitle. The whole file was re-encoded before, and still failed.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.
+  - Verify finds H.264 damage that FFmpeg reports only in its log. FFmpeg can lose the error when it decodes on several threads, so a damaged file could pass before.
+    - A repair re-encodes the track that the whole-file check names, also when that track decodes clean by itself. Every track was re-encoded before, so healthy audio lost quality.
+    - Damage in HEVC video is often not found, since FFmpeg does not report it.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.
