@@ -5,149 +5,123 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 ## Release History
 
 - Version 3.24:
-  - Removed code that nothing called, as the first step toward broader test coverage, with no change in processing behavior.
-    - The MediaInfo XML parser that built typed XML schema objects, and those schema types. The sidecar v4 to v5 upgrade keeps its generic XML to JSON conversion.
-    - An unused tool execution path that streamed standard output, and unused tool command-line builder options.
-    - An unused media props self-test method.
-  - Documented how to measure code coverage locally and in the Docker image, with a settings file that turns on every optional processing step.
-  - Added a CI integration test that runs the Docker image's test commands over synthetic media and checks each file's processing result and kept tracks.
-    - Pull requests that change the application or the image run it, and a publish waits for it to pass.
-    - Its coverage reports to Codecov under the `integration` flag.
-  - Added CI unit tests on Windows x64, macOS arm64, and Linux arm64. A pull request into `main` and every publish run them.
-  - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
-    - When a repair or a video re-encode then rewrites the file, the file is scanned again and deinterlaced if it is interlaced. A file whose scan fails, or is skipped again, is kept and marked `ProcessFailed` rather than `Verified`.
-  - The interlace scan is more reliable, and it logs its result.
-    - It asks for stronger combing before it counts a frame as interlaced. Weak combing in progressive video could get the file deinterlaced before, which re-encodes the video.
-    - The `process` command does not scan a file again when a scan or a `Verified` state is saved. The `deinterlace` command does.
-    - It counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.
-    - With `DeInterlace` on, each scan logs its verdict and idet frame counts at Information level, so processing a collection surveys its field orders.
-  - A DVD `VOB` file is remuxed on its own. MkvMerge appended the parts that follow it before, so each part was converted again.
-  - A Matroska file whose tracks share a track UID, or have none, is remuxed before its tracks are edited, with `ReMux` on. The edit failed before, and the file was marked `ProcessFailed`. With `ReMux` off, the file fails before any edit.
-    - A file an earlier version marked `ProcessFailed` for this is skipped until it changes. Run `createsidecar` on it to process it again.
-  - A file name that holds a double quote is processed as named. Such a file always failed before, or a similarly named file was changed instead.
-  - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. On such a file it clears `VerifyFailed`, `RepairFailed`, `PostDecodeTimestamps`, `ProcessFailed`, and the scan states. It keeps `Verified`, so a file that failed verify is verified again, and a verified file is not. A file with no failure state keeps its scan states too. Recreate a sidecar with `createsidecar` to verify a verified file again.
-    - Apart from the case below, a retried file that fails verify or repair again is judged invalid in that run. With `DeleteInvalidFiles` on it is deleted, so turn that option off before an upgrade that brings new tools if the old failures should stay.
-    - With `AutoRepair` on, a file left with only post-decode DTS is kept again and marked `PostDecodeTimestamps` when the remux still cannot fix it.
-  - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
-    - Media is judged invalid when verify or repair fails, or the media tools cannot read the file. So is media that neither MkvMerge nor FFmpeg can remux, and an MP4 file that MkvMerge finds cut off.
-    - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
-    - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as above.
-    - A verify that finds damage counts only when the whole file can be read and the verify finds damage again. A verify that finds only out of order timestamps is not repeated. A failing disk or a lost network share makes healthy media look damaged, so such a file could be deleted before.
-    - A file the media tools reject, or that fails to remux, is read in full and tried again before it is judged invalid. One read error that cleared was enough before.
-    - No failure state is saved for a file that cannot be read in full, so the next run tries it again. A repair that failed on a read error marked the file `VerifyFailed` before, and later runs did not verify it again.
-    - A repair that stops because reading the file's hash failed no longer judges the file invalid. The next run repairs it again.
-    - A failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it. That release clears its other failure states too, so the new tools retry it. Run `createsidecar` on a file to process it again.
-    - A tool that reports a full disk, or a sidecar write that fails, leaves the file as it is, and the next run retries it. It was marked `ProcessFailed`, or judged invalid, before.
-    - A file that passes its checks while another program replaces it is processed again on the next run. The new file could be marked `Verified` unread before.
-    - With `UseSidecarFiles` on, a file that fails while another program replaces it is processed again on the next run too. The new file could be marked `ProcessFailed` unread before, and later runs then skipped it.
-    - A step that rewrites the file, such as a remux, a re-encode, or a repair, keeps a file that replaced the original. The output made from the old file overwrote the new one before.
-    - `DeleteInvalidFiles` keeps a file that replaced the one judged invalid, with `UseSidecarFiles` off too. The new file could be deleted unread before.
-    - `RegisterInvalidFiles` does not add a file that another program replaced after the verdict. The new file was added by name before, and later runs never processed it.
-    - `RestoreFileTimestamp` does not write the old timestamp to a file that replaced the original.
-    - The next run retries a file when a cancel or a tool failure left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
-    - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
-    - `RegisterInvalidFiles` adds its entries to the settings file as it is on disk. Edits made during a long run, and entries from another instance, were lost before.
-    - Two instances that share a settings file no longer drop each other's `FileIgnoreList` entries when they register at the same moment. A `.lock` file beside the settings file guards the update, and it stays there.
-  - The Windows tool update records each tool as it completes, so a later failure no longer downloads the earlier tools again.
-  - The lossless timestamp repair compares the time of every packet before and after. When one moved by more than 40 ms, it discards that repair and tries the remux and re-encode repairs instead.
-    - Only the start of each track was compared before, since FFprobe reports no track duration for an MKV file. A shift later in the file went unnoticed.
-    - The repair keeps the start time of a file that does not start at zero. It moved the start to zero before, and the comparison failed when that was more than 40 ms.
-    - The repair rewrites only the audio tracks that need it. It stretched a TrueHD track in the same file before, by 200 ms for each second.
-    - Subtitle lines that start at the same time no longer keep a file from this repair.
-    - The repair keeps overlapping audio packets 3 ms apart. MkvMerge could close the 1 ms gap it left before, and the intact track was then re-encoded.
-    - The repeated millisecond timestamps of a healthy TrueHD track no longer count as a timestamp fault. A video fault that shows only after decode is then not re-encoded.
-  - A repair re-encodes only the damaged tracks and copies the others. It re-encoded every video and audio track before, so damaged audio also cost a video re-encode.
-    - Each video and audio track is decoded by itself to find the damaged ones. The log names the tracks it re-encodes and the tracks it copies.
-    - An audio repair still re-encodes video that is not H.264, H.265, or AV1.
-    - Every track is re-encoded as before when the result does not verify clean. The same applies when the start or end of a track moves by more than 40 ms.
-  - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`, and the original is kept.
-    - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
-    - MkvMerge drops the end of an incomplete Matroska file without a warning, so FFprobe reads the whole file once to find the damage.
-    - An MP4 file cut off exactly between two samples passes that check, so its remux fails instead and the file is judged invalid. The remux replaced the original with the shorter file before, also with `Verify` off or `--quickscan`.
-    - A fragmented MP4 file cut off between two fragments is not found, and the shorter file still replaces the original.
-    - Only damage in a Matroska or MP4 container is found. With `--quickscan` no container is checked.
-    - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
-    - A file already marked `Verified` is not checked again.
-  - Verify checks every audio track and every subtitle track. It decoded only one audio track before, so damage in another one went unnoticed.
-    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file. Text that is not UTF-8 is checked earlier, as described below.
-    - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, unless the encoding conversion below fixes it. The whole file was re-encoded before, and still failed.
-    - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
-    - A file already marked `Verified` is not checked again.
-  - Text subtitles that are not UTF-8 are converted to UTF-8 before the first step that rewrites the file. Before, a remux replaced each such character, and the file then passed verify.
-    - Only SRT, ASS, and SSA tracks in a Matroska file are converted. The language must use Windows-1252, such as English or French.
-    - A track with no language counts as `DefaultLanguage`.
-    - Any other such track that is kept marks the file `VerifyFailed`. Examples are a Russian track, and one that is in part UTF-8. The original stays unchanged, unless `DeleteInvalidFiles` is on.
-    - The check runs with `Verify` on. The conversion also needs `AutoRepair` and `ReMux` on. With either of those off, the file is marked `VerifyFailed`.
-    - In a Matroska file, a damaged track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on.
-    - A damaged duplicate track is converted or fails the file, as any other kept track.
-    - A damaged track fails the file when FFprobe and MkvMerge list different numbers of subtitle tracks, since it cannot be named.
-    - The converted text is checked before it replaces the original.
-    - A file already marked `Verified` is not checked again.
-    - With `--quickscan`, the check reads only the start of the file. A remux that meets a later bad character fails.
-  - A remux that would replace such characters fails now, whatever the settings are, and the subtitle text is kept.
-  - Verify finds H.264 damage that FFmpeg reports only in its log. FFmpeg can lose the error when it decodes on several threads, so a damaged file could pass before.
-    - A repair re-encodes the track that the whole-file check names, also when that track decodes clean by itself. Every track was re-encoded before, so healthy audio lost quality.
-    - Damage in HEVC video is often not found, since FFmpeg does not report it.
-  - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
-  - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
-    - A tool it ends at startup is no longer reported as not found.
-    - A file it interrupts is kept as `Cancelled` rather than as a tool error.
-    - A tool run ended by a cancel is logged as cancelled at warning level, rather than as a failed execution at error level.
-    - The step around that tool run logs no error either. Several steps did before, such as the closed caption scan.
-  - A packet scan fails with an error when FFprobe ends early, such as after a crash. PlexCleaner could hang on the file before, with one CPU core busy.
-    - The packet scan reads the FFprobe JSON with the reader that .NET includes, instead of with [Utf8JsonAsyncStreamReader][utf8jsonasync-link].
-  - The log shows the MkvMerge warnings of a remux. MkvMerge leaves out the damaged part of a file with only a warning, and nothing in the log said so before.
-  - A tool update on Windows replaces the installed tool only after the download extracts.
-    - A failed or stopped extract deleted the installed HandBrake, MediaInfo, or MKVToolNix before.
-  - Moved to .NET 11, in the Docker image and the release executables.
-    - The release executables need the .NET 11 runtime installed.
+  - Moved to .NET 11, in the Docker image and the release executables. The release executables need the .NET 11 runtime installed.
+  - Audio tracks are chosen by `PreferredAudioFormats` in quality order, and `RemoveDuplicateTracks` keeps the best one per language.
+    - The default list is best quality first again. It was alphabetical since 2024, so AC-3 came before TrueHD and DTS-HD.
+    - **Existing settings files keep their order.** Check it before you use `RemoveDuplicateTracks`. With `ac-3` first, TrueHD and DTS-HD tracks are now removed for good when the same language has AC-3.
+    - List only formats that your playback equipment supports.
+    - An entry matches every format name that starts with it, and the longest match applies. `DTS:X` has an entry of its own in the default list.
+    - Between equal formats the track with the most channels is chosen. The first one was chosen before.
+    - When several audio tracks have the `Default` flag, `SetTrackFlags` keeps it on a track in `DefaultLanguage`, or else in the language of the first one. The preferred format decided before, whatever its language.
+  - `BackupAudioFormats` is a new setting that keeps a second audio track per language, for players that cannot play the best one.
+    - It applies when the best track's format is not in the list, such as TrueHD or DTS. The default list is `ac-3`, `e-ac-3`, `aac`.
+    - A settings file without it uses the default list. An empty list keeps no backup.
+    - Blank entries here and in `PreferredAudioFormats` are ignored with a warning. A `BackupAudioFormats` list of only blank entries uses the default list.
+  - `RemoveDuplicateTracks` also keeps every track with a flag other than `Default` and original language.
+    - A duplicate with no flag other than those two is removed, and the kept track takes over its flags. The `Default` flag is not taken over by the only track of its type.
+    - The first audio track was kept beside the preferred one before.
+    - Subtitles tagged with a plain `zh` are all kept, since the tag does not say if they are Simplified or Traditional Chinese. Only the first was kept before.
+    - The same holds for other languages with no default script, such as Serbian. Exactly one text and one image subtitle are still duplicates.
+  - The log states each choice between tracks, with the candidates, their channel counts, and the deciding rule.
+    - With `--loglevel Warning --logelevate`, a file that has tracks removed or flags cleared logs these choices too.
   - Fixed steps that removed or changed tracks they should keep.
     - A file whose only video is Motion JPEG keeps it. It was removed as cover art before.
     - A file with cover art ahead of its video keeps the video. The cover art was kept and the video removed before.
     - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
     - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
-  - `RemoveDuplicateTracks` keeps one track per type and language, plus a backup audio track and every track with a flag other than `Default` and original language.
-    - A duplicate with the `Default` flag was kept before, unless another step cleared the flag.
-    - A duplicate with the original language flag was always kept before. The kept track takes over the flag of a removed duplicate.
-    - The first audio track was kept beside the preferred one before.
-    - The kept track takes over the `Default` flag of a removed duplicate, unless it is the only track of its type.
-    - Subtitles tagged with a plain `zh` are all kept. The tag does not say if they are Simplified or Traditional Chinese. Only the first was kept before.
-    - The same holds for other languages with no default script, such as Serbian. Exactly one text and one image subtitle are still duplicates.
-  - The log states each choice between tracks, with the candidates, their channel counts, and the deciding rule.
-    - With `--loglevel Warning --logelevate`, a file that has tracks removed or flags cleared logs these choices too.
-  - `BackupAudioFormats` is a new setting that keeps a second audio track per language, for players that cannot play the best one.
-    - It applies when the best track's format is not in the list, such as TrueHD or DTS. The default list is `ac-3`, `e-ac-3`, `aac`.
-    - A settings file without it uses the default list. An empty list keeps no backup.
-    - Blank entries here and in `PreferredAudioFormats` are ignored with a warning. A `BackupAudioFormats` list of only blank entries uses the default list.
-  - Audio tracks are chosen by `PreferredAudioFormats` in quality order.
-    - The default list is best quality first again. It was alphabetical since 2024, so AC-3 came before TrueHD and DTS-HD.
-    - **Existing settings files keep their order.** Check it before you use `RemoveDuplicateTracks`. With `ac-3` first, TrueHD and DTS-HD tracks are now removed for good when the same language has AC-3.
-    - List only formats that your playback equipment supports.
-    - An entry matches every format name that starts with it, and the longest match applies. `DTS:X` has an entry of its own in the default list.
-    - Between equal formats the track with the most channels is chosen. The first one was chosen before.
-  - When several audio tracks have the `Default` flag, `SetTrackFlags` keeps it on a track in `DefaultLanguage`, or else in the language of the first one. The preferred format decided before, whatever its language.
   - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
-  - Signals and failures end a run through one lifetime owner, created before the command line is parsed.
+  - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`. The original is kept, unless `DeleteInvalidFiles` is on.
+    - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
+    - FFprobe reads the whole file once to find the damage, since MkvMerge drops the end of an incomplete Matroska file without a warning. With `--quickscan` no container is checked.
+    - An MP4 file cut off exactly between two samples passes that check, so its remux fails instead and the file is judged invalid. This also holds with `Verify` off or `--quickscan`.
+    - A fragmented MP4 file cut off between two fragments is not found, and the shorter file still replaces the original.
+  - Verify checks every audio track and every subtitle track. It decoded only one audio track before, so damage in another one went unnoticed.
+    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file. Text that is not UTF-8 is checked earlier, as described below.
+    - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, unless the conversion below fixes it. The whole file was re-encoded before, and still failed.
+  - Verify finds H.264 damage that FFmpeg reports only in its log. FFmpeg can lose the error when it decodes on several threads, so a damaged file could pass before.
+    - Damage in HEVC video is often not found, since FFmpeg does not report it.
+  - Text subtitles that are not UTF-8 are converted to UTF-8 before the first step that rewrites the file. Before, a remux replaced each such character, and the file then passed verify.
+    - Only SRT, ASS, and SSA tracks in a Matroska file are converted. The language must use Windows-1252, such as English or French. A track with no language counts as `DefaultLanguage`.
+    - The converted text is checked before it replaces the original.
+    - Any other such track that is kept marks the file `VerifyFailed`. The original stays unchanged, unless `DeleteInvalidFiles` is on. Examples are a Russian track, and one that is in part UTF-8.
+    - The check runs with `Verify` on. The conversion also needs `AutoRepair` and `ReMux` on. With either of those off, the file is marked `VerifyFailed`.
+    - In a Matroska file, such a track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on. An MP4 file with such a track fails. A duplicate track is treated as any kept track.
+    - When FFprobe and MkvMerge list different numbers of subtitle tracks, a damaged track cannot be named, so it fails the file. This applies when MkvMerge lists a text subtitle track.
+    - A remux that would replace such characters fails, whatever the settings are, and the subtitle text is kept. With `--quickscan`, the check reads only the start of the file, so a later bad character fails there.
+  - With `DeleteInvalidFiles` on, a file that one of these checks marks `VerifyFailed` is deleted. Damaged video or audio is repaired first with `AutoRepair` on, and the file is deleted only when the repair fails. A file whose remux is refused for its subtitle text is kept.
+  - A file already marked `Verified` gets none of these new checks. Recreate its sidecar with `createsidecar` to verify it again.
+  - A repair re-encodes only the damaged tracks and copies the others. It re-encoded every video and audio track before, so damaged audio also cost a video re-encode.
+    - Each video and audio track is decoded by itself to find the damaged ones. The log names the tracks it re-encodes and the tracks it copies.
+    - A track that the whole-file check names is re-encoded too, also when it decodes clean by itself.
+    - An audio repair still re-encodes video that is not H.264, H.265, or AV1.
+    - Every track is re-encoded as before when the result does not verify clean. The same applies when the start or end of a track moves by more than 40 ms.
+  - The lossless timestamp repair compares the time of every packet before and after. When one moved by more than 40 ms, it discards that repair and tries the remux and re-encode repairs instead.
+    - Only the start of each track was compared before, since FFprobe reports no track duration for an MKV file. A shift later in the file went unnoticed.
+    - The repair keeps the start time of a file that does not start at zero. It moved the start to zero before, and the comparison failed when that was more than 40 ms.
+    - The repair rewrites only the audio tracks that need it. It stretched a TrueHD track in the same file before, by 200 ms for each second.
+    - The repair keeps overlapping audio packets 3 ms apart. MkvMerge could close the 1 ms gap it left before, and the intact track was then re-encoded.
+    - Subtitle lines that start at the same time no longer keep a file from this repair.
+    - The repeated millisecond timestamps of a healthy TrueHD track no longer count as a timestamp fault. A video fault that shows only after decode is then not re-encoded.
+  - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
+    - Media is judged invalid when verify or repair fails, or the media tools cannot read the file. So is media that neither MkvMerge nor FFmpeg can remux, and an MP4 file that MkvMerge finds cut off.
+    - A file that fails any other way is kept, such as one with no video track or one a tool fails to write.
+    - A file an earlier version marked `VerifyFailed` is kept too, unless a tool change retries it, as described below.
+    - The results file records why each file was judged invalid, and `RegisterInvalidFiles` adds only those files to the `FileIgnoreList`.
+  - A failing disk or a lost network share no longer makes healthy media count as invalid. Such a file could be deleted before.
+    - A failure counts only when the whole file can be read and the step fails again. This applies to a verify, a remux, and a file the media tools reject. A verify that finds only out of order timestamps is not repeated.
+    - No failure state is saved for a file that cannot be read in full, so the next run tries it again. It was marked as failed before, and later runs skipped it.
+    - A repair that stops because reading the file's hash failed does not judge the file, and the next run repairs it again.
+  - With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes, or until `createsidecar` is run on it.
+    - The next run retries a file when a cancel, a tool failure, a full disk, or a failed sidecar write left the run unproven. It also retries one whose rename target holds another file, or that the media tools cannot read.
+  - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered.
+    - On such a file it clears `VerifyFailed`, `RepairFailed`, `PostDecodeTimestamps`, `ProcessFailed`, and the scan states. It keeps `Verified`, and a file with no failure state keeps its scan states too.
+    - A retried file that fails verify or repair again is judged invalid in that run, and `DeleteInvalidFiles` then deletes it. Turn that option off before an upgrade that brings new tools if the old failures should stay.
+    - With `AutoRepair` on, a file left with only post-decode DTS is kept again and marked `PostDecodeTimestamps` when the remux still cannot fix it.
+  - A file that another program replaces while it is processed is kept, and the next run processes it again.
+    - The new file could be marked `Verified` or `ProcessFailed` unread before.
+    - A remux, a re-encode, or a repair no longer writes its output from the old file over the new one.
+    - `DeleteInvalidFiles` does not delete it, also with `UseSidecarFiles` off, and `RegisterInvalidFiles` does not add it by name.
+    - `RestoreFileTimestamp` does not write the old timestamp to it.
+  - The interlace scan is more reliable, and it logs its result.
+    - It asks for stronger combing before it counts a frame as interlaced. Weak combing in progressive video could get the file deinterlaced before, which re-encodes the video.
+    - It counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.
+    - The `process` command does not scan a file again when a scan or a `Verified` state is saved. The `deinterlace` command does.
+    - With `DeInterlace` on, each scan logs its verdict and idet frame counts at Information level, so processing a collection surveys its field orders.
+    - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the scan. When a repair or a video re-encode then rewrites the file, it is scanned again and deinterlaced if it is interlaced.
+    - A file whose second scan fails or is skipped is kept, and marked `ProcessFailed` rather than `Verified`.
+  - A Matroska file whose tracks share a track UID, or have none, is remuxed before its tracks are edited, with `ReMux` on. The edit failed before, and the file was marked `ProcessFailed`. With `ReMux` off, the file fails before any edit.
+    - A file an earlier version marked `ProcessFailed` for this is skipped until it changes. Run `createsidecar` on it to process it again.
+  - A DVD `VOB` file is remuxed on its own. MkvMerge appended the parts that follow it before, so each part was converted again.
+  - A file name that holds a double quote is processed as named. Such a file always failed before, or a similarly named file was changed instead.
+  - A packet scan fails with an error when FFprobe ends early, such as after a crash. PlexCleaner could hang on the file before, with one CPU core busy.
+    - The packet scan reads the FFprobe JSON with the reader that .NET includes, instead of with [Utf8JsonAsyncStreamReader][utf8jsonasync-link].
+  - The log shows the MkvMerge warnings of a remux. MkvMerge leaves out the damaged part of a file with only a warning, and nothing in the log said so before.
+  - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before. A folder that cannot be listed is logged and tried again.
+    - It leaves a subfolder that is still changing alone until it settles. It processed the subfolder with its parent before, so a file still being copied could be processed.
+    - It deletes a settled folder that its own cleanup emptied. It left the folder behind before.
+    - It processes a file once when its folder and a parent folder settle together. On Linux it keeps folders that differ only by case apart.
+    - With `RestoreFileTimestamp` on, a file whose timestamp did not change is left alone. Its folder was processed again without end before.
+    - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
+  - A folder that another program removes before the empty folder cleanup reaches it is not an error. The cleanup logged a stack trace and counted a failure before.
+  - Signals and failures end a run in one defined way.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.
     - A second signal ends running tools at once, and a third ends the process at once without flushing the log.
     - An interrupted run logs the summary and ends by the signal, or exits with 128 plus the signal number as PID 1 or on Windows.
-    - The stop and kill tokens are passed as parameters from each command down to the tool run, and no static accessor exposes a token.
-    - Every child tool runs through one function. Outside Windows a tool starts in a session of its own, so a terminal's signal reaches only PlexCleaner, which stops the tool once. On Linux and Windows a tool does not outlive a killed PlexCleaner.
     - A tool still running 5 seconds after the first stop is ended. On Windows a console close or shutdown ends running tools at once.
-    - A requested stop marks a tool run cancelled, and any other signal death or non-zero exit is a tool failure. The fixed 100 ms wait that classified a tool the same Ctrl-C ended is removed.
-    - The plugin contract moved to version 2. `IProcessPlugin.ProcessFile` became `ProcessFileAsync(fileName, killToken, stopToken)`, so a plugin built against version 1 fails to load and must be ported and rebuilt.
-    - A plugin can use only the plugin interfaces and the public members of `ProcessFile` and `SidecarFile`. The app's other types are internal, and so are the members that expose them, such as `ProcessFile.FfProbeProps`. Helpers that only the app uses are internal too, such as `ProcessFile.IsTempFile()` and the `FileInfo` overloads of `SidecarFile.IsMkvFile()` and `SidecarFile.GetSidecarName()`. The overloads that take a file name stay public.
-    - A folder watcher error or an exception in a monitor callback stops the run and exits with 1. A watcher error exited with 0 before.
-    - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before. A folder that cannot be listed is logged and tried again.
-    - A folder that another program removes before the empty folder cleanup reaches it is not an error. The cleanup logged a stack trace and counted a failure before.
-    - The `monitor` command leaves a subfolder that is still changing alone until it settles. It processed the subfolder with its parent before, so a file still being copied could be processed.
-    - The `monitor` command deletes a settled folder that its own cleanup emptied. It left the folder behind before.
-    - The `monitor` command processes a file once when its folder and a parent folder settle together. On Linux it keeps folders that differ only by case apart.
-    - With `RestoreFileTimestamp` on, a file whose timestamp did not change is left alone. The `monitor` command processed its folder again without end before.
-    - The `process` summary logs the `Error files` count once.
-    - The `custom` command exits with 1 when a plugin fails any file. It exited with 0 before. `process` and the other per-file commands still exit with 0 on per-file errors.
-    - The settings, settings schema, sidecar, results, and tool information files are written to a temporary file and renamed over the target. An interrupted write leaves the old content or the new, unless the file cannot be replaced and is written in place.
+    - Outside Windows a tool starts in a session of its own, so a terminal's signal reaches only PlexCleaner, which stops the tool once. On Linux and Windows a tool does not outlive a killed PlexCleaner.
+    - A tool that a stop ends is logged as cancelled at warning level, and the step around it logs no error. The file is kept as `Cancelled`. Any other signal death or non-zero exit is a tool failure.
+    - A stop at startup is no longer reported as a missing tool, and one during a version check is no longer a download failure.
+    - After an unhandled exception the running tools are ended and the log is written before the process aborts. No further file is processed.
+  - The `custom` command exits with 1 when a plugin fails any file. It exited with 0 before. `process` and the other per-file commands still exit with 0 on per-file errors.
+  - The plugin contract moved to version 2. `IProcessPlugin.ProcessFile` became `ProcessFileAsync(fileName, killToken, stopToken)`, so a plugin built against version 1 fails to load and must be ported and rebuilt.
+    - A plugin can use only the plugin interfaces and the public members of `ProcessFile` and `SidecarFile`. The app's other types are internal, and so are the members that expose them, such as `ProcessFile.FfProbeProps`.
+    - Helpers that only the app uses are internal too, such as `ProcessFile.IsTempFile()` and the `FileInfo` overloads of `SidecarFile.IsMkvFile()` and `SidecarFile.GetSidecarName()`. The overloads that take a file name stay public.
+  - The settings, settings schema, sidecar, results, and tool information files are written to a temporary file and renamed over the target. An interrupted write leaves the old content or the new, unless the file cannot be replaced and is written in place.
+    - `RegisterInvalidFiles` adds its entries to the settings file as it is on disk. Edits made during a long run were lost before.
+    - Two instances that share a settings file no longer drop each other's `FileIgnoreList` entries. A `.lock` file beside the settings file guards the update, and it stays there.
+  - A tool update on Windows replaces the installed tool only after the download extracts. A failed or stopped extract deleted the installed HandBrake, MediaInfo, or MKVToolNix before.
+    - The update records each tool as it completes, so a later failure no longer downloads the earlier tools again.
   - The runtime metrics are easier to read.
     - **`threads.active` is now `threads.configured`.** It always reported the configured thread count. Update anything that reads the old name.
     - `eta.seconds` has no value until an estimate exists. It read 0 before, as if no time was left.
@@ -155,6 +129,12 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - `operations.inflight` is a new gauge. It counts the heavy operations running now, by kind, such as a caption scan or a verify.
     - `monitor.folders.pending` is a new gauge. In `monitor` mode it counts the changed folders that wait to be processed.
     - The documented Docker command is `docker exec -it "<container>" counters`. Without `-it` it showed no metrics and left a session behind that blocked the next reader. The wrapper now refuses to start the live monitor without a terminal, and prints the commands to use.
+  - The `process` summary logs the `Error files` count once.
+  - Development changes, with no effect on processing:
+    - Removed code that nothing called. The sidecar v4 to v5 upgrade keeps its XML to JSON conversion.
+    - An integration test runs the Docker image over synthetic media for a pull request that changes the application or the image, and before a publish. It checks each file's result and kept tracks.
+    - Unit tests also run on Windows x64, macOS arm64, and Linux arm64, for a pull request into `main` and before every publish.
+    - Documented how to measure code coverage locally and in the Docker image.
 - Version 3.23:
   - Added a minimum version for every media tool, and PlexCleaner exits with an error at startup when an installed tool is older.
     - The minimums are FFmpeg 8.0, HandBrake 1.10.0, MediaInfo 25.07, MKVToolNix 94.0, and 7-Zip 25.01.
