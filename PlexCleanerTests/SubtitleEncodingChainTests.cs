@@ -21,6 +21,8 @@ public sealed class SubtitleEncodingChainTests : IDisposable
 
     private string ChecksFile => Path.Combine(_directory, "checks.log");
 
+    private string ReadsFile => Path.Combine(_directory, "reads.log");
+
     private string[] Calls => File.Exists(CallsFile) ? File.ReadAllLines(CallsFile) : [];
 
     public SubtitleEncodingChainTests()
@@ -137,9 +139,140 @@ public sealed class SubtitleEncodingChainTests : IDisposable
 
         _ = result.Result.Should().BeFalse();
         _ = result.State.Should().HaveFlag(SidecarFile.StatesType.VerifyFailed);
-        _ = Calls.Should().ContainSingle().Which.Should().Contain("--sub-charset");
+
+        // A conversion that fails its check is tried once more
+        _ = Calls.Should().HaveCount(2);
+        _ = Calls.Should().OnlyContain(call => call.Contains("--sub-charset"));
         _ = (await ReadAsync(mediaFile)).Should().Equal(original);
         _ = Directory.GetFiles(_directory, "*.tmp13").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Warning: The track is odd.", true)]
+    [InlineData(
+        "Warning: This text subtitle track contains invalid 8-bit characters outside valid multi-byte UTF-8 sequences.",
+        false
+    )]
+    public async Task ProcessFile_ConversionWithAWarning_RefusesOnlyReplacedText(
+        string warning,
+        bool converted
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true);
+        await WriteAsync("warning.txt", warning);
+        byte[] original = await ReadAsync(mediaFile);
+
+        ProcessFileResult result = await ProcessAsync(mediaFile);
+
+        _ = result.Result.Should().Be(converted);
+        _ = result.State.Should().NotHaveFlag(SidecarFile.StatesType.VerifyFailed);
+        _ = Calls.Should().ContainSingle();
+        _ = result.State.HasFlag(SidecarFile.StatesType.ReMuxed).Should().Be(converted);
+        if (!converted)
+        {
+            _ = (await ReadAsync(mediaFile)).Should().Equal(original);
+        }
+    }
+
+    [Theory]
+    [InlineData("once", true, 3)]
+    [InlineData("always", false, 2)]
+    public async Task ProcessFile_ReadReportingErrors_IsReadAgain(
+        string errors,
+        bool converted,
+        int reads
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true);
+        await WriteAsync("read." + errors, "File ended prematurely");
+
+        ProcessFileResult result = await ProcessAsync(mediaFile);
+
+        _ = result.Result.Should().Be(converted);
+        _ = Calls.Should().HaveCount(converted ? 1 : 0);
+
+        // The converted track is read once more than the stored one
+        _ = (await File.ReadAllLinesAsync(ReadsFile, TestContext.Current.CancellationToken))
+            .Should()
+            .HaveCount(reads);
+    }
+
+    [Fact]
+    public async Task ReadSubtitle_EndedBySignal_RecordsTheSignal()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 137\n");
+        using IDisposable scope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await Tools.FfMpeg.ReadSubtitleAsync(
+                "name.mkv",
+                0,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeNull();
+        _ = ToolErrorScope.SignalCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ProcessFile_OtherContainerWithoutCodecId_IsChecked()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true, identify =>
+        {
+            identify["container"]!["type"] = "MP4/QuickTime";
+            JsonNode track = identify["tracks"]![2]!;
+            track["codec"] = "Timed Text";
+            _ = track["properties"]!.AsObject().Remove("codec_id");
+        });
+        byte[] original = await ReadAsync(mediaFile);
+
+        ProcessFileResult result = await ProcessAsync(mediaFile);
+
+        _ = result.Result.Should().BeFalse();
+        _ = result.State.Should().HaveFlag(SidecarFile.StatesType.VerifyFailed);
+        _ = Calls.Should().BeEmpty();
+        _ = (await ReadAsync(mediaFile)).Should().Equal(original);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void FindKeptSubtitleTracks_TrackThatCanBeRemoved_IsNotTheKeptDuplicate(
+        bool removable,
+        long keptNumber
+    )
+    {
+        Program.Config.ProcessOptions.RemoveDuplicateTracks = true;
+        MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
+        SubtitleProps image = new(mediaProps)
+        {
+            Codec = "S_VOBSUB",
+            LanguageIetf = "en",
+            Id = 0,
+            Number = 1,
+        };
+        SubtitleProps text = new(mediaProps)
+        {
+            Codec = "S_TEXT/UTF8",
+            LanguageIetf = "en",
+            Id = 1,
+            Number = 2,
+        };
+        mediaProps.Subtitle.AddRange([image, text]);
+
+        List<SubtitleProps> kept = ProcessFile.FindKeptSubtitleTracks(
+            mediaProps,
+            removable ? [image] : [],
+            repairTags: false
+        );
+
+        _ = kept.Should().ContainSingle().Which.Number.Should().Be(keptNumber);
     }
 
     [Fact]
@@ -162,6 +295,13 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             .ContainSingle();
     }
 
+    private Task WriteAsync(string name, string text) =>
+        File.WriteAllTextAsync(
+            Path.Combine(_directory, name),
+            text,
+            TestContext.Current.CancellationToken
+        );
+
     private static Task<byte[]> ReadAsync(string fileName) =>
         File.ReadAllBytesAsync(fileName, TestContext.Current.CancellationToken);
 
@@ -172,7 +312,12 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-    private string CreateMediaFile(string language, string ietf, bool ietfTags)
+    private string CreateMediaFile(
+        string language,
+        string ietf,
+        bool ietfTags,
+        Action<JsonNode>? change = null
+    )
     {
         string mediaFile = FakeTools.CopyUnverifiedSample(_directory);
         File.Delete(Path.ChangeExtension(mediaFile, ".PlexCleaner"));
@@ -212,6 +357,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         {
             _ = untagged["tracks"]![2]!["properties"]!.AsObject().Remove("language_ietf");
         }
+        change?.Invoke(untagged);
         File.WriteAllText(identify, untagged.ToJsonString());
 
         AddTrack(
@@ -272,7 +418,10 @@ public sealed class SubtitleEncodingChainTests : IDisposable
                     for f in FfProbeInfoData.json MediaInfoData.json; do cp "{{_directory}}/$f.sample" "{{_directory}}/$f"; done ;;
                 *) cp "{{tagged}}" "{{identify}}" ;;
                 esac
-                for a; do case $a in *.tmp*) cp "{{sample}}" "$a" ;; esac; done ;;
+                for a; do case $a in *.tmp*) cp "{{sample}}" "$a" ;; esac; done
+                case "$*" in
+                *--sub-charset*) if [ -e "{{_directory}}/warning.txt" ]; then cat "{{_directory}}/warning.txt"; exit 1; fi ;;
+                esac ;;
             esac
 
             """
@@ -293,7 +442,10 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             Tools.FfMpeg.GetToolPath(),
             $$"""
             case "$*" in
-            *"-f data"*) if [ -e "{{marker}}" ]; then cat "{{_directory}}/converted.srt"; else cat "{{_directory}}/stored.srt"; fi ;;
+            *"-f data"*) echo read >> "{{ReadsFile}}"
+                if [ -e "{{_directory}}/read.always" ]; then cat "{{_directory}}/read.always" >&2; fi
+                if [ -e "{{_directory}}/read.once" ]; then cat "{{_directory}}/read.once" >&2; rm "{{_directory}}/read.once"; fi
+                if [ -e "{{marker}}" ]; then cat "{{_directory}}/converted.srt"; else cat "{{_directory}}/stored.srt"; fi ;;
             esac
 
             """

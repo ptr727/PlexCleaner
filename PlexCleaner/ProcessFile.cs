@@ -2478,7 +2478,7 @@ public class ProcessFile
         if (
             !Program.Config.ProcessOptions.Verify
             || _sidecarFile.State.HasFlag(SidecarFile.StatesType.Verified)
-            || (MkvMergeProps is { } readProps && !readProps.Subtitle.Exists(item => item.IsText))
+            || (MkvMergeProps is { } readProps && !readProps.Subtitle.Exists(item => !item.IsImage))
         )
         {
             return true;
@@ -2506,15 +2506,19 @@ public class ProcessFile
             return false;
         }
         List<SubtitleProps> trackList = [.. mediaProps.Subtitle];
-        List<string> languages = [.. trackList.Select(item => item.LanguageAny)];
         Log.Information(
             "Checking which subtitle tracks the cleanup steps keep : {FileName}",
             FileInfo.FullName
         );
         List<SubtitleProps> keptList = FindKeptSubtitleTracks(
             mediaProps,
+            MediaInfoProps?.Subtitle.FindAll(item => item.State == TrackProps.StateType.Remove)
+                ?? [],
             !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
         );
+
+        // Read the languages after the tags are resolved
+        List<string> languages = [.. trackList.Select(item => item.LanguageAny)];
 
         // Packet bytes are known to be the text only in Matroska
         bool readText =
@@ -2526,7 +2530,7 @@ public class ProcessFile
         for (int index = 0; index < trackList.Count; index++)
         {
             SubtitleProps track = trackList[index];
-            if (!track.IsText)
+            if (track.IsImage)
             {
                 continue;
             }
@@ -2542,12 +2546,25 @@ public class ProcessFile
                         killToken,
                         stopToken
                     )
-                    is not { } text
+                    is not { } read
                 )
                 {
                     return false;
                 }
-                encoding = SubtitleText.Classify(text);
+                if (!read.Clean)
+                {
+                    if (kept)
+                    {
+                        refused = true;
+                        LogSubtitleNotConverted(track, "Reading the track reported errors");
+                    }
+                    else
+                    {
+                        dropList.Add(track);
+                    }
+                    continue;
+                }
+                encoding = SubtitleText.Classify(read.Text);
             }
 
             if (encoding == SubtitleEncoding.Utf8)
@@ -2630,9 +2647,15 @@ public class ProcessFile
     // The language and duplicate track choices of the later steps, this changes the tracks
     internal static List<SubtitleProps> FindKeptSubtitleTracks(
         MediaProps mediaProps,
+        List<SubtitleProps> removeList,
         bool repairTags
     )
     {
+        // A later step can remove these, so they must not count as the duplicate that is kept
+        _ = mediaProps.Subtitle.RemoveAll(track =>
+            removeList.Exists(item => item.Number == track.Number)
+        );
+
         if (repairTags && Program.Config.VerifyOptions.AutoRepair)
         {
             mediaProps
@@ -2686,35 +2709,42 @@ public class ProcessFile
         string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp13");
         Debug.Assert(FileInfo.FullName != tempName);
 
-        bool? converted = await Tools.MkvMerge.ConvertSubtitlesAsync(
-            FileInfo.FullName,
-            tempName,
-            convertList.Select(item => item.Id),
-            dropList.Count == 0 ? null : outputList.Select(item => item.Id),
-            killToken,
-            stopToken
-        );
-        if (converted == true)
+        for (bool firstTry = true; ; firstTry = false)
         {
-            converted = await IsConvertedAsync(
+            bool written = await Tools.MkvMerge.ConvertSubtitlesAsync(
+                FileInfo.FullName,
                 tempName,
-                outputList,
-                convertList,
+                convertList.Select(item => item.Id),
+                dropList.Count == 0 ? null : outputList.Select(item => item.Id),
                 killToken,
                 stopToken
             );
-        }
-        if (converted != true)
-        {
+            bool? converted = written
+                ? await IsConvertedAsync(tempName, outputList, convertList, killToken, stopToken)
+                : null;
+            if (converted == true)
+            {
+                break;
+            }
+
             File.Delete(tempName);
             Log.Logger.LogErrorUnlessStopped(
                 "Failed to convert subtitle tracks to UTF-8 : {FileName}",
                 FileInfo.FullName,
                 stopToken
             );
-
-            // Null is a tool that gave no result, so the next run tries again
-            return converted == false && await SetSubtitleFailedAsync(killToken, stopToken);
+            if (converted == null)
+            {
+                return false;
+            }
+            if (!firstTry)
+            {
+                return await SetSubtitleFailedAsync(killToken, stopToken);
+            }
+            if (!await CanTryAgainAsync("Subtitle conversion", stopToken))
+            {
+                return false;
+            }
         }
 
         if (!ReplaceMedia(tempName))
@@ -2763,15 +2793,16 @@ public class ProcessFile
                     killToken,
                     stopToken
                 )
-                is not { } text
+                is not { } read
             )
             {
                 return null;
             }
             if (
-                text.Length == 0
-                || SubtitleText.Classify(text) != SubtitleEncoding.Utf8
-                || SubtitleText.HasReplacementCharacter(text)
+                !read.Clean
+                || read.Text.Length == 0
+                || SubtitleText.Classify(read.Text) != SubtitleEncoding.Utf8
+                || SubtitleText.HasReplacementCharacter(read.Text)
             )
             {
                 return false;

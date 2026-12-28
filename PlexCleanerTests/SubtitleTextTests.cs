@@ -68,6 +68,24 @@ public class SubtitleTextTests
         bool expected
     ) => _ = SubtitleText.IsWindows1252Language(language).Should().Be(expected);
 
+    [Theory]
+    [InlineData("S_VOBSUB", "VobSub", true)]
+    [InlineData("S_HDMV/PGS", "HDMV PGS", true)]
+    [InlineData("S_DVBSUB", "DVBSUB", true)]
+    [InlineData("S_IMAGE/BMP", "BMP", true)]
+    [InlineData("unknown", "VobSub", true)]
+    [InlineData("unknown", "Timed Text", false)]
+    [InlineData("S_TEXT/UTF8", "SubRip/SRT", false)]
+    [InlineData("S_KATE", "Kate", false)]
+    public void IsImage_OnlyForAKnownImageTrack(string codec, string format, bool expected) =>
+        _ = new SubtitleProps(new MediaProps(MediaTool.ToolType.MkvMerge, "name.mkv"))
+        {
+            Codec = codec,
+            Format = format,
+        }
+            .IsImage.Should()
+            .Be(expected);
+
     [Fact]
     public void ConvertSubtitlesCommand_NamesTheCharSetOfEachTrack() =>
         _ = MkvMerge

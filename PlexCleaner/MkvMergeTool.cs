@@ -300,7 +300,11 @@ internal partial class MkvMerge
             CancellationToken stopToken
         ) => (await ReMuxToMkvCutOffAsync(inputName, outputName, killToken, stopToken)).Success;
 
-        public async Task<(bool Success, bool InputCutOff)> ReMuxToMkvCutOffAsync(
+        public async Task<(
+            bool Success,
+            bool InputCutOff,
+            bool TextReplaced
+        )> ReMuxToMkvCutOffAsync(
             string inputName,
             string outputName,
             CancellationToken killToken,
@@ -327,10 +331,11 @@ internal partial class MkvMerge
                 nameof(ReMuxToMkvAsync)
             );
             return result == null
-                ? (false, false)
+                ? (false, false, false)
                 : (
                     IsOutputWritten(result, inputName, stopToken, nameof(ReMuxToMkvAsync)),
-                    IsInputCutOff(result)
+                    IsInputCutOff(result),
+                    IsTextReplaced(result)
                 );
         }
 
@@ -431,8 +436,7 @@ internal partial class MkvMerge
                 .OutputOptions(options => options.OutputFile(outputName))
                 .Build();
 
-        // False when the output was written with warnings, null when it was not written
-        public async Task<bool?> ConvertSubtitlesAsync(
+        public async Task<bool> ConvertSubtitlesAsync(
             string inputName,
             string outputName,
             IEnumerable<long> convertIds,
@@ -457,16 +461,7 @@ internal partial class MkvMerge
                 killToken,
                 stopToken
             );
-            if (result == null)
-            {
-                return null;
-            }
-            if (result.ExitCode == 0)
-            {
-                return true;
-            }
-            _ = LogFailedResult(result, inputName, stopToken);
-            return result.ExitCode == 1 ? false : null;
+            return result != null && IsOutputWritten(result, inputName, stopToken);
         }
 
         // MkvMerge exits 1 when it wrote the output with warnings, such as for a damaged part it left out
@@ -481,7 +476,7 @@ internal partial class MkvMerge
             {
                 return LogFailedResult(result, fileName, stopToken, operation);
             }
-            if (IsInputCutOff(result))
+            if (IsInputCutOff(result) || IsTextReplaced(result))
             {
                 return LogFailedResult(result, fileName, stopToken, operation);
             }
@@ -508,6 +503,12 @@ internal partial class MkvMerge
                     "Quicktime/MP4 reader: Could not read chunk number",
                     StringComparison.OrdinalIgnoreCase
                 );
+
+        // MkvMerge writes U+FFFD over subtitle text that is not UTF-8
+        private bool IsTextReplaced(BufferedCommandResult result) =>
+            result.ExitCode == 1
+            && GetErrorOutput(result)
+                .Contains("contains invalid 8-bit characters", StringComparison.OrdinalIgnoreCase);
 
         [GeneratedRegex(
             @"([^\s]+)\ v(?<version>.*?)\ \(",

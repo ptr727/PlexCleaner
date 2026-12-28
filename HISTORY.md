@@ -73,10 +73,12 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - Text subtitles that are not UTF-8 are converted to UTF-8 before the first step that rewrites the file. Before, a remux replaced each such character, and the file then passed verify.
     - Only SRT, ASS, and SSA tracks in a Matroska file are converted. The language must use Windows-1252, such as English or French.
     - A track with no language counts as `DefaultLanguage`.
-    - Any other such track that is kept marks the file `VerifyFailed`, and the original stays unchanged. Examples are a Russian track, and one that is in part UTF-8.
+    - Any other such track that is kept marks the file `VerifyFailed`. Examples are a Russian track, and one that is in part UTF-8. The original stays unchanged, unless `DeleteInvalidFiles` is on.
     - The conversion needs `AutoRepair` and `ReMux` on. With either off, the file is marked `VerifyFailed`.
     - The converted text is checked before it replaces the original.
     - A file already marked `Verified` is not checked again.
+    - With `--quickscan`, the check reads only the start of the file. A remux that meets a later bad character fails.
+  - A remux that would replace such characters fails now, whatever the settings are, and the original stays.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.

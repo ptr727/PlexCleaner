@@ -101,12 +101,8 @@ internal static class Convert
 
         // Try MKV first
         Log.Information("Remux using MkvMerge : {FileName}", inputName);
-        (bool success, bool inputCutOff) = await Tools.MkvMerge.ReMuxToMkvCutOffAsync(
-            inputName,
-            tempName,
-            killToken,
-            stopToken
-        );
+        (bool success, bool inputCutOff, bool textReplaced) =
+            await Tools.MkvMerge.ReMuxToMkvCutOffAsync(inputName, tempName, killToken, stopToken);
         if (!success)
         {
             // Failed, delete temp file
@@ -120,10 +116,10 @@ internal static class Convert
 
             Log.Error("Failed to remux using MkvMerge : {FileName}", inputName);
 
-            // FfMpeg writes the shorter file with no error
-            if (inputCutOff)
+            // FfMpeg writes the shorter file with no error, and replaced text does not judge the media
+            if (inputCutOff || textReplaced)
             {
-                rejected = true;
+                rejected = inputCutOff;
                 return (false, outputName, rejected);
             }
 

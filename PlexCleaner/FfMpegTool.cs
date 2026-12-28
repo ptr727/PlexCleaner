@@ -273,37 +273,52 @@ internal partial class FfMpeg
                 .Build();
 
         // The index counts the subtitle tracks only
-        public async Task<byte[]?> ReadSubtitleAsync(
+        // FfMpeg exits 0 after it read a damaged file in part, and only stderr says so
+        public async Task<(byte[] Text, bool Clean)?> ReadSubtitleAsync(
             string fileName,
             int index,
             CancellationToken killToken,
             CancellationToken stopToken
         )
         {
-            using MemoryStream output = new();
-            StringBuilder error = new();
-            int? exitCode = await ExecuteStreamStdErrAsync(
-                GetReadSubtitleCommand(GetToolPath(), fileName, index),
-                line => _ = error.AppendLine(line),
-                killToken,
-                stopToken,
-                PipeTarget.ToStream(output)
-            );
-            if (exitCode == 0)
+            (byte[] Text, bool Clean)? read = await ReadAsync();
+            return read is { Clean: false } ? await ReadAsync() : read;
+
+            async Task<(byte[] Text, bool Clean)?> ReadAsync()
             {
-                return output.ToArray();
+                using MemoryStream output = new();
+                StringBuilder error = new();
+                if (
+                    await ExecuteStreamStdErrAsync(
+                        GetReadSubtitleCommand(GetToolPath(), fileName, index),
+                        line => _ = error.AppendLine(line),
+                        killToken,
+                        stopToken,
+                        PipeTarget.ToStream(output),
+                        nameof(ReadSubtitleAsync)
+                    )
+                    is not { } exitCode
+                )
+                {
+                    return null;
+                }
+                if (EndedBySignal(exitCode))
+                {
+                    ToolErrorScope.RecordSignal();
+                }
+                string message = error.ToString().Trim();
+                if (exitCode != 0 || message.Length > 0)
+                {
+                    _ = LogFailedExecution(
+                        exitCode,
+                        CleanForLog(Summarize(message)),
+                        fileName,
+                        nameof(ReadSubtitleAsync),
+                        stopToken
+                    );
+                }
+                return exitCode == 0 ? (output.ToArray(), message.Length == 0) : null;
             }
-            if (exitCode is { } failed)
-            {
-                _ = LogFailedExecution(
-                    failed,
-                    CleanForLog(Summarize(error.ToString().Trim())),
-                    fileName,
-                    nameof(ReadSubtitleAsync),
-                    stopToken
-                );
-            }
-            return null;
         }
 
         public Task<bool> ReMuxToMkvAsync(

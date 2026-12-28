@@ -415,6 +415,51 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = Directory.EnumerateFiles(_directory, "name.*").Should().Equal(mediaFile);
     }
 
+    // Replaced text does not judge the media, so the file is never deleted for it
+    [Fact]
+    public async Task RemuxByExtension_TextReplaced_KeepsTheOriginalWithoutAVerdict()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = Path.Combine(_directory, "name.mp4");
+        await File.WriteAllTextAsync(mediaFile, "media", TestContext.Current.CancellationToken);
+        FakeTools.WriteScript(
+            Tools.MkvMerge.GetToolPath(),
+            "echo run >> \"$0.runs\"\nfor a; do case $a in *.tmp*) echo short > \"$a\" ;; esac; done\n"
+                + "echo 'Warning: This text subtitle track contains invalid 8-bit characters.'\nexit 1\n"
+        );
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "touch \"$0.ran\"\nexit 1\n");
+        List<string> reMuxExtensions = [.. Program.Config.ProcessOptions.ReMuxExtensions];
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(mediaFile);
+        try
+        {
+            _ = Program.Config.ProcessOptions.ReMuxExtensions.Add(".mp4");
+            _ = (
+                await processFile.RemuxByExtensionAsync(
+                    false,
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            )
+                .Should()
+                .BeFalse();
+        }
+        finally
+        {
+            Program.Config.ProcessOptions.ReMuxExtensions.Clear();
+            Program.Config.ProcessOptions.ReMuxExtensions.UnionWith(reMuxExtensions);
+        }
+
+        _ = processFile.InvalidReason.Should().BeNull();
+        string[] runs = await File.ReadAllLinesAsync(
+            Tools.MkvMerge.GetToolPath() + ".runs",
+            TestContext.Current.CancellationToken
+        );
+        _ = runs.Should().ContainSingle();
+        _ = File.Exists(Tools.FfMpeg.GetToolPath() + ".ran").Should().BeFalse();
+        _ = Directory.EnumerateFiles(_directory, "name.*").Should().Equal(mediaFile);
+    }
+
     // A read error that clears fails a tool once
     [Theory]
     [InlineData(true, false)]

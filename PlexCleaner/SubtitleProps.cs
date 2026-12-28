@@ -9,6 +9,12 @@ internal class SubtitleProps(MediaProps mediaProps) : TrackProps(TrackType.Subti
         Codec.StartsWith("S_TEXT/", StringComparison.Ordinal)
         || Codec is "S_HDMV/TEXTST" or "S_KATE" or "S_SSA" or "S_ASS";
 
+    // A container other than Matroska can leave a track with no codec id
+    public bool IsImage =>
+        Codec is "S_VOBSUB" or "S_HDMV/PGS" or "S_DVBSUB"
+        || Codec.StartsWith("S_IMAGE/", StringComparison.Ordinal)
+        || (Codec == "unknown" && Format is "VobSub" or "HDMV PGS" or "DVBSUB");
+
     // Required
     // Format = track.Codec;
     // Codec = track.Properties.CodecId;
