@@ -276,11 +276,14 @@ internal partial class FfMpeg
                 stopToken
             );
 
-        // The data muxer writes the packet bytes as stored, with no timing text or header between them
+        // Both muxers write the packet bytes as stored
+        // An SRT packet has no line end, and two joined packets can read as another encoding
+        // The srt muxer puts an ASCII timing line between packets, an ASS or SSA packet starts with a digit
         internal static Command GetReadSubtitleCommand(
             string toolPath,
             string fileName,
-            int index
+            int index,
+            string codec
         ) =>
             Builder
                 .Create(toolPath)
@@ -293,7 +296,7 @@ internal partial class FfMpeg
                     options
                         .Map(string.Create(CultureInfo.InvariantCulture, $"0:s:{index}"))
                         .CodecCopy()
-                        .Format("data")
+                        .Format(codec == "S_TEXT/UTF8" ? "srt" : "data")
                         .OutputFile("pipe:1")
                 )
                 .Build();
@@ -303,6 +306,7 @@ internal partial class FfMpeg
         public async Task<(byte[] Text, bool Clean)?> ReadSubtitleAsync(
             string fileName,
             int index,
+            string codec,
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -316,7 +320,7 @@ internal partial class FfMpeg
                 VerifyClassifier.Accumulator classifier = new(VerifyResult.ContainerError);
                 if (
                     await ExecuteStreamStdErrAsync(
-                        GetReadSubtitleCommand(GetToolPath(), fileName, index),
+                        GetReadSubtitleCommand(GetToolPath(), fileName, index, codec),
                         classifier.Add,
                         killToken,
                         stopToken,

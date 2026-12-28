@@ -69,7 +69,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.
   - Verify checks every audio track and every subtitle track. It decoded only one audio track before, so damage in another one went unnoticed.
-    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file.
+    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file. A duplicate track with text that is not UTF-8 is the exception.
     - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, unless the encoding conversion below fixes it. The whole file was re-encoded before, and still failed.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.

@@ -267,6 +267,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             await Tools.FfMpeg.ReadSubtitleAsync(
                 "name.mkv",
                 0,
+                "S_TEXT/UTF8",
                 CancellationToken.None,
                 TestContext.Current.CancellationToken
             )
@@ -385,6 +386,73 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         _ = events
             .Should()
             .NotContain(item => item.MessageTemplate.Text.StartsWith("Verification failed"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VerifySubtitleEncoding_TrackListsThatDiffer_JudgesNoSingleTrack(
+        bool readProps
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true, identify =>
+        {
+            JsonNode second = identify["tracks"]![2]!.DeepClone();
+            second["id"] = 3;
+            second["properties"]!["number"] = 4;
+            second["properties"]!["uid"] = 222;
+            identify["tracks"]!.AsArray().Add(second);
+        });
+        await WriteAsync("single.clean", "");
+        ProcessFile processFile = new(mediaFile);
+        if (readProps)
+        {
+            _ = await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            );
+        }
+
+        bool checkResult = await processFile.VerifySubtitleEncodingAsync(
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        _ = checkResult.Should().BeFalse();
+        _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.VerifyFailed);
+        _ = Calls.Should().BeEmpty();
+    }
+
+    // No remux follows the verify, so an open that fails says nothing about the subtitles
+    [Fact]
+    public async Task VerifyAndRepair_SubtitleCheckThatCannotOpen_DoesNotVerify()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            "echo 'name.mkv: Invalid data found when processing input' >&2; exit 1\n"
+        );
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), "exit 0\n");
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = await processFile.VerifyAndRepairAsync(
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.Verified);
+        _ = ToolErrorScope.Count.Should().BePositive();
     }
 
     [Fact]
@@ -561,6 +629,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             $$"""
             case "$*" in
             *-select_streams*) echo check >> "{{ChecksFile}}"
+                if [ -e "{{_directory}}/single.clean" ]; then case "$*" in *"-select_streams s:"*) exit 0 ;; esac; fi
                 [ -e "{{marker}}" ] || echo "[subrip @ 0x1] [error] Invalid UTF-8" >&2 ;;
             *-count_packets*) ;;
             *) cat "{{Path.Combine(_directory, "FfProbeInfoData.json")}}" ;;
@@ -572,7 +641,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             Tools.FfMpeg.GetToolPath(),
             $$"""
             case "$*" in
-            *"-f data"*) echo read >> "{{ReadsFile}}"
+            *"-f srt"*|*"-f data"*) echo read >> "{{ReadsFile}}"
                 if [ -e "{{_directory}}/read.unreadable" ]; then chmod 000 "$(cat "{{_directory}}/read.unreadable")"; fi
                 if [ -e "{{_directory}}/read.always" ]; then cat "{{_directory}}/read.always" >&2; fi
                 if [ -e "{{_directory}}/read.once" ]; then cat "{{_directory}}/read.once" >&2; rm "{{_directory}}/read.once"; fi

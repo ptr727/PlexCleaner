@@ -273,15 +273,20 @@ internal partial class FfProbe
                 )
                 .Build();
 
+        // A remux that follows judges a file that does not open, so that run passes it
         public Task<VerifyResult> VerifySubtitlesAsync(
             string fileName,
+            bool beforeRemux,
             CancellationToken killToken,
             CancellationToken stopToken
         ) =>
             ExecuteVerifyAsync(
                 GetVerifySubtitlesCommand(GetToolPath(), fileName),
                 fileName,
-                new VerifyClassifier.Accumulator(VerifyResult.SubtitleError),
+                new VerifyClassifier.Accumulator(
+                    VerifyResult.SubtitleError,
+                    beforeRemux: beforeRemux
+                ),
                 killToken,
                 stopToken
             );

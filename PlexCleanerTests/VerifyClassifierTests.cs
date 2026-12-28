@@ -223,12 +223,20 @@ public class VerifyClassifierTests
     }
 
     [Theory]
-    [InlineData((int)VerifyResult.ContainerError, true)]
-    [InlineData((int)VerifyResult.SubtitleError, true)]
-    [InlineData((int)VerifyResult.DecodeError, false)]
-    public void Accumulator_UnreadableContainer_IsOnlyForTheFfProbeChecks(int failure, bool unknown)
+    [InlineData((int)VerifyResult.ContainerError, false, true)]
+    [InlineData((int)VerifyResult.SubtitleError, true, true)]
+    [InlineData((int)VerifyResult.SubtitleError, false, false)]
+    [InlineData((int)VerifyResult.DecodeError, false, false)]
+    public void Accumulator_UnreadableContainer_PassesOnlyWhereSomethingElseJudges(
+        int failure,
+        bool beforeRemux,
+        bool unknown
+    )
     {
-        VerifyClassifier.Accumulator accumulator = new((VerifyResult)failure);
+        VerifyClassifier.Accumulator accumulator = new(
+            (VerifyResult)failure,
+            beforeRemux: beforeRemux
+        );
         accumulator.Add("name.avi: Invalid data found when processing input");
 
         _ = accumulator.IsUnknownContainer.Should().Be(unknown);

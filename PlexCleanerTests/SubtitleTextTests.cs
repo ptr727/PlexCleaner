@@ -115,11 +115,14 @@ public class SubtitleTextTests
             );
     }
 
-    [Fact]
-    public void ReadSubtitleCommand_CopiesThePacketsAsStored() =>
+    [Theory]
+    [InlineData("S_TEXT/UTF8", "srt")]
+    [InlineData("S_TEXT/ASS", "data")]
+    [InlineData("S_TEXT/SSA", "data")]
+    public void ReadSubtitleCommand_SeparatesThePacketsOfAnSrtTrack(string codec, string format) =>
         _ = FfMpeg
-            .Tool.GetReadSubtitleCommand("ffmpeg", "in.mkv", 1)
+            .Tool.GetReadSubtitleCommand("ffmpeg", "in.mkv", 1, codec)
             .Arguments.Should()
-            .EndWith("-i in.mkv -map 0:s:1 -c copy -f data pipe:1")
+            .EndWith($"-i in.mkv -map 0:s:1 -c copy -f {format} pipe:1")
             .And.StartWith("-nostdin -loglevel level+warning ");
 }

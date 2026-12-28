@@ -2519,9 +2519,30 @@ public class ProcessFile
             !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
         );
 
+        // FfMpeg and FfProbe pick a track by its position in the FfProbe list
+        if (
+            (
+                FfProbeProps
+                ?? await Tools.FfProbe.GetMediaPropsAsync(FileInfo.FullName, killToken, stopToken)
+            )
+            is not { } ffProbeProps
+        )
+        {
+            return false;
+        }
+        if (ffProbeProps.Subtitle.Count != trackList.Count)
+        {
+            Log.Error(
+                "Subtitle track lists differ, the damaged track is unknown : MkvMerge: {MkvMerge}, FfProbe: {FfProbe} : {FileName}",
+                trackList.Count,
+                ffProbeProps.Subtitle.Count,
+                FileInfo.FullName
+            );
+            return await SetSubtitleFailedAsync(killToken, stopToken);
+        }
+
         // Packet bytes are known to be the text only in Matroska
-        bool readText =
-            mediaProps.IsContainerMkv() && FfProbeProps?.Subtitle.Count == trackList.Count;
+        bool readText = mediaProps.IsContainerMkv();
 
         List<SubtitleProps> convertList = [];
         List<SubtitleProps> dropList = [];
@@ -2542,6 +2563,7 @@ public class ProcessFile
                     await Tools.FfMpeg.ReadSubtitleAsync(
                         FileInfo.FullName,
                         index,
+                        track.Codec,
                         killToken,
                         stopToken
                     )
@@ -2799,6 +2821,7 @@ public class ProcessFile
                 await Tools.FfMpeg.ReadSubtitleAsync(
                     fileName,
                     outputList.IndexOf(track),
+                    track.Codec,
                     killToken,
                     stopToken
                 )
@@ -2833,8 +2856,10 @@ public class ProcessFile
             return VerifyResult.Clean;
         }
 
+        // Only the check before a remux by extension has no media props yet
         VerifyResult verifyResult = await Tools.FfProbe.VerifySubtitlesAsync(
             FileInfo.FullName,
+            MkvMergeProps is null,
             killToken,
             stopToken
         );

@@ -97,7 +97,8 @@ internal static partial class VerifyClassifier
     // The ignored decoders belong to tracks that the run probes but does not check
     internal sealed class Accumulator(
         VerifyResult failure = VerifyResult.DecodeError,
-        IReadOnlySet<string>? ignoredDecoders = null
+        IReadOnlySet<string>? ignoredDecoders = null,
+        bool beforeRemux = false
     )
     {
         // Backstop against a pathological file with many distinct error types
@@ -130,7 +131,7 @@ internal static partial class VerifyClassifier
 
         // FfProbe reads no container it knows, so there is no container or subtitle damage to judge
         public bool IsUnknownContainer =>
-            failure != VerifyResult.DecodeError
+            (failure == VerifyResult.ContainerError || beforeRemux)
             && !HasErrors
             && LastIgnored.EndsWith(
                 "Invalid data found when processing input",
