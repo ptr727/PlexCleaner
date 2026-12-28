@@ -31,7 +31,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
   - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
-  - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`, and the original is kept.
+  - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`. The original is kept, unless `DeleteInvalidFiles` is on.
     - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
     - FFprobe reads the whole file once to find the damage, since MkvMerge drops the end of an incomplete Matroska file without a warning. With `--quickscan` no container is checked.
     - An MP4 file cut off exactly between two samples passes that check, so its remux fails instead and the file is judged invalid. This also holds with `Verify` off or `--quickscan`.
@@ -44,7 +44,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - Text subtitles that are not UTF-8 are converted to UTF-8 before the first step that rewrites the file. Before, a remux replaced each such character, and the file then passed verify.
     - Only SRT, ASS, and SSA tracks in a Matroska file are converted. The language must use Windows-1252, such as English or French. A track with no language counts as `DefaultLanguage`.
     - The converted text is checked before it replaces the original.
-    - Any other such track that is kept marks the file `VerifyFailed`, and the original stays unchanged. Examples are a Russian track, and one that is in part UTF-8.
+    - Any other such track that is kept marks the file `VerifyFailed`. The original stays unchanged, unless `DeleteInvalidFiles` is on. Examples are a Russian track, and one that is in part UTF-8.
     - The check runs with `Verify` on. The conversion also needs `AutoRepair` and `ReMux` on. With either of those off, the file is marked `VerifyFailed`.
     - In a Matroska file, such a track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on. An MP4 file with such a track fails. A duplicate track is treated as any kept track.
     - When FFprobe and MkvMerge list different numbers of subtitle tracks, a damaged track cannot be named, so it fails the file. This applies when MkvMerge lists a text subtitle track.

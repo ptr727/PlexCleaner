@@ -34,7 +34,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
 - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
 - With `UseSidecarFiles` on, a failed MKV file that is kept is marked `ProcessFailed` and skipped until it changes. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries it.
-- With `Verify` on, a Matroska or MP4 container is checked for damage before any step rewrites the file. A file found damaged is kept, unless `DeleteInvalidFiles` is on.
+- With `Verify` on and without `--quickscan`, a Matroska or MP4 container is checked for damage before any step rewrites the file. A file found damaged is kept, unless `DeleteInvalidFiles` is on.
 - Verify checks every audio and subtitle track, and finds H.264 damage that FFmpeg reports only in its log.
 - A repair re-encodes only the damaged tracks and copies the others.
 - Western text subtitles that are not UTF-8 are converted to UTF-8, instead of losing characters in a remux.
