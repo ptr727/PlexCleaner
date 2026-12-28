@@ -17,7 +17,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - It applies when the best track's format is not in the list, such as TrueHD or DTS. The default list is `ac-3`, `e-ac-3`, `aac`.
     - A settings file without it uses the default list. An empty list keeps no backup.
     - Blank entries here and in `PreferredAudioFormats` are ignored with a warning. A `BackupAudioFormats` list of only blank entries uses the default list.
-  - `RemoveDuplicateTracks` also keeps every track with a flag other than `Default` and original language.
+  - `RemoveDuplicateTracks` keeps one track per type and language, plus a backup audio track and every track with a flag other than `Default` and original language.
+    - A text and an image subtitle in the same language are duplicates, and the first one in the file is kept.
     - A duplicate with no flag other than those two is removed, and the kept track takes over its flags. The `Default` flag is not taken over by the only track of its type.
     - The first audio track was kept beside the preferred one before.
     - Subtitles tagged with a plain `zh` are all kept, since the tag does not say if they are Simplified or Traditional Chinese. Only the first was kept before.
@@ -110,7 +111,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - An interrupted run logs the summary and ends by the signal, or exits with 128 plus the signal number as PID 1 or on Windows.
     - A tool still running 5 seconds after the first stop is ended. On Windows a console close or shutdown ends running tools at once.
     - Outside Windows a tool starts in a session of its own, so a terminal's signal reaches only PlexCleaner, which stops the tool once. On Linux and Windows a tool does not outlive a killed PlexCleaner.
-    - A tool that a stop ends is logged as cancelled at warning level, and the step around it logs no error. The file is kept as `Cancelled`. Any other signal death or non-zero exit is a tool failure.
+    - A tool that a stop ends is logged as cancelled at warning level, and the step around it logs no error. The file is kept as `Cancelled`. Any other signal death is a tool failure.
     - A stop at startup is no longer reported as a missing tool, and one during a version check is no longer a download failure.
     - After an unhandled exception the running tools are ended and the log is written before the process aborts. No further file is processed.
   - The `custom` command exits with 1 when a plugin fails any file. It exited with 0 before. `process` and the other per-file commands still exit with 0 on per-file errors.

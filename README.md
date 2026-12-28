@@ -36,7 +36,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 - With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` and skipped until it changes. A file that a cancel or a tool error left unmarked is tried again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries it.
 - With `Verify` on and without `--quickscan`, the `process` command checks a Matroska or MP4 container for damage before any step rewrites the file. A file already marked `Verified` is not checked again. A file found damaged is kept, unless `DeleteInvalidFiles` is on.
 - Verify checks every audio and subtitle track, and finds H.264 damage that FFmpeg reports only in its log.
-- A repair first re-encodes only the damaged tracks, and every track only when that fails. An audio repair also re-encodes video that is not H.264, H.265, or AV1.
+- A repair that needs a re-encode does so only for the damaged tracks where it can, instead of for every track. An audio repair also re-encodes video that is not H.264, H.265, or AV1.
 - Western text subtitles that are not UTF-8 are converted to UTF-8, instead of losing characters in a remux.
 - Weak combing in progressive video no longer gets a file deinterlaced.
 - The plugin contract moved to version 2, so a custom plugin must be ported and rebuilt.
