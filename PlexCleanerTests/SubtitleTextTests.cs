@@ -96,16 +96,45 @@ public class SubtitleTextTests
             );
 
     [Fact]
-    public void ConvertSubtitlesCommand_DroppedTrack_SelectsTheOthers() =>
+    public void ConvertSubtitlesCommand_DroppedTrack_SelectsTheOthersWithTheirFlags()
+    {
+        MediaProps keep = new(MediaTool.ToolType.MkvMerge, "in.mkv");
+        keep.Subtitle.Add(
+            new SubtitleProps(keep)
+            {
+                Id = 2,
+                Flags = TrackProps.FlagsType.Default | TrackProps.FlagsType.Original,
+            }
+        );
+
         _ = MkvMerge
-            .Tool.GetConvertSubtitlesCommand("mkvmerge", "in.mkv", "out.tmp13", [2], [2, 4])
+            .Tool.GetConvertSubtitlesCommand("mkvmerge", "in.mkv", "out.tmp13", [2], keep)
             .Arguments.Should()
-            .Contain("--sub-charset 2:WINDOWS-1252 --subtitle-tracks 2,4 =in.mkv");
+            .Contain(
+                "--sub-charset 2:WINDOWS-1252 --no-video --no-audio --subtitle-tracks 2 --default-track-flag 2:1 --original-flag 2:1 =in.mkv"
+            );
+    }
+
+    [Theory]
+    [InlineData("ass", "srt", true)]
+    [InlineData("subrip", "ssa", true)]
+    [InlineData("subrip", "srt", false)]
+    public void GetOtherDecoderNames_NamesTheDecoderThatFfProbeLogs(
+        string format,
+        string decoder,
+        bool other
+    ) =>
+        _ = FfMpeg
+            .GetOtherDecoderNames(format, ["ass", "subrip"])
+            .Contains(decoder)
+            .Should()
+            .Be(other);
 
     [Fact]
     public void ReadSubtitleCommand_CopiesThePacketsAsStored() =>
         _ = FfMpeg
             .Tool.GetReadSubtitleCommand("ffmpeg", "in.mkv", 1)
             .Arguments.Should()
-            .EndWith("-i in.mkv -map 0:s:1 -c copy -f data pipe:1");
+            .EndWith("-i in.mkv -map 0:s:1 -c copy -f data pipe:1")
+            .And.StartWith("-nostdin -loglevel level+warning ");
 }

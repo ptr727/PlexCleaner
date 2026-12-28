@@ -61,8 +61,9 @@ internal static partial class VerifyClassifier
     // The demuxer lines that mean lost packets, most others only name metadata they ignore
     // No packet starts in the first 100 bytes of the file, so stray bytes there lose nothing
     // Position 0 is the start of a block's own data, never of the file
+    // FfMpeg puts its input index before the demuxer name, FfProbe does not
     [GeneratedRegex(
-        @"^\[matroska,webm @ [^\]]*\] \[error\] (?!Duplicate element|.* at pos [1-9][0-9]? ).*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
+        @"^\[(?:in#0/)?matroska,webm @ [^\]]*\] \[error\] (?!Duplicate element|.* at pos [1-9][0-9]? ).*([Ee]lement|EBML|File ended prematurely|Read error|Invalid track number|Error parsing frame sizes|File is broken)"
     )]
     private static partial Regex MatroskaDamageRegex();
 
@@ -127,9 +128,9 @@ internal static partial class VerifyClassifier
 
         private string LastIgnored { get; set; } = "";
 
-        // FfProbe reads no container it knows, so there is no container damage to judge
+        // FfProbe reads no container it knows, so there is no container or subtitle damage to judge
         public bool IsUnknownContainer =>
-            failure == VerifyResult.ContainerError
+            failure != VerifyResult.DecodeError
             && !HasErrors
             && LastIgnored.EndsWith(
                 "Invalid data found when processing input",

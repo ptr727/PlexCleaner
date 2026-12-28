@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using PlexCleaner;
+using Serilog.Events;
 using Xunit;
 
 namespace PlexCleanerTests;
@@ -214,6 +215,23 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         }
     }
 
+    private const string DemuxerError = "[in#0/matroska,webm @ 0x1] [error] File ended prematurely";
+
+    [Fact]
+    public async Task ProcessFile_ReadReportingOtherTrackDamage_IsClean()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true);
+        await WriteAsync(
+            "read.always",
+            "[h264 @ 0x1] [error] error while decoding MB 0 12, bytestream 3189\n[in#0 @ 0x1] [error] Duplicate element"
+        );
+
+        _ = (await CheckAsync(mediaFile)).Should().BeTrue();
+
+        _ = Calls.Should().ContainSingle().Which.Should().Contain("--sub-charset");
+    }
+
     [Theory]
     [InlineData("once", true, 3)]
     [InlineData("always", false, 2)]
@@ -225,7 +243,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
         string mediaFile = CreateMediaFile("eng", "en", ietfTags: true);
-        await WriteAsync("read." + errors, "File ended prematurely");
+        await WriteAsync("read." + errors, DemuxerError);
 
         ProcessFileResult result = await ProcessAsync(mediaFile);
 
@@ -236,6 +254,32 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         _ = (await File.ReadAllLinesAsync(ReadsFile, TestContext.Current.CancellationToken))
             .Should()
             .HaveCount(reads);
+    }
+
+    [Fact]
+    public async Task VerifySubtitle_LineOfAnotherTrackDecoder_IsIgnored()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            "echo '[srt @ 0x1] [error] Invalid UTF-8' >&2\n"
+        );
+        MediaProps mediaProps = new(MediaTool.ToolType.FfProbe, "name.mkv");
+
+        _ = (
+            await Tools.FfProbe.VerifySubtitleAsync(
+                "name.mkv",
+                0,
+                [
+                    new SubtitleProps(mediaProps) { Format = "ass" },
+                    new SubtitleProps(mediaProps) { Format = "subrip" },
+                ],
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .Be(VerifyResult.Clean);
     }
 
     [Fact]
@@ -279,39 +323,94 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         _ = (await ReadAsync(mediaFile)).Should().Equal(original);
     }
 
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 2)]
-    public void FindKeptSubtitleTracks_TrackThatCanBeRemoved_IsNotTheKeptDuplicate(
-        bool removable,
-        long keptNumber
-    )
+    private static readonly string[] s_duplicateAndUnwanted = ["en", "en", "ru"];
+
+    [Fact]
+    public void FindKeptSubtitleTracks_DuplicateTrack_CountsAsKept()
     {
         Program.Config.ProcessOptions.RemoveDuplicateTracks = true;
+        Program.Config.ProcessOptions.RemoveUnwantedLanguageTracks = true;
         MediaProps mediaProps = new(MediaTool.ToolType.MkvMerge, "name.mkv");
-        SubtitleProps image = new(mediaProps)
+        foreach (string language in s_duplicateAndUnwanted)
         {
-            Codec = "S_VOBSUB",
-            LanguageIetf = "en",
-            Id = 0,
-            Number = 1,
-        };
-        SubtitleProps text = new(mediaProps)
-        {
-            Codec = "S_TEXT/UTF8",
-            LanguageIetf = "en",
-            Id = 1,
-            Number = 2,
-        };
-        mediaProps.Subtitle.AddRange([image, text]);
+            int index = mediaProps.Subtitle.Count;
+            mediaProps.Subtitle.Add(
+                new SubtitleProps(mediaProps)
+                {
+                    Codec = "S_TEXT/UTF8",
+                    LanguageIetf = language,
+                    Id = index,
+                    Number = index + 1,
+                }
+            );
+        }
 
-        List<SubtitleProps> kept = ProcessFile.FindKeptSubtitleTracks(
-            mediaProps,
-            removable ? [image] : [],
-            repairTags: false
+        _ = ProcessFile
+            .FindKeptSubtitleTracks(mediaProps, repairTags: false)
+            .Select(item => item.Number)
+            .Should()
+            .Equal(1, 2);
+    }
+
+    [Theory]
+    [InlineData("eng", "en", "Converting subtitle tracks")]
+    [InlineData("rus", "ru", "Removing damaged subtitle tracks")]
+    public async Task ProcessFile_Rewrite_IsLoggedBeforeItRuns(
+        string language,
+        string ietf,
+        string message
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        Program.Config.ProcessOptions.RemoveUnwantedLanguageTracks = true;
+        string mediaFile = CreateMediaFile(language, ietf, ietfTags: true);
+
+        // A conversion that gives no result never reaches a log line that follows it
+        await WriteAsync("write.fails", "");
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            _ = await CheckAsync(mediaFile)
         );
 
-        _ = kept.Should().ContainSingle().Which.Number.Should().Be(keptNumber);
+        _ = events.Should().ContainSingle(item => item.MessageTemplate.Text.StartsWith(message));
+    }
+
+    [Fact]
+    public async Task ProcessFile_RefusalOfAFileThatDoesNotRead_IsNotSaved()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true);
+        await WriteAsync("read.always", DemuxerError);
+        await WriteAsync("read.unreadable", mediaFile);
+        using IDisposable scope = ToolErrorScope.BeginScope();
+        ProcessFile processFile = new(mediaFile);
+        _ = await processFile.GetMediaPropsAsync(
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        bool checkResult = true;
+        IReadOnlyList<LogEvent> events;
+        try
+        {
+            events = await LogCapture.CaptureAsync(async () =>
+                checkResult = await processFile.VerifySubtitleEncodingAsync(
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                )
+            );
+        }
+        finally
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(mediaFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+
+        _ = checkResult.Should().BeFalse();
+        _ = events
+            .Should()
+            .NotContain(item => item.MessageTemplate.Text.StartsWith("Verification failed"));
     }
 
     [Fact]
@@ -467,6 +566,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             case "$*" in
             *--identify*) cat "{{identify}}" ;;
             *) echo "$*" >> "{{CallsFile}}"
+                if [ -e "{{_directory}}/write.fails" ]; then exit 2; fi
                 case "$*" in
                 *--sub-charset*) touch "{{marker}}" ;;
                 *--no-subtitles*) touch "{{marker}}"
@@ -499,6 +599,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             $$"""
             case "$*" in
             *"-f data"*) echo read >> "{{ReadsFile}}"
+                if [ -e "{{_directory}}/read.unreadable" ]; then chmod 000 "$(cat "{{_directory}}/read.unreadable")"; fi
                 if [ -e "{{_directory}}/read.always" ]; then cat "{{_directory}}/read.always" >&2; fi
                 if [ -e "{{_directory}}/read.once" ]; then cat "{{_directory}}/read.once" >&2; rm "{{_directory}}/read.once"; fi
                 if [ -e "{{marker}}" ]; then cat "{{_directory}}/converted.srt"; else cat "{{_directory}}/stored.srt"; fi ;;

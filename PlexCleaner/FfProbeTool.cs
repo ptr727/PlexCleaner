@@ -290,6 +290,7 @@ internal partial class FfProbe
         public Task<VerifyResult> VerifySubtitleAsync(
             string fileName,
             int index,
+            IReadOnlyList<SubtitleProps> allTracks,
             CancellationToken killToken,
             CancellationToken stopToken
         ) =>
@@ -300,7 +301,15 @@ internal partial class FfProbe
                     string.Create(CultureInfo.InvariantCulture, $"s:{index}")
                 ),
                 fileName,
-                new VerifyClassifier.Accumulator(VerifyResult.SubtitleError),
+                new VerifyClassifier.Accumulator(
+                    VerifyResult.SubtitleError,
+                    index < allTracks.Count
+                        ? FfMpeg.GetOtherDecoderNames(
+                            allTracks[index].Format,
+                            allTracks.Select(item => item.Format)
+                        )
+                        : null
+                ),
                 killToken,
                 stopToken
             );

@@ -149,6 +149,14 @@ public class VerifyClassifierTests
         false
     )]
     [InlineData("[matroska,webm @ 0x55ce] [error] Duplicate element", false)]
+    [InlineData("[in#0 @ 0x55ce] [error] Duplicate element", false)]
+    [InlineData("[in#0/matroska,webm @ 0x55ce] [error] File ended prematurely", true)]
+    [InlineData("[in#0/matroska,webm @ 0x55ce] [error] Read error", true)]
+    [InlineData(
+        "[in#0/matroska,webm @ 0x55ce] [error] Element at 0x1 ending at 0x9 exceeds containing master element ending at 0x8",
+        true
+    )]
+    [InlineData("[h264 @ 0x55ce] [error] error while decoding MB 0 12, bytestream 3189", false)]
     [InlineData("[matroska,webm @ 0x55ce] [error] incomplete attachment", false)]
     [InlineData(
         "[mov,mp4,m4a,3gp,3g2,mj2 @ 0x55ce] [error] Referenced QT chapter track not found",
@@ -212,5 +220,17 @@ public class VerifyClassifierTests
         accumulator.Add("[h265 @ 0x2] error while decoding MB 3 4");
 
         _ = accumulator.Errors.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData((int)VerifyResult.ContainerError, true)]
+    [InlineData((int)VerifyResult.SubtitleError, true)]
+    [InlineData((int)VerifyResult.DecodeError, false)]
+    public void Accumulator_UnreadableContainer_IsOnlyForTheFfProbeChecks(int failure, bool unknown)
+    {
+        VerifyClassifier.Accumulator accumulator = new((VerifyResult)failure);
+        accumulator.Add("name.avi: Invalid data found when processing input");
+
+        _ = accumulator.IsUnknownContainer.Should().Be(unknown);
     }
 }

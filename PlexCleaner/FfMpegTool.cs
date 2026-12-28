@@ -35,12 +35,14 @@ internal partial class FfMpeg
     private static readonly List<(string format, string decoder)> s_decoderNameList =
     [
         ("av1", "libdav1d"),
+        ("ass", "ssa"),
         ("av1", "libaom-av1"),
         ("dts", "dca"),
         ("mp1", "mp1float"),
         ("mp2", "mp2float"),
         ("mp3", "mp3float"),
         ("msmpeg4v3", "msmpeg4"),
+        ("subrip", "srt"),
     ];
 
     private static IEnumerable<string> GetDecoderNames(string format) =>
@@ -285,7 +287,9 @@ internal partial class FfMpeg
             Builder
                 .Create(toolPath)
                 // No abort on empty output, since a track can be empty
-                .GlobalOptions(options => options.NoStdIn().LogLevelError().HideBanner().NoStats())
+                .GlobalOptions(options =>
+                    options.NoStdIn().LogLevel("level+warning").HideBanner().NoStats()
+                )
                 .InputOptions(options => options.Default().InputFile(fileName))
                 .OutputOptions(options =>
                     options
@@ -297,7 +301,7 @@ internal partial class FfMpeg
                 .Build();
 
         // The index counts the subtitle tracks only
-        // FfMpeg exits 0 after it read a damaged file in part, and only stderr says so
+        // FfMpeg exits 0 after it read a damaged file in part, and only the demuxer lines say so
         public async Task<(byte[] Text, bool Clean)?> ReadSubtitleAsync(
             string fileName,
             int index,
@@ -311,11 +315,11 @@ internal partial class FfMpeg
             async Task<(byte[] Text, bool Clean)?> ReadAsync()
             {
                 using MemoryStream output = new();
-                StringBuilder error = new();
+                VerifyClassifier.Accumulator classifier = new(VerifyResult.ContainerError);
                 if (
                     await ExecuteStreamStdErrAsync(
                         GetReadSubtitleCommand(GetToolPath(), fileName, index),
-                        line => _ = error.AppendLine(line),
+                        classifier.Add,
                         killToken,
                         stopToken,
                         PipeTarget.ToStream(output),
@@ -330,18 +334,18 @@ internal partial class FfMpeg
                 {
                     ToolErrorScope.RecordSignal();
                 }
-                string message = error.ToString().Trim();
-                if (exitCode != 0 || message.Length > 0)
+                bool clean = classifier.Result == VerifyResult.Clean;
+                if (exitCode != 0 || !clean)
                 {
                     _ = LogFailedExecution(
                         exitCode,
-                        CleanForLog(Summarize(message)),
+                        CleanForLog(classifier.Summary),
                         fileName,
                         nameof(ReadSubtitleAsync),
                         stopToken
                     );
                 }
-                return exitCode == 0 ? (output.ToArray(), message.Length == 0) : null;
+                return exitCode == 0 ? (output.ToArray(), clean) : null;
             }
         }
 

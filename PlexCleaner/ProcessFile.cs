@@ -2516,8 +2516,6 @@ public class ProcessFile
         );
         List<SubtitleProps> keptList = FindKeptSubtitleTracks(
             mediaProps,
-            MediaInfoProps?.Subtitle.FindAll(item => item.State == TrackProps.StateType.Remove)
-                ?? [],
             !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
         );
 
@@ -2579,6 +2577,7 @@ public class ProcessFile
                         Tools.FfProbe.VerifySubtitleAsync(
                             FileInfo.FullName,
                             index,
+                            FfProbeProps?.Subtitle ?? [],
                             killToken,
                             stopToken
                         ),
@@ -2640,7 +2639,7 @@ public class ProcessFile
                 || (convertList.Count > 0 && !Program.Config.VerifyOptions.AutoRepair)
                     ? await SetSubtitleFailedAsync(killToken, stopToken)
                     : await ConvertSubtitlesAsync(
-                        trackList,
+                        mediaProps,
                         convertList,
                         dropList,
                         killToken,
@@ -2653,18 +2652,12 @@ public class ProcessFile
     private static bool IsConvertibleSubtitle(SubtitleProps track) =>
         track.Codec is "S_TEXT/UTF8" or "S_TEXT/ASS" or "S_TEXT/SSA" or "S_ASS" or "S_SSA";
 
-    // The language and duplicate track choices of the later steps, this changes the tracks
+    // The choice of the later language step, this changes the tracks
     internal static List<SubtitleProps> FindKeptSubtitleTracks(
         MediaProps mediaProps,
-        List<SubtitleProps> removeList,
         bool repairTags
     )
     {
-        // A later step can remove these, so they must not count as the duplicate that is kept
-        _ = mediaProps.Subtitle.RemoveAll(track =>
-            removeList.Exists(item => item.Number == track.Number)
-        );
-
         if (repairTags && Program.Config.VerifyOptions.AutoRepair)
         {
             mediaProps
@@ -2679,15 +2672,9 @@ public class ProcessFile
                 .FindAll(item => Language.IsUndefined(item.LanguageIetf))
                 .ForEach(item => item.LanguageIetf = Program.Config.ProcessOptions.DefaultLanguage);
         }
-        if (Program.Config.ProcessOptions.RemoveUnwantedLanguageTracks)
-        {
-            mediaProps = FindUnwantedLanguageTracks(mediaProps).Selected;
-        }
-        if (Program.Config.ProcessOptions.RemoveDuplicateTracks)
-        {
-            mediaProps = FindDuplicateTracks(mediaProps).Selected;
-        }
-        return mediaProps.Subtitle;
+        return Program.Config.ProcessOptions.RemoveUnwantedLanguageTracks
+            ? FindUnwantedLanguageTracks(mediaProps).Selected.Subtitle
+            : mediaProps.Subtitle;
     }
 
     private void LogSubtitleNotConverted(SubtitleProps track, string reason) =>
@@ -2704,19 +2691,38 @@ public class ProcessFile
         CancellationToken stopToken
     ) =>
         !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
-        && await SetVerifyFailedAsync("subtitle encoding", killToken, stopToken, alreadyRead: true);
+        && await SetVerifyFailedAsync("subtitle encoding", killToken, stopToken);
 
     private async Task<bool> ConvertSubtitlesAsync(
-        List<SubtitleProps> trackList,
+        MediaProps mediaProps,
         List<SubtitleProps> convertList,
         List<SubtitleProps> dropList,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
-        List<SubtitleProps> outputList = [.. trackList.Except(dropList)];
+        _ = mediaProps.Subtitle.RemoveAll(dropList.Contains);
+        List<SubtitleProps> outputList = mediaProps.Subtitle;
         string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp13");
         Debug.Assert(FileInfo.FullName != tempName);
+
+        if (convertList.Count > 0)
+        {
+            Log.Warning(
+                "Converting subtitle tracks from Windows-1252 to UTF-8 : Tracks: {Tracks}, Removing: {Removed} : {FileName}",
+                convertList.Select(DescribeTrack),
+                dropList.Select(DescribeTrack),
+                FileInfo.FullName
+            );
+        }
+        else
+        {
+            Log.Warning(
+                "Removing damaged subtitle tracks : Tracks: {Tracks} : {FileName}",
+                dropList.Select(DescribeTrack),
+                FileInfo.FullName
+            );
+        }
 
         for (bool firstTry = true; ; firstTry = false)
         {
@@ -2724,7 +2730,7 @@ public class ProcessFile
                 FileInfo.FullName,
                 tempName,
                 convertList.Select(item => item.Id),
-                dropList.Count == 0 ? null : outputList.Select(item => item.Id),
+                dropList.Count == 0 ? null : mediaProps,
                 killToken,
                 stopToken
             );
@@ -2761,24 +2767,6 @@ public class ProcessFile
         if (!ReplaceMedia(tempName))
         {
             return false;
-        }
-
-        if (convertList.Count > 0)
-        {
-            Log.Warning(
-                "Converted subtitle tracks from Windows-1252 to UTF-8 : Tracks: {Tracks}, Removed: {Removed} : {FileName}",
-                convertList.Select(DescribeTrack),
-                dropList.Select(DescribeTrack),
-                FileInfo.FullName
-            );
-        }
-        else
-        {
-            Log.Warning(
-                "Removed damaged subtitle tracks : Tracks: {Tracks} : {FileName}",
-                dropList.Select(DescribeTrack),
-                FileInfo.FullName
-            );
         }
 
         ChangeCount++;

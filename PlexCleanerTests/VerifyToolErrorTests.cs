@@ -460,6 +460,29 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = Directory.EnumerateFiles(_directory, "name.*").Should().Equal(mediaFile);
     }
 
+    [Fact]
+    public async Task VerifySubtitleEncoding_UnreadableContainer_LeavesItToTheRemux()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = Path.Combine(_directory, "name.avi");
+        await File.WriteAllTextAsync(mediaFile, "media", TestContext.Current.CancellationToken);
+        FakeTools.WriteScript(
+            Tools.FfProbe.GetToolPath(),
+            "echo 'name.avi: Invalid data found when processing input' >&2; exit 1\n"
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await new ProcessFile(mediaFile).VerifySubtitleEncodingAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = ToolErrorScope.Count.Should().Be(0);
+    }
+
     // A read error that clears fails a tool once
     [Theory]
     [InlineData(true, false)]

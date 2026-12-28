@@ -415,7 +415,7 @@ internal partial class MkvMerge
             string inputName,
             string outputName,
             IEnumerable<long> convertIds,
-            IEnumerable<long>? keepIds
+            MediaProps? keepProps
         ) =>
             Builder
                 .Create(toolPath)
@@ -427,10 +427,9 @@ internal partial class MkvMerge
                     {
                         _ = options.SubCharset(id, SubtitleText.Windows1252CharSet);
                     }
-                    if (keepIds != null)
+                    if (keepProps != null)
                     {
-                        string ids = string.Join(",", keepIds);
-                        _ = ids.Length > 0 ? options.SubtitleTracks(ids) : options.NoSubtitles();
+                        _ = options.SelectTracks(keepProps).SetDefaultAndOriginalFlags(keepProps);
                     }
                     _ = options.InputFile(inputName);
                 })
@@ -441,7 +440,7 @@ internal partial class MkvMerge
             string inputName,
             string outputName,
             IEnumerable<long> convertIds,
-            IEnumerable<long>? keepIds,
+            MediaProps? keepProps,
             CancellationToken killToken,
             CancellationToken stopToken
         )
@@ -453,7 +452,7 @@ internal partial class MkvMerge
                 inputName,
                 outputName,
                 convertIds,
-                keepIds
+                keepProps
             );
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
