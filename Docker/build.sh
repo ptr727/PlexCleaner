@@ -79,10 +79,10 @@ dotnet publish ./PlexCleaner/PlexCleaner.csproj \
 mkdir -p ./Publish/PlexCleaner/Debug
 mkdir -p ./Publish/PlexCleaner/Release
 if [ "$BUILD_CONFIGURATION" = "Debug" ] || [ "$BUILD_CONFIGURATION" = "debug" ]; then
-    cp -r ./Build/Debug/* ./Publish/PlexCleaner
+    cp -R ./Build/Debug/* ./Publish/PlexCleaner
 else
-    cp -r ./Build/Release/* ./Publish/PlexCleaner
+    cp -R ./Build/Release/* ./Publish/PlexCleaner
 fi
-cp -r ./Build/Debug/* ./Publish/PlexCleaner/Debug
-cp -r ./Build/Release/* ./Publish/PlexCleaner/Release
+cp -R ./Build/Debug/* ./Publish/PlexCleaner/Debug
+cp -R ./Build/Release/* ./Publish/PlexCleaner/Release
 ls -la ./Publish/PlexCleaner
