@@ -276,6 +276,81 @@ internal partial class FfMpeg
                 stopToken
             );
 
+        // Both muxers write the packet bytes as stored
+        // An SRT packet has no line end, and two joined packets can read as another encoding
+        // The srt muxer puts an ASCII timing line between packets, an ASS or SSA packet starts with a digit
+        internal static Command GetReadSubtitleCommand(
+            string toolPath,
+            string fileName,
+            int index,
+            string codec
+        ) =>
+            Builder
+                .Create(toolPath)
+                // No abort on empty output, since a track can be empty
+                .GlobalOptions(options =>
+                    options.NoStdIn().LogLevel("level+warning").HideBanner().NoStats()
+                )
+                .InputOptions(options => options.Default().InputFile(fileName))
+                .OutputOptions(options =>
+                    options
+                        .Map(string.Create(CultureInfo.InvariantCulture, $"0:s:{index}"))
+                        .CodecCopy()
+                        .Format(codec == "S_TEXT/UTF8" ? "srt" : "data")
+                        .OutputFile("pipe:1")
+                )
+                .Build();
+
+        // The index counts the subtitle tracks only
+        // FfMpeg exits 0 after it read a damaged file in part, and only the demuxer lines say so
+        public async Task<(byte[] Text, bool Clean)?> ReadSubtitleAsync(
+            string fileName,
+            int index,
+            string codec,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
+        {
+            (byte[] Text, bool Clean)? read = await ReadAsync();
+            return read is { Clean: false } ? await ReadAsync() : read;
+
+            async Task<(byte[] Text, bool Clean)?> ReadAsync()
+            {
+                using MemoryStream output = new();
+                VerifyClassifier.Accumulator classifier = new(VerifyResult.ContainerError);
+                if (
+                    await ExecuteStreamStdErrAsync(
+                        GetReadSubtitleCommand(GetToolPath(), fileName, index, codec),
+                        classifier.Add,
+                        killToken,
+                        stopToken,
+                        PipeTarget.ToStream(output),
+                        nameof(ReadSubtitleAsync)
+                    )
+                    is not { } exitCode
+                )
+                {
+                    return null;
+                }
+                if (EndedBySignal(exitCode))
+                {
+                    ToolErrorScope.RecordSignal();
+                }
+                bool clean = classifier.Result == VerifyResult.Clean;
+                if (exitCode != 0 || !clean)
+                {
+                    _ = LogFailedExecution(
+                        exitCode,
+                        CleanForLog(classifier.Summary),
+                        fileName,
+                        nameof(ReadSubtitleAsync),
+                        stopToken
+                    );
+                }
+                return exitCode == 0 ? (output.ToArray(), clean) : null;
+            }
+        }
+
         public Task<bool> ReMuxToMkvAsync(
             string inputName,
             string outputName,

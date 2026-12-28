@@ -64,6 +64,9 @@ internal partial class MkvMerge
 
         public InputOptions SubtitleTracks(string option) => Add("--subtitle-tracks").Add(option);
 
+        public InputOptions SubCharset(long id, string charSet) =>
+            Add("--sub-charset").Add($"{id}:{charSet}");
+
         public InputOptions NoVideo() => Add("--no-video");
 
         public InputOptions NoAudio() => Add("--no-audio");

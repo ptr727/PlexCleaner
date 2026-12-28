@@ -300,7 +300,11 @@ internal partial class MkvMerge
             CancellationToken stopToken
         ) => (await ReMuxToMkvCutOffAsync(inputName, outputName, killToken, stopToken)).Success;
 
-        public async Task<(bool Success, bool InputCutOff)> ReMuxToMkvCutOffAsync(
+        public async Task<(
+            bool Success,
+            bool InputCutOff,
+            bool TextReplaced
+        )> ReMuxToMkvCutOffAsync(
             string inputName,
             string outputName,
             CancellationToken killToken,
@@ -327,10 +331,11 @@ internal partial class MkvMerge
                 nameof(ReMuxToMkvAsync)
             );
             return result == null
-                ? (false, false)
+                ? (false, false, false)
                 : (
                     IsOutputWritten(result, inputName, stopToken, nameof(ReMuxToMkvAsync)),
-                    IsInputCutOff(result)
+                    IsInputCutOff(result),
+                    IsTextReplaced(result)
                 );
         }
 
@@ -405,6 +410,60 @@ internal partial class MkvMerge
             return result != null && IsOutputWritten(result, sourceOne, stopToken);
         }
 
+        internal static Command GetConvertSubtitlesCommand(
+            string toolPath,
+            string inputName,
+            string outputName,
+            IEnumerable<long> convertIds,
+            MediaProps? keepProps
+        ) =>
+            Builder
+                .Create(toolPath)
+                .GlobalOptions(options => options.Default())
+                .InputOptions(options =>
+                {
+                    _ = options.Default();
+                    foreach (long id in convertIds)
+                    {
+                        _ = options.SubCharset(id, SubtitleText.Windows1252CharSet);
+                    }
+                    if (keepProps != null)
+                    {
+                        _ = options.SelectTracks(keepProps).SetDefaultAndOriginalFlags(keepProps);
+                    }
+                    _ = options.InputFile(inputName);
+                })
+                .OutputOptions(options => options.OutputFile(outputName))
+                .Build();
+
+        public async Task<bool> ConvertSubtitlesAsync(
+            string inputName,
+            string outputName,
+            IEnumerable<long> convertIds,
+            MediaProps? keepProps,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
+        {
+            File.Delete(outputName);
+
+            Command command = GetConvertSubtitlesCommand(
+                GetToolPath(),
+                inputName,
+                outputName,
+                convertIds,
+                keepProps
+            );
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
+            return result != null && IsOutputWritten(result, inputName, stopToken);
+        }
+
         // MkvMerge exits 1 when it wrote the output with warnings, such as for a damaged part it left out
         internal bool IsOutputWritten(
             BufferedCommandResult result,
@@ -417,7 +476,12 @@ internal partial class MkvMerge
             {
                 return LogFailedResult(result, fileName, stopToken, operation);
             }
-            if (IsInputCutOff(result))
+            bool textReplaced = IsTextReplaced(result);
+            if (textReplaced)
+            {
+                ToolErrorScope.RecordRefusal();
+            }
+            if (textReplaced || IsInputCutOff(result))
             {
                 return LogFailedResult(result, fileName, stopToken, operation);
             }
@@ -444,6 +508,12 @@ internal partial class MkvMerge
                     "Quicktime/MP4 reader: Could not read chunk number",
                     StringComparison.OrdinalIgnoreCase
                 );
+
+        // MkvMerge writes U+FFFD over subtitle text that is not UTF-8
+        private bool IsTextReplaced(BufferedCommandResult result) =>
+            result.ExitCode == 1
+            && GetErrorOutput(result)
+                .Contains("contains invalid 8-bit characters", StringComparison.OrdinalIgnoreCase);
 
         [GeneratedRegex(
             @"([^\s]+)\ v(?<version>.*?)\ \(",

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -251,7 +252,11 @@ internal partial class FfProbe
             return true;
         }
 
-        internal static Command GetVerifySubtitlesCommand(string toolPath, string fileName) =>
+        internal static Command GetVerifySubtitlesCommand(
+            string toolPath,
+            string fileName,
+            string streams = "s"
+        ) =>
             Builder
                 .Create(toolPath)
                 .GlobalOptions(options => options.Default().HideBanner().LogLevelError())
@@ -261,20 +266,44 @@ internal partial class FfProbe
                         .SeekStop(
                             Program.Options.QuickScan ? Program.QuickScanTimeSpan : TimeSpan.Zero
                         )
-                        .SelectStreams("s")
+                        .SelectStreams(streams)
                         .CountFrames()
                         .ShowEntries("stream=index")
                         .InputFile(fileName)
                 )
                 .Build();
 
+        // A remux that follows judges a file that does not open, so that run passes it
         public Task<VerifyResult> VerifySubtitlesAsync(
             string fileName,
+            bool beforeRemux,
             CancellationToken killToken,
             CancellationToken stopToken
         ) =>
             ExecuteVerifyAsync(
                 GetVerifySubtitlesCommand(GetToolPath(), fileName),
+                fileName,
+                new VerifyClassifier.Accumulator(
+                    VerifyResult.SubtitleError,
+                    beforeRemux: beforeRemux
+                ),
+                killToken,
+                stopToken
+            );
+
+        // The index counts the subtitle tracks only
+        public Task<VerifyResult> VerifySubtitleAsync(
+            string fileName,
+            int index,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        ) =>
+            ExecuteVerifyAsync(
+                GetVerifySubtitlesCommand(
+                    GetToolPath(),
+                    fileName,
+                    string.Create(CultureInfo.InvariantCulture, $"s:{index}")
+                ),
                 fileName,
                 new VerifyClassifier.Accumulator(VerifyResult.SubtitleError),
                 killToken,

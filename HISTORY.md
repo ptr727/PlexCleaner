@@ -69,10 +69,21 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.
   - Verify checks every audio track and every subtitle track. It decoded only one audio track before, so damage in another one went unnoticed.
-    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file.
-    - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, since no repair fixes a subtitle. The whole file was re-encoded before, and still failed.
+    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file. A duplicate track with text that is not UTF-8 is the exception.
+    - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, unless the encoding conversion below fixes it. The whole file was re-encoded before, and still failed.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.
+  - Text subtitles that are not UTF-8 are converted to UTF-8 before the first step that rewrites the file. Before, a remux replaced each such character, and the file then passed verify.
+    - Only SRT, ASS, and SSA tracks in a Matroska file are converted. The language must use Windows-1252, such as English or French.
+    - A track with no language counts as `DefaultLanguage`.
+    - Any other such track that is kept marks the file `VerifyFailed`. Examples are a Russian track, and one that is in part UTF-8. The original stays unchanged, unless `DeleteInvalidFiles` is on.
+    - The conversion needs `AutoRepair` and `ReMux` on. With either off, the file is marked `VerifyFailed`.
+    - In a Matroska file, a damaged track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on.
+    - A damaged duplicate track is converted or fails the file, as any other kept track.
+    - The converted text is checked before it replaces the original.
+    - A file already marked `Verified` is not checked again.
+    - With `--quickscan`, the check reads only the start of the file. A remux that meets a later bad character fails.
+  - A remux that would replace such characters fails now, whatever the settings are, and the subtitle text is kept.
   - Verify finds H.264 damage that FFmpeg reports only in its log. FFmpeg can lose the error when it decodes on several threads, so a damaged file could pass before.
     - A repair re-encodes the track that the whole-file check names, also when that track decodes clean by itself. Every track was re-encoded before, so healthy audio lost quality.
     - Damage in HEVC video is often not found, since FFmpeg does not report it.

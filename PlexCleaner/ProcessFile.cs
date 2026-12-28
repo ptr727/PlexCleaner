@@ -49,6 +49,10 @@ public class ProcessFile
     private bool? _coverArtRemains;
     private bool _containerVerified;
 
+    // An in place edit changes no subtitle, so only a rewrite makes a clean subtitle check stale
+    private int _editCount;
+    private int? _subtitlesVerifiedAt;
+
     // This run saved VerifyFailed after a full read
     private bool _failureRead;
     private bool? _trackFlagsDoNotStick;
@@ -275,7 +279,13 @@ public class ProcessFile
 
         // The media props are not read yet, so record the file that the check and the remux read
         _sidecarFile.RecordMediaRead();
-        if (conditional && !await VerifyContainerAsync(killToken, stopToken))
+        if (
+            conditional
+            && (
+                !await VerifyContainerAsync(killToken, stopToken)
+                || !await VerifySubtitleEncodingAsync(killToken, stopToken)
+            )
+        )
         {
             return false;
         }
@@ -2460,22 +2470,428 @@ public class ProcessFile
             : _containerVerified;
     }
 
+    // Runs before the first rewrite, since MkvMerge writes U+FFFD over text that is not UTF-8
+    public async Task<bool> VerifySubtitleEncodingAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        // VerifyFailed does not skip the check, since a later step can still rewrite the file
+        // A remux by extension runs before the media props are read
+        if (
+            !Program.Config.ProcessOptions.Verify
+            || _sidecarFile.State.HasFlag(SidecarFile.StatesType.Verified)
+            || (MkvMergeProps is { } readProps && !readProps.Subtitle.Exists(item => !item.IsImage))
+        )
+        {
+            return true;
+        }
+
+        VerifyResult verifyResult = await ConfirmDamageAsync(
+            () => VerifySubtitlesAsync(killToken, stopToken),
+            stopToken
+        );
+        if (verifyResult == VerifyResult.Clean)
+        {
+            return true;
+        }
+        if (verifyResult != VerifyResult.SubtitleError || ToolErrorScope.SignalCount > 0)
+        {
+            return false;
+        }
+
+        // A fresh read, since finding the kept tracks changes them
+        if (
+            await Tools.MkvMerge.GetMediaPropsAsync(FileInfo.FullName, killToken, stopToken)
+            is not { } mediaProps
+        )
+        {
+            return false;
+        }
+        List<SubtitleProps> trackList = [.. mediaProps.Subtitle];
+        if (trackList.TrueForAll(item => item.IsImage))
+        {
+            return true;
+        }
+
+        // Read the tags before an undefined one is set to the default language
+        List<bool> windows1252 = [.. trackList.Select(IsWindows1252Track)];
+        Log.Information(
+            "Checking which subtitle tracks the cleanup steps keep : {FileName}",
+            FileInfo.FullName
+        );
+        List<SubtitleProps> keptList = FindKeptSubtitleTracks(
+            mediaProps,
+            !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
+        );
+
+        // FfMpeg and FfProbe pick a track by its position in the FfProbe list
+        if (
+            (
+                FfProbeProps
+                ?? await Tools.FfProbe.GetMediaPropsAsync(FileInfo.FullName, killToken, stopToken)
+            )
+            is not { } ffProbeProps
+        )
+        {
+            return false;
+        }
+        if (ffProbeProps.Subtitle.Count != trackList.Count)
+        {
+            Log.Error(
+                "Subtitle track lists differ, the damaged track is unknown : MkvMerge: {MkvMerge}, FfProbe: {FfProbe} : {FileName}",
+                trackList.Count,
+                ffProbeProps.Subtitle.Count,
+                FileInfo.FullName
+            );
+            return await SetSubtitleFailedAsync(killToken, stopToken);
+        }
+
+        // Packet bytes are known to be the text only in Matroska
+        bool readText = mediaProps.IsContainerMkv();
+
+        List<SubtitleProps> convertList = [];
+        List<SubtitleProps> dropList = [];
+        bool refused = false;
+        for (int index = 0; index < trackList.Count; index++)
+        {
+            SubtitleProps track = trackList[index];
+            if (track.IsImage)
+            {
+                continue;
+            }
+            bool kept = keptList.Contains(track);
+
+            SubtitleEncoding encoding = SubtitleEncoding.Utf8;
+            if (readText && IsConvertibleSubtitle(track))
+            {
+                if (
+                    await Tools.FfMpeg.ReadSubtitleAsync(
+                        FileInfo.FullName,
+                        index,
+                        track.Codec,
+                        killToken,
+                        stopToken
+                    )
+                    is not { } read
+                )
+                {
+                    return false;
+                }
+                if (!read.Clean)
+                {
+                    if (kept)
+                    {
+                        refused = true;
+                        LogSubtitleNotConverted(track, "Reading the track reported errors");
+                    }
+                    else
+                    {
+                        dropList.Add(track);
+                    }
+                    continue;
+                }
+                encoding = SubtitleText.Classify(read.Text);
+            }
+
+            if (encoding == SubtitleEncoding.Utf8)
+            {
+                if (!kept)
+                {
+                    continue;
+                }
+                VerifyResult trackResult = await ConfirmDamageAsync(
+                    () =>
+                        Tools.FfProbe.VerifySubtitleAsync(
+                            FileInfo.FullName,
+                            index,
+                            killToken,
+                            stopToken
+                        ),
+                    stopToken
+                );
+                if (trackResult == VerifyResult.Clean)
+                {
+                    continue;
+                }
+                if (trackResult != VerifyResult.SubtitleError || ToolErrorScope.SignalCount > 0)
+                {
+                    return false;
+                }
+                refused = true;
+                LogSubtitleNotConverted(track, "Does not decode");
+            }
+            else if (!kept)
+            {
+                dropList.Add(track);
+            }
+            else if (encoding == SubtitleEncoding.Windows1252 && windows1252[index])
+            {
+                convertList.Add(track);
+            }
+            else
+            {
+                refused = true;
+                LogSubtitleNotConverted(
+                    track,
+                    encoding switch
+                    {
+                        SubtitleEncoding.Mixed => "Holds both UTF-8 and other bytes",
+                        SubtitleEncoding.UndefinedByte => "Byte undefined in Windows-1252",
+                        SubtitleEncoding.Utf8 or SubtitleEncoding.Windows1252 =>
+                            "Language does not use Windows-1252",
+                        _ => throw new NotImplementedException(),
+                    }
+                );
+            }
+        }
+
+        if (refused)
+        {
+            return await SetSubtitleFailedAsync(killToken, stopToken);
+        }
+
+        // Drop a removed track now, since an earlier remux of every track refuses its text
+        bool verifyFailed = _sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed);
+        return (
+                convertList.Count == 0
+                && (dropList.Count == 0 || !Program.Config.ProcessOptions.ReMux || verifyFailed)
+            )
+            || (
+                verifyFailed
+                || !Program.Config.ProcessOptions.ReMux
+                || (convertList.Count > 0 && !Program.Config.VerifyOptions.AutoRepair)
+                    ? await SetSubtitleFailedAsync(killToken, stopToken)
+                    : await ConvertSubtitlesAsync(
+                        mediaProps,
+                        convertList,
+                        dropList,
+                        killToken,
+                        stopToken
+                    )
+            );
+    }
+
+    // MkvMerge converts no other text codec
+    private static bool IsConvertibleSubtitle(SubtitleProps track) =>
+        track.Codec is "S_TEXT/UTF8" or "S_TEXT/ASS" or "S_TEXT/SSA" or "S_ASS" or "S_SSA";
+
+    // Every usable tag must agree, a wrong guess writes wrong letters that read as valid UTF-8
+    private static bool IsWindows1252Track(TrackProps track)
+    {
+        List<string> languages = [];
+        if (
+            !Language.Undefined.Equals(
+                Language.Lookup.GetIsoFromIetf(track.LanguageIetf),
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            languages.Add(track.LanguageIetf);
+        }
+        languages.Add(Language.Lookup.GetIetfFromIso(track.Language));
+        _ = languages.RemoveAll(Language.IsUndefined);
+
+        return languages.Count == 0
+            ? SubtitleText.IsWindows1252Language(Language.Undefined)
+            : languages.TrueForAll(SubtitleText.IsWindows1252Language);
+    }
+
+    // The choice of the later language step, this changes the tracks
+    internal static List<SubtitleProps> FindKeptSubtitleTracks(
+        MediaProps mediaProps,
+        bool repairTags
+    )
+    {
+        if (repairTags && Program.Config.VerifyOptions.AutoRepair)
+        {
+            mediaProps
+                .GetTrackList()
+                .FindAll(HasInvalidLanguageTag)
+                .ForEach(item => item.LanguageIetf = ResolveLanguageTag(item));
+        }
+        if (Program.Config.ProcessOptions.SetUnknownLanguage)
+        {
+            mediaProps
+                .GetTrackList()
+                .FindAll(item => Language.IsUndefined(item.LanguageIetf))
+                .ForEach(item => item.LanguageIetf = Program.Config.ProcessOptions.DefaultLanguage);
+        }
+        return Program.Config.ProcessOptions.RemoveUnwantedLanguageTracks
+            ? FindUnwantedLanguageTracks(mediaProps).Selected.Subtitle
+            : mediaProps.Subtitle;
+    }
+
+    private void LogSubtitleNotConverted(SubtitleProps track, string reason) =>
+        Log.Error(
+            "Subtitle track not converted to UTF-8 : Track: {Track}, Reason: {Reason} : {FileName}",
+            DescribeTrack(track),
+            reason,
+            FileInfo.FullName
+        );
+
+    // A VerifyFailed carried in from an earlier run returns no verdict from this run
+    private async Task<bool> SetSubtitleFailedAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    ) =>
+        !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
+        && await SetVerifyFailedAsync("subtitle encoding", killToken, stopToken);
+
+    private async Task<bool> ConvertSubtitlesAsync(
+        MediaProps mediaProps,
+        List<SubtitleProps> convertList,
+        List<SubtitleProps> dropList,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        _ = mediaProps.Subtitle.RemoveAll(dropList.Contains);
+        List<SubtitleProps> outputList = mediaProps.Subtitle;
+        string tempName = Path.ChangeExtension(FileInfo.FullName, ".tmp13");
+        Debug.Assert(FileInfo.FullName != tempName);
+
+        if (convertList.Count > 0)
+        {
+            Log.Warning(
+                "Converting subtitle tracks from Windows-1252 to UTF-8 : Tracks: {Tracks}, Removing: {Removed} : {FileName}",
+                convertList.Select(DescribeTrack),
+                dropList.Select(DescribeTrack),
+                FileInfo.FullName
+            );
+        }
+        else
+        {
+            Log.Warning(
+                "Removing damaged subtitle tracks : Tracks: {Tracks} : {FileName}",
+                dropList.Select(DescribeTrack),
+                FileInfo.FullName
+            );
+        }
+
+        for (bool firstTry = true; ; firstTry = false)
+        {
+            bool written = await Tools.MkvMerge.ConvertSubtitlesAsync(
+                FileInfo.FullName,
+                tempName,
+                convertList.Select(item => item.Id),
+                dropList.Count == 0 ? null : mediaProps,
+                killToken,
+                stopToken
+            );
+            bool? converted = written
+                ? await IsConvertedAsync(tempName, outputList, convertList, killToken, stopToken)
+                : null;
+            if (converted == true)
+            {
+                break;
+            }
+
+            File.Delete(tempName);
+            Log.Logger.LogErrorUnlessStopped(
+                convertList.Count > 0
+                    ? "Failed to convert subtitle tracks to UTF-8 : {FileName}"
+                    : "Failed to remove damaged subtitle tracks : {FileName}",
+                FileInfo.FullName,
+                stopToken
+            );
+            if (converted == null)
+            {
+                return false;
+            }
+            if (!firstTry)
+            {
+                return await SetSubtitleFailedAsync(killToken, stopToken);
+            }
+            if (!await CanTryAgainAsync("Subtitle conversion", stopToken))
+            {
+                return false;
+            }
+        }
+
+        if (!ReplaceMedia(tempName))
+        {
+            return false;
+        }
+
+        ChangeCount++;
+        _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
+        return await RefreshAsync(true, killToken, stopToken);
+    }
+
+    // Null when a tool gave no result
+    private static async Task<bool?> IsConvertedAsync(
+        string fileName,
+        List<SubtitleProps> outputList,
+        List<SubtitleProps> convertList,
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        if (
+            await Tools.MkvMerge.GetMediaPropsAsync(fileName, killToken, stopToken)
+            is not { } mediaProps
+        )
+        {
+            return null;
+        }
+        if (mediaProps.Subtitle.Count != outputList.Count)
+        {
+            return false;
+        }
+        foreach (SubtitleProps track in convertList)
+        {
+            if (
+                await Tools.FfMpeg.ReadSubtitleAsync(
+                    fileName,
+                    outputList.IndexOf(track),
+                    track.Codec,
+                    killToken,
+                    stopToken
+                )
+                is not { } read
+            )
+            {
+                return null;
+            }
+            if (
+                !read.Clean
+                || read.Text.Length == 0
+                || SubtitleText.Classify(read.Text) != SubtitleEncoding.Utf8
+                || SubtitleText.HasReplacementCharacter(read.Text)
+            )
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private async Task<VerifyResult> VerifySubtitlesAsync(
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
-        if (FfProbeProps.Subtitle.Count == 0)
+        if (
+            _subtitlesVerifiedAt == ChangeCount - _editCount
+            || FfProbeProps is { Subtitle.Count: 0 }
+        )
         {
             return VerifyResult.Clean;
         }
 
+        // Only the check before a remux by extension has no media props yet
         VerifyResult verifyResult = await Tools.FfProbe.VerifySubtitlesAsync(
             FileInfo.FullName,
+            MkvMergeProps is null,
             killToken,
             stopToken
         );
-        if (verifyResult == VerifyResult.SubtitleError)
+        if (verifyResult == VerifyResult.Clean)
+        {
+            _subtitlesVerifiedAt = ChangeCount - _editCount;
+        }
+        else if (verifyResult == VerifyResult.SubtitleError)
         {
             Log.Logger.LogErrorUnlessStopped(
                 "Failed to verify subtitle tracks : {FileName}",
@@ -2870,8 +3286,12 @@ public class ProcessFile
         // Repair failed
         if (!repaired)
         {
-            // A repair tool did not run or a signal ended a verify, leave the state unchanged
-            if (ToolErrorScope.Count != toolErrors || ToolErrorScope.SignalCount > 0)
+            // A repair tool did not run, a signal ended a verify, or a remux was refused, so no verdict
+            if (
+                ToolErrorScope.Count != toolErrors
+                || ToolErrorScope.SignalCount > 0
+                || ToolErrorScope.RefusalCount > 0
+            )
             {
                 return false;
             }
@@ -3111,7 +3531,11 @@ public class ProcessFile
         {
             return (true, false);
         }
-        if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
+        if (
+            stopToken.IsCancellationRequested
+            || _sidecarFile.IsMediaReplaced()
+            || ToolErrorScope.RefusalCount > 0
+        )
         {
             return (false, false);
         }
@@ -3135,7 +3559,11 @@ public class ProcessFile
         {
             return (true, true);
         }
-        if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
+        if (
+            stopToken.IsCancellationRequested
+            || _sidecarFile.IsMediaReplaced()
+            || ToolErrorScope.RefusalCount > 0
+        )
         {
             return (false, false);
         }
@@ -3585,7 +4013,8 @@ public class ProcessFile
         bool ToolFailed() =>
             stopToken.IsCancellationRequested
             || ToolErrorScope.Count != toolErrors
-            || ToolErrorScope.SignalCount > 0;
+            || ToolErrorScope.SignalCount > 0
+            || ToolErrorScope.RefusalCount > 0;
 
         // A failed packet analysis falls back to the remux and re-encode tiers
         DtsInfo? dtsInfo = (await GetPacketAnalysisAsync(false, killToken, stopToken))?.DtsInfo;
@@ -3605,7 +4034,7 @@ public class ProcessFile
             killToken,
             stopToken
         );
-        if (!repaired && _sidecarFile.IsMediaReplaced())
+        if (!repaired && (_sidecarFile.IsMediaReplaced() || ToolErrorScope.RefusalCount > 0))
         {
             return false;
         }
@@ -3877,6 +4306,7 @@ public class ProcessFile
         }
         if (await edit())
         {
+            _editCount++;
             return true;
         }
         _sidecarFile.EditFailed = true;

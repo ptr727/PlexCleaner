@@ -39,6 +39,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.
   - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
 - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
+- Western text subtitles that are not UTF-8 are converted to UTF-8, instead of losing characters in a remux.
 - With `DeInterlace` on, weak combing in progressive video no longer gets the file deinterlaced. Each interlace scan logs its verdict and idet frame counts at Information level.
 
 See [Release History](./HISTORY.md) for complete release notes and older versions.
@@ -128,6 +129,7 @@ Common examples of issues resolved by the `process` command:
 - Invalid or unmappable IETF/BCP-47 language tags -> Set to a valid tag in place.
 - Duplicate audio/subtitle tracks -> Remove duplicates, keep the preferred audio format.
 - VOBsub subtitles without `MuxingMode` -> Re-multiplex to set correct attribute (prevents hangs).
+- Western text subtitles that are not UTF-8 -> Convert to UTF-8 (keeps accented letters and symbols).
 
 **Video Quality:**
 
@@ -749,6 +751,13 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 - Verify the media container and stream integrity.
   - A file whose Matroska or MP4 container is damaged or cut off fails before any step rewrites it. The original is kept, unless `DeleteInvalidFiles` is on. The check finds only damage that FFprobe reports. It does not run with `--quickscan` or with `Verify` off. A remux to MKV also fails when MkvMerge finds an MP4 file cut off, whatever those settings are. Neither finds a fragmented MP4 file cut off between two fragments.
   - Every audio and subtitle track that remains is checked. A file with a damaged subtitle track fails without a repair.
+  - Text subtitles that are not UTF-8 are converted to UTF-8 when:
+    - The track is SRT, ASS, or SSA in a Matroska file.
+    - The language uses Windows-1252, such as English or French.
+    - `AutoRepair` and `ReMux` are on.
+  - In a Matroska file, a bad track in a language that is removed does not fail the file.
+  - Any other bad track fails the file, and its text is kept, unless `DeleteInvalidFiles` is on.
+  - With `--quickscan`, the check reads only the start of the file. A remux that would replace a later bad character fails instead, whatever the settings are, and the subtitle text is kept.
   - A file already marked `Verified` is not checked again. An `S_TEXT/WEBVTT` subtitle track passes unchecked, since FFprobe cannot decode it.
   - `MaximumBitrate`, `Verify`
 - If verification fails, attempt automatic repair.

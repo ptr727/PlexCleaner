@@ -82,6 +82,18 @@ public sealed class MkvMergeWarningTests
     }
 
     [Fact]
+    public void IsOutputWritten_TextReplaced_FailsAndLogsTheError()
+    {
+        (bool written, IReadOnlyList<LogEvent> events) = IsOutputWritten(
+            1,
+            "Warning: 'file.mkv' track 2: This text subtitle track contains invalid 8-bit characters outside valid multi-byte UTF-8 sequences.\n"
+        );
+
+        _ = written.Should().BeFalse();
+        _ = events.Should().ContainSingle().Which.Level.Should().Be(LogEventLevel.Error);
+    }
+
+    [Fact]
     public void IsOutputWritten_LongOutput_LogsTheLineCountAndASummary()
     {
         string output = string.Join('\n', Enumerable.Range(1, 20).Select(n => $"Warning: {n}."));
