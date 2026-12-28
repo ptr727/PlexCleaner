@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using AwesomeAssertions;
 using PlexCleaner;
 using Serilog.Events;
@@ -278,5 +279,121 @@ public sealed class DeleteFailedFileTests : IDisposable
         _ = deletes.Should().HaveCount(2);
         _ = deletes[0].Should().Contain(inner);
         _ = deletes[1].Should().Contain(outer);
+    }
+
+    private static (bool Result, IReadOnlyList<LogEvent> Events) DeleteEmptyFolders(
+        string folder,
+        Func<string, bool>? keepFolder = null,
+        Action<LogEvent>? onEvent = null
+    )
+    {
+        Program.Config.ProcessOptions.DeleteEmptyFolders = true;
+        Program.Options.ThreadCount = 1;
+
+        bool result = false;
+        IReadOnlyList<LogEvent> events = LogCapture.Capture(
+            () =>
+                result = Process.DeleteEmptyFolders(
+                    [folder],
+                    TestContext.Current.CancellationToken,
+                    keepFolder
+                ),
+            onEvent
+        );
+        return (result, events);
+    }
+
+    private static void AssertNothingFailed(bool result, IReadOnlyList<LogEvent> events)
+    {
+        _ = result.Should().BeTrue();
+        _ = LogCapture.Messages(events, LogEventLevel.Error).Should().BeEmpty();
+        _ = events.Should().NotContain(logEvent => logEvent.Exception != null);
+        _ = LogCapture
+            .Messages(events, LogEventLevel.Information)
+            .Should()
+            .Contain("Deleted folders : 0");
+    }
+
+    [Fact]
+    public void DeleteEmptyFolders_MissingFolder_IsNotAFailure()
+    {
+        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(
+            Path.Combine(_directory, "missing")
+        );
+
+        AssertNothingFailed(result, events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeleteEmptyFolders_FolderGoneAfterListing_IsNotAFailure(bool atChild)
+    {
+        string gone = Path.Combine(_directory, "gone");
+        _ = Directory.CreateDirectory(Path.Combine(gone, "child"));
+        string trigger = atChild ? Path.Combine(gone, "child") : gone;
+
+        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(_directory, folder =>
+        {
+            if (folder == trigger)
+            {
+                Directory.Delete(gone, true);
+            }
+            return false;
+        });
+
+        AssertNothingFailed(result, events);
+    }
+
+    [Fact]
+    public void DeleteEmptyFolders_FolderGoneBeforeDelete_IsNotAFailure()
+    {
+        string gone = Path.Combine(_directory, "gone");
+        _ = Directory.CreateDirectory(gone);
+
+        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(
+            _directory,
+            onEvent: logEvent =>
+            {
+                if (
+                    logEvent.MessageTemplate.Text.StartsWith(
+                        "Deleting {What",
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    Directory.Delete(gone);
+                }
+            }
+        );
+
+        AssertNothingFailed(result, events);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void DeleteEmptyFolders_AccessDenied_Fails()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.UserName == "root",
+            "The directory permission needs a non-root Unix user"
+        );
+        string directory = Path.Combine(_directory, "locked");
+        _ = Directory.CreateDirectory(directory);
+        File.SetUnixFileMode(directory, UnixFileMode.None);
+        try
+        {
+            (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(directory);
+
+            _ = result.Should().BeFalse();
+            _ = LogCapture.Messages(events, LogEventLevel.Error).Should().ContainSingle();
+        }
+        finally
+        {
+            File.SetUnixFileMode(
+                directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            );
+        }
     }
 }
