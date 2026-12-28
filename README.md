@@ -28,19 +28,19 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 
 **Summary:**
 
-- Removed code that nothing called, as the first step toward broader test coverage, with no change in processing behavior.
-- Documented how to measure code coverage locally and in the Docker image.
-- Added a CI integration test that runs the Docker image's test commands over synthetic media and checks each file's processing result and kept tracks.
-- With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. It keeps `Verified`, so a verified file is not verified again.
-- `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
-- Verify finds H.264 damage that FFmpeg reports only in its log. A damaged file could pass before.
-- With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. The next run retries an unmarked file. A cancel or a tool run that ends without a result leaves it unmarked. So does a file that cannot be read in full, or that the media tools cannot read. Run `createsidecar` on a marked file to process it again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
+- Moved to .NET 11. The release executables need the .NET 11 runtime installed.
 - `PreferredAudioFormats` is best quality first by default, and `RemoveDuplicateTracks` keeps one audio track per language by that order.
   - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.
   - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
-- A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
+- `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
+- With `UseSidecarFiles` on, a failed MKV file that is kept is marked `ProcessFailed` and skipped until it changes. With `SidecarUpdateOnToolChange` on, a new media tool version retries it.
+- A damaged or cut off Matroska or MP4 file is found before any step rewrites it. The original is kept, unless `DeleteInvalidFiles` is on.
+- Verify checks every audio and subtitle track, and finds H.264 damage that FFmpeg reports only in its log.
+- A repair re-encodes only the damaged tracks and copies the others.
 - Western text subtitles that are not UTF-8 are converted to UTF-8, instead of losing characters in a remux.
-- With `DeInterlace` on, weak combing in progressive video no longer gets the file deinterlaced. Each interlace scan logs its verdict and idet frame counts at Information level.
+- Weak combing in progressive video no longer gets a file deinterlaced.
+- The plugin contract moved to version 2, so a custom plugin must be ported and rebuilt.
+- The `threads.active` metric is now `threads.configured`.
 
 See [Release History](./HISTORY.md) for complete release notes and older versions.
 
@@ -756,7 +756,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
     - The language uses Windows-1252, such as English or French.
     - `Verify`, `AutoRepair`, and `ReMux` are on.
   - In a Matroska file, a bad track in a language that is removed does not fail the file.
-  - With `Verify` on, any other bad track fails the file, and its text is kept, unless `DeleteInvalidFiles` is on.
+  - With `Verify` on, any other bad track that MkvMerge lists fails the file, and its text is kept, unless `DeleteInvalidFiles` is on.
   - With `--quickscan`, the check reads only the start of the file. A remux that would replace a later bad character fails instead, whatever the settings are, and the subtitle text is kept.
   - A file already marked `Verified` is not checked again. An `S_TEXT/WEBVTT` subtitle track passes unchecked, since FFprobe cannot decode it.
   - `MaximumBitrate`, `Verify`
