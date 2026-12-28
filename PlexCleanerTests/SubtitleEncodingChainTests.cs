@@ -257,32 +257,6 @@ public sealed class SubtitleEncodingChainTests : IDisposable
     }
 
     [Fact]
-    public async Task VerifySubtitle_LineOfAnotherTrackDecoder_IsIgnored()
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
-        FakeTools.WriteScript(
-            Tools.FfProbe.GetToolPath(),
-            "echo '[srt @ 0x1] [error] Invalid UTF-8' >&2\n"
-        );
-        MediaProps mediaProps = new(MediaTool.ToolType.FfProbe, "name.mkv");
-
-        _ = (
-            await Tools.FfProbe.VerifySubtitleAsync(
-                "name.mkv",
-                0,
-                [
-                    new SubtitleProps(mediaProps) { Format = "ass" },
-                    new SubtitleProps(mediaProps) { Format = "subrip" },
-                ],
-                CancellationToken.None,
-                TestContext.Current.CancellationToken
-            )
-        )
-            .Should()
-            .Be(VerifyResult.Clean);
-    }
-
-    [Fact]
     public async Task ReadSubtitle_EndedBySignal_RecordsTheSignal()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");

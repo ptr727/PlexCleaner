@@ -2577,7 +2577,6 @@ public class ProcessFile
                         Tools.FfProbe.VerifySubtitleAsync(
                             FileInfo.FullName,
                             index,
-                            FfProbeProps?.Subtitle ?? [],
                             killToken,
                             stopToken
                         ),

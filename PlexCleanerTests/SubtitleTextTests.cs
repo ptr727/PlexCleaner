@@ -115,21 +115,6 @@ public class SubtitleTextTests
             );
     }
 
-    [Theory]
-    [InlineData("ass", "srt", true)]
-    [InlineData("subrip", "ssa", true)]
-    [InlineData("subrip", "srt", false)]
-    public void GetOtherDecoderNames_NamesTheDecoderThatFfProbeLogs(
-        string format,
-        string decoder,
-        bool other
-    ) =>
-        _ = FfMpeg
-            .GetOtherDecoderNames(format, ["ass", "subrip"])
-            .Contains(decoder)
-            .Should()
-            .Be(other);
-
     [Fact]
     public void ReadSubtitleCommand_CopiesThePacketsAsStored() =>
         _ = FfMpeg

@@ -35,14 +35,12 @@ internal partial class FfMpeg
     private static readonly List<(string format, string decoder)> s_decoderNameList =
     [
         ("av1", "libdav1d"),
-        ("ass", "ssa"),
         ("av1", "libaom-av1"),
         ("dts", "dca"),
         ("mp1", "mp1float"),
         ("mp2", "mp2float"),
         ("mp3", "mp3float"),
         ("msmpeg4v3", "msmpeg4"),
-        ("subrip", "srt"),
     ];
 
     private static IEnumerable<string> GetDecoderNames(string format) =>
