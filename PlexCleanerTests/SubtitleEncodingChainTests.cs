@@ -355,7 +355,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
         string mediaFile = CreateMediaFile("eng", "en", ietfTags: true);
         await WriteAsync("read.always", DemuxerError);
-        await WriteAsync("read.unreadable", mediaFile);
+        await WriteAsync("read.removes", mediaFile);
         using IDisposable scope = ToolErrorScope.BeginScope();
         ProcessFile processFile = new(mediaFile);
         _ = await processFile.GetMediaPropsAsync(
@@ -364,23 +364,12 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         );
 
         bool checkResult = true;
-        IReadOnlyList<LogEvent> events;
-        try
-        {
-            events = await LogCapture.CaptureAsync(async () =>
-                checkResult = await processFile.VerifySubtitleEncodingAsync(
-                    CancellationToken.None,
-                    TestContext.Current.CancellationToken
-                )
-            );
-        }
-        finally
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(mediaFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-        }
+        IReadOnlyList<LogEvent> events = await LogCapture.CaptureAsync(async () =>
+            checkResult = await processFile.VerifySubtitleEncodingAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        );
 
         _ = checkResult.Should().BeFalse();
         _ = events
@@ -642,7 +631,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
             $$"""
             case "$*" in
             *"-f srt"*|*"-f data"*) echo read >> "{{ReadsFile}}"
-                if [ -e "{{_directory}}/read.unreadable" ]; then chmod 000 "$(cat "{{_directory}}/read.unreadable")"; fi
+                if [ -e "{{_directory}}/read.removes" ]; then rm -f "$(cat "{{_directory}}/read.removes")"; fi
                 if [ -e "{{_directory}}/read.always" ]; then cat "{{_directory}}/read.always" >&2; fi
                 if [ -e "{{_directory}}/read.once" ]; then cat "{{_directory}}/read.once" >&2; rm "{{_directory}}/read.once"; fi
                 if [ -e "{{marker}}" ]; then cat "{{_directory}}/converted.srt"; else cat "{{_directory}}/stored.srt"; fi ;;
