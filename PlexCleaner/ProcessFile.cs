@@ -2506,6 +2506,7 @@ public class ProcessFile
             return false;
         }
         List<SubtitleProps> trackList = [.. mediaProps.Subtitle];
+        List<string> languages = [.. trackList.Select(item => item.LanguageAny)];
         Log.Information(
             "Checking which subtitle tracks the cleanup steps keep : {FileName}",
             FileInfo.FullName
@@ -2516,9 +2517,6 @@ public class ProcessFile
                 ?? [],
             !_sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
         );
-
-        // Read the languages after the tags are resolved
-        List<string> languages = [.. trackList.Select(item => item.LanguageAny)];
 
         // Packet bytes are known to be the text only in Matroska
         bool readText =
@@ -2594,6 +2592,10 @@ public class ProcessFile
                 refused = true;
                 LogSubtitleNotConverted(track, "Does not decode");
             }
+            else if (!kept)
+            {
+                dropList.Add(track);
+            }
             else if (
                 encoding == SubtitleEncoding.Windows1252
                 && SubtitleText.IsWindows1252Language(languages[index])
@@ -2601,7 +2603,7 @@ public class ProcessFile
             {
                 convertList.Add(track);
             }
-            else if (kept)
+            else
             {
                 refused = true;
                 LogSubtitleNotConverted(
@@ -2616,19 +2618,23 @@ public class ProcessFile
                     }
                 );
             }
-            else
-            {
-                dropList.Add(track);
-            }
         }
 
-        // A damaged track that a later step removes does not fail the file
-        return (!refused && !convertList.Exists(keptList.Contains))
+        if (refused)
+        {
+            return await SetSubtitleFailedAsync(killToken, stopToken);
+        }
+
+        // Drop a removed track now, since an earlier remux of every track refuses its text
+        bool verifyFailed = _sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed);
+        return (
+                convertList.Count == 0
+                && (dropList.Count == 0 || !Program.Config.ProcessOptions.ReMux || verifyFailed)
+            )
             || (
-                refused
-                || !Program.Config.VerifyOptions.AutoRepair
+                verifyFailed
                 || !Program.Config.ProcessOptions.ReMux
-                || _sidecarFile.State.HasFlag(SidecarFile.StatesType.VerifyFailed)
+                || (convertList.Count > 0 && !Program.Config.VerifyOptions.AutoRepair)
                     ? await SetSubtitleFailedAsync(killToken, stopToken)
                     : await ConvertSubtitlesAsync(
                         trackList,
@@ -2729,7 +2735,9 @@ public class ProcessFile
 
             File.Delete(tempName);
             Log.Logger.LogErrorUnlessStopped(
-                "Failed to convert subtitle tracks to UTF-8 : {FileName}",
+                convertList.Count > 0
+                    ? "Failed to convert subtitle tracks to UTF-8 : {FileName}"
+                    : "Failed to remove damaged subtitle tracks : {FileName}",
                 FileInfo.FullName,
                 stopToken
             );
@@ -2752,12 +2760,23 @@ public class ProcessFile
             return false;
         }
 
-        Log.Warning(
-            "Converted subtitle tracks from Windows-1252 to UTF-8 : Tracks: {Tracks}, Removed: {Removed} : {FileName}",
-            convertList.Select(DescribeTrack),
-            dropList.Select(DescribeTrack),
-            FileInfo.FullName
-        );
+        if (convertList.Count > 0)
+        {
+            Log.Warning(
+                "Converted subtitle tracks from Windows-1252 to UTF-8 : Tracks: {Tracks}, Removed: {Removed} : {FileName}",
+                convertList.Select(DescribeTrack),
+                dropList.Select(DescribeTrack),
+                FileInfo.FullName
+            );
+        }
+        else
+        {
+            Log.Warning(
+                "Removed damaged subtitle tracks : Tracks: {Tracks} : {FileName}",
+                dropList.Select(DescribeTrack),
+                FileInfo.FullName
+            );
+        }
 
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;

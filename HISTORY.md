@@ -75,10 +75,11 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A track with no language counts as `DefaultLanguage`.
     - Any other such track that is kept marks the file `VerifyFailed`. Examples are a Russian track, and one that is in part UTF-8. The original stays unchanged, unless `DeleteInvalidFiles` is on.
     - The conversion needs `AutoRepair` and `ReMux` on. With either off, the file is marked `VerifyFailed`.
+    - A damaged track that the language or duplicate settings remove does not fail the file. It is removed before the first rewrite, with `ReMux` on.
     - The converted text is checked before it replaces the original.
     - A file already marked `Verified` is not checked again.
     - With `--quickscan`, the check reads only the start of the file. A remux that meets a later bad character fails.
-  - A remux that would replace such characters fails now, whatever the settings are, and the original stays.
+  - A remux that would replace such characters fails now, whatever the settings are, and the subtitle text is kept.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
     - A tool it ends at startup is no longer reported as not found.

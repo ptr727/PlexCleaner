@@ -109,6 +109,28 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         _ = Calls.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("rus", "ru", true)]
+    [InlineData("rus", "ru", false)]
+    [InlineData("fre", "fr", true)]
+    public async Task ProcessFile_DamagedTrackThatIsRemoved_IsDroppedByTheCheck(
+        string language,
+        string ietf,
+        bool autoRepair
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        Program.Config.ProcessOptions.RemoveUnwantedLanguageTracks = true;
+        Program.Config.VerifyOptions.AutoRepair = autoRepair;
+        string mediaFile = CreateMediaFile(language, ietf, ietfTags: true);
+
+        bool checkResult = await CheckAsync(mediaFile);
+
+        _ = checkResult.Should().BeTrue();
+        _ = Calls.Should().ContainSingle().Which.Should().Contain("--no-subtitles");
+        _ = Calls[0].Should().NotContain("--sub-charset");
+    }
+
     [Fact]
     public async Task ProcessFile_DamagedTrackThatIsRemoved_DoesNotFail()
     {
@@ -119,8 +141,25 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         ProcessFileResult result = await ProcessAsync(mediaFile);
 
         _ = result.State.Should().NotHaveFlag(SidecarFile.StatesType.VerifyFailed);
+        _ = result.State.Should().HaveFlag(SidecarFile.StatesType.ReMuxed);
         _ = result.Result.Should().BeTrue();
         _ = Calls.Should().ContainSingle().Which.Should().Contain("--no-subtitles");
+    }
+
+    [Fact]
+    public async Task ProcessFile_DamagedTrackThatIsRemoved_WaitsWithReMuxOff()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        Program.Config.ProcessOptions.RemoveUnwantedLanguageTracks = true;
+        Program.Config.ProcessOptions.ReMux = false;
+        string mediaFile = CreateMediaFile("rus", "ru", ietfTags: true);
+        byte[] original = await ReadAsync(mediaFile);
+
+        bool checkResult = await CheckAsync(mediaFile);
+
+        _ = checkResult.Should().BeTrue();
+        _ = Calls.Should().BeEmpty();
+        _ = (await ReadAsync(mediaFile)).Should().Equal(original);
     }
 
     [Fact]
@@ -304,6 +343,23 @@ public sealed class SubtitleEncodingChainTests : IDisposable
 
     private static Task<byte[]> ReadAsync(string fileName) =>
         File.ReadAllBytesAsync(fileName, TestContext.Current.CancellationToken);
+
+    private static async Task<bool> CheckAsync(string mediaFile)
+    {
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        return await processFile.VerifySubtitleEncodingAsync(
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+    }
 
     private static Task<ProcessFileResult> ProcessAsync(string mediaFile) =>
         Process.ProcessFileAsync(

@@ -429,7 +429,8 @@ internal partial class MkvMerge
                     }
                     if (keepIds != null)
                     {
-                        _ = options.SubtitleTracks(string.Join(",", keepIds));
+                        string ids = string.Join(",", keepIds);
+                        _ = ids.Length > 0 ? options.SubtitleTracks(ids) : options.NoSubtitles();
                     }
                     _ = options.InputFile(inputName);
                 })
