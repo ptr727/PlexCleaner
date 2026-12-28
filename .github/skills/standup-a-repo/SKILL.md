@@ -87,7 +87,8 @@ maintainer can supply what section 0A lists.
    re-derived once it stops serving.
 
 6. **The baseline files.** STANDUP.md section 2: copy every `spec/files.json` entry whose
-   `appliesTo` matches the repo's selector set, adapted rather than cloned. Also choose
+   `appliesTo` matches the repo's selector set, adapted rather than cloned. An entry declared
+   `verbatim` for the whole file, such as `CONTRIBUTING.md`, is copied unchanged. Also choose
    `version.json`'s version floor deliberately rather than propagating the template's. Carry
    `AGENTS.md`'s skill-dependency pointer paragraph in this same step, as one more verbatim unit
    and not a separate pass. The paragraph names `scripts/skills_install.py` and where

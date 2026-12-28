@@ -17,7 +17,13 @@ The repository selects the .NET 11 line, since `ProcessStartInfo.StartDetached` 
 
 `Exit` is the one exit decision for a run that `Main` finishes, unless an unhandled exception has taken it. `Main` calls it last, after the log is flushed, and it also tells a waiting Windows close or shutdown handler that cleanup finished. Once `Exit` finds no fault and no signal recorded, a later signal is not cancelled, so it takes its default action. Every counted signal checks that decision first, so no repeat signal escapes it. After a fault, a later signal is recorded and the fault still decides the exit. The Windows console close and shutdown handlers wait for cleanup even when another stop came first, and the kill bound is armed once. The token sources are never disposed, which is what the CA1001 suppression records.
 
-After an unhandled exception the runtime's abort is what ends the process. The handler sets a flag first, and `Exit` waits forever once the flag is set. Without that wait, the kill ends the tools and lets the main path finish. Its own exit code then ends the process while the handler is still flushing the log. The handler cancels the kill token through `CancelAsync` and waits at most 3 seconds. A plain `Cancel` can run the main path on the handler's own thread, which would then wait in `Exit` for itself.
+After an unhandled exception the runtime's abort is what ends the process. The handler sets a flag first, and `Exit` waits forever once the flag is set. Without that wait, the kill ends the tools and lets the main path finish. Its own exit code then ends the process while the handler is still flushing the log. The handler cancels the kill token through `CancelAsync` and waits at most 3 seconds for the kill callbacks. A plain `Cancel` can run the main path on the handler's own thread, which would then wait in `Exit` for itself.
+
+The wait is on `_killDone`, since a second signal, a third signal, or the kill bound's timer can start the kill first. `CancelAsync` then returns a completed task while the callbacks still run. Callbacks run last-registered first, so the one the constructor registers runs after every tool's kill. It runs even when another callback throws. The handler then waits on the task as well, which rethrows what a callback threw in a kill the handler started. Where a kill callback continues the main path into `Exit`, that thread waits there and the event is never set. The handler's bound then ends the wait.
+
+A tool that starts just as the kill runs registers its own kill too late for that wait. The late kill still runs at once, on the tool's own thread, and the handler does not wait for it. `KillOnParentExit` ends such a child on Linux and Windows. Tracking registrations closes nothing, since the child exists before its kill is registered.
+
+The flag needs no atomic exchange with the exit decision. The handler sets it before it cancels anything, so a main path released by the handler's own kill always reads it set. A main path that read it unset had already finished its work, and an exchange would let that exit win too.
 
 To test the handler with no test code in the app, name a startup hook assembly in `DOTNET_STARTUP_HOOKS`. The hook throws on a second thread while a tool runs. Just before it throws, it subscribes a second `UnhandledException` handler that sleeps for one second. That handler then runs after the app's own and holds the abort open. A main path that does not wait then has time to end the process first. An app that sets `PublishTrimmed` or `PublishAot` has startup hooks off, so its test build sets `StartupHookSupport` to true. A native AOT binary cannot load a hook.
 
@@ -46,6 +52,7 @@ internal sealed partial class Lifetime
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _kill = new();
     private readonly ManualResetEventSlim _cleanupDone = new();
+    private readonly ManualResetEventSlim _killDone = new();
     private readonly PosixSignalRegistration[] _registrations;
     private int _stopCount;
     private int _killArmed;
@@ -60,6 +67,8 @@ internal sealed partial class Lifetime
     )]
     public Lifetime()
     {
+        // Callbacks run last-registered first, so this one runs after every tool's kill.
+        _ = _kill.Token.Register(_killDone.Set);
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         _registrations =
@@ -189,7 +198,11 @@ internal sealed partial class Lifetime
         try
         {
             // The stopped run can continue on the cancelling thread, and it waits in Exit for this one.
-            _ = _kill.CancelAsync().Wait(TimeSpan.FromSeconds(3));
+            Task kill = _kill.CancelAsync();
+            if (_killDone.Wait(TimeSpan.FromSeconds(3)))
+            {
+                _ = kill.Wait(TimeSpan.FromSeconds(3));
+            }
         }
         catch (Exception exception)
         {
@@ -446,3 +459,5 @@ The table holds results measured with a prototype of this design. The prototype 
 No run covers Windows, so its console close, shutdown, Ctrl-C, and job object handling come from the .NET sources alone. macOS has no `KillOnParentExit`, so a child there outlives an app that is killed.
 
 The skeleton as printed was also run on the .NET 11.0.101 SDK on Linux x64. A startup hook threw on a second thread while the tool ran, and held the abort open for one second. The app died by SIGABRT and started no tool for the files left. A normal finish exited 0, and one SIGINT to the app ended it by SIGINT.
+
+The abort handler's wait was measured on the same SDK and platform, with a kill callback that takes 1.5 seconds. The exception was thrown while that callback ran, after a kill started by `CancelAsync`, by `Cancel`, or by the `CancelAfter` timer. In each case the handler returned only once the callback had finished. With a callback that takes 10 seconds, it stopped waiting at 3 seconds.

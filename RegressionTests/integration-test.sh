@@ -200,10 +200,10 @@ for file in /Test/Media/*.mkv; do
     mkvmerge -J "$file" >"${file%.mkv}.json"
 done
 ' >"$work/tracks.log" || {
-    echo "integration-test.sh: processing the track selection cases failed" >&2
-    cat "$work/tracks.log" >&2
-    failed=1
-}
+        echo "integration-test.sh: processing the track selection cases failed" >&2
+        cat "$work/tracks.log" >&2
+        failed=1
+    }
 Container=""
 
 python3 "$repo/RegressionTests/synthetic/track_selection.py" --check "$work/tracks" || failed=1

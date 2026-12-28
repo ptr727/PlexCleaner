@@ -6,9 +6,9 @@ doc.
 
 ## Which files this governs
 
-The files are `AGENTS.md`, `GOVERNANCE.md`, `CODESTYLE.md`, `WORKFLOW.md`,
+The files are `AGENTS.md`, `GOVERNANCE.md`, `CODESTYLE.md`, `WORKFLOW.md`, `CONTRIBUTING.md`,
 `.github/copilot-instructions.md`, the `spec/` files and the carried `AUDIT.md`. The fleet carries
-them verbatim or at `intent` fidelity from the hub into every repo. This rule governs carried template
+them verbatim or at `intent` fidelity from the hub into every repo each applies to. This rule governs carried template
 content only. A repo's own `README.md` and topical docs are its own content, never carried
 verbatim, and this rule does not reach them.
 

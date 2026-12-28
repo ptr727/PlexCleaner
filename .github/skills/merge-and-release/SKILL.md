@@ -88,9 +88,20 @@ skill covers all of it, scoped down by what the maintainer actually asks for.
    anything else, dispatch nothing. Either way the merge has landed, so go on to step 7 where a
    release scope was chosen, and then step 8. A digest carrying
    `state=CLOSED` is a stop to report. A digest reading `coverage=none` is not a partial gate where the promotion meets the
-   one case that skill's Merge Gate item 2 states. Check that case again on every re-run below, and record
-   its evidence for the head step 3 merges, as that item says.
-   Confirm the digest's `head=` is a prefix of the recorded SHA, re-running both where it is not.
+   one case that skill's `references/coverage.md` states. Check that case again on every re-run below, for
+   the head step 3 merges. That file says where its evidence goes, attended and under an away-mode grant.
+   Where the gate is met, let a review still to come register, since no code holds back the merge
+   step 3 makes. Run `timeout 1800 gh pr checks "<number>" --repo owner/repo --watch`, in a
+   background process. Once it returns, wait 90 seconds, the registration grace of Merge Gate item 2,
+   and run it once more. On a host with no GNU `timeout`, bound the watch as step 6 does. Judge the
+   result by a read rather than by how the watch exited. Run
+   `gh pr checks "<number>" --repo owner/repo --json name,bucket --jq '.[] | select(.bucket == "pending") | .name'`.
+   It has to exit `0`. Stop and report where it does not, or where it names a check. A CodeRabbit or
+   Qodo check left pending by a rate limit is the exception, since it holds nothing per
+   `pr-review-conduct`'s `references/coverage.md` "Advisory Reviewers". Then run `status` again, and
+   go on only where the gate is still met.
+   Confirm the digest's `head=` is a prefix of the recorded SHA. Where it is not, run this step again
+   from its start, that wait included.
    That way the SHA step 3 merges is the one the gate verified. Where drive-pr's ready report named a
    head and it is not a prefix of the recorded one, stop and re-ask with the commits added,
    `gh api "repos/owner/repo/compare/<reported>...<recorded>" --jq '.commits[] | .sha[:8] + " " +

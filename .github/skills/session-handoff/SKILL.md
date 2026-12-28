@@ -277,7 +277,7 @@ the whole procedure below. Run every step without being reminded of any of them.
    as a parking comment does, so a reader reads the question the lane now waits on. An `auto-*`
    lane differs in one way, since it holds one piece of work. Where that work is done, end the
    track per "Closing a Session" step 2 instead, the outcome as the `close` comment. That is how
-   `backlog-burndown` "Away Mode" closes such a lane. Where work remains, the next round's next
+   "Existing Single-Issue Lanes" in `backlog-burndown`'s `references/away-mode.md` closes such a lane. Where work remains, the next round's next
    steps name the decision issue and the answer. In that case, taking `blocked` off hands the lane
    back to an away-mode run. Either way the parked decision queue is still presented.
 
