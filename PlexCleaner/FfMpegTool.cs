@@ -252,6 +252,60 @@ internal partial class FfMpeg
                 GetOtherDecoderNames(trackProps.Format, allTracks.Select(item => item.Format))
             );
 
+        // The data muxer writes the packet bytes as stored, with no timing text or header between them
+        internal static Command GetReadSubtitleCommand(
+            string toolPath,
+            string fileName,
+            int index
+        ) =>
+            Builder
+                .Create(toolPath)
+                // No abort on empty output, since a track can be empty
+                .GlobalOptions(options => options.NoStdIn().LogLevelError().HideBanner().NoStats())
+                .InputOptions(options => options.Default().InputFile(fileName))
+                .OutputOptions(options =>
+                    options
+                        .Map(string.Create(CultureInfo.InvariantCulture, $"0:s:{index}"))
+                        .CodecCopy()
+                        .Format("data")
+                        .OutputFile("pipe:1")
+                )
+                .Build();
+
+        // The index counts the subtitle tracks only
+        public async Task<byte[]?> ReadSubtitleAsync(
+            string fileName,
+            int index,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
+        {
+            using MemoryStream output = new();
+            StringBuilder error = new();
+            int? exitCode = await ExecuteStreamStdErrAsync(
+                GetReadSubtitleCommand(GetToolPath(), fileName, index),
+                line => _ = error.AppendLine(line),
+                killToken,
+                stopToken,
+                PipeTarget.ToStream(output)
+            );
+            if (exitCode == 0)
+            {
+                return output.ToArray();
+            }
+            if (exitCode is { } failed)
+            {
+                _ = LogFailedExecution(
+                    failed,
+                    CleanForLog(Summarize(error.ToString().Trim())),
+                    fileName,
+                    nameof(ReadSubtitleAsync),
+                    stopToken
+                );
+            }
+            return null;
+        }
+
         public Task<bool> ReMuxToMkvAsync(
             string inputName,
             string outputName,

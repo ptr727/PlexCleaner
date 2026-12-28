@@ -405,6 +405,70 @@ internal partial class MkvMerge
             return result != null && IsOutputWritten(result, sourceOne, stopToken);
         }
 
+        internal static Command GetConvertSubtitlesCommand(
+            string toolPath,
+            string inputName,
+            string outputName,
+            IEnumerable<long> convertIds,
+            IEnumerable<long>? keepIds
+        ) =>
+            Builder
+                .Create(toolPath)
+                .GlobalOptions(options => options.Default())
+                .InputOptions(options =>
+                {
+                    _ = options.Default();
+                    foreach (long id in convertIds)
+                    {
+                        _ = options.SubCharset(id, SubtitleText.Windows1252CharSet);
+                    }
+                    if (keepIds != null)
+                    {
+                        _ = options.SubtitleTracks(string.Join(",", keepIds));
+                    }
+                    _ = options.InputFile(inputName);
+                })
+                .OutputOptions(options => options.OutputFile(outputName))
+                .Build();
+
+        // False when the output was written with warnings, null when it was not written
+        public async Task<bool?> ConvertSubtitlesAsync(
+            string inputName,
+            string outputName,
+            IEnumerable<long> convertIds,
+            IEnumerable<long>? keepIds,
+            CancellationToken killToken,
+            CancellationToken stopToken
+        )
+        {
+            File.Delete(outputName);
+
+            Command command = GetConvertSubtitlesCommand(
+                GetToolPath(),
+                inputName,
+                outputName,
+                convertIds,
+                keepIds
+            );
+            BufferedCommandResult? result = await ExecuteAsync(
+                command,
+                false,
+                true,
+                killToken,
+                stopToken
+            );
+            if (result == null)
+            {
+                return null;
+            }
+            if (result.ExitCode == 0)
+            {
+                return true;
+            }
+            _ = LogFailedResult(result, inputName, stopToken);
+            return result.ExitCode == 1 ? false : null;
+        }
+
         // MkvMerge exits 1 when it wrote the output with warnings, such as for a damaged part it left out
         internal bool IsOutputWritten(
             BufferedCommandResult result,

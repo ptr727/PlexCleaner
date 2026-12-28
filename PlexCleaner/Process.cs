@@ -176,6 +176,20 @@ internal static class Process
                     break;
                 }
 
+                // Conditional on Verify option
+                operation = MediaTool.OperationName(
+                    nameof(processFile.VerifySubtitleEncodingAsync)
+                );
+                if (
+                    !await processFile.VerifySubtitleEncodingAsync(killToken, stopToken)
+                    || stopToken.IsCancellationRequested
+                )
+                {
+                    // Error
+                    result = false;
+                    break;
+                }
+
                 // ReMux non-MKV containers using MKV file extensions
                 // Conditional on ReMux option, fails if not Matroska and ReMux is not enabled
                 operation = MediaTool.OperationName(nameof(processFile.RemuxNonMkvContainerAsync));

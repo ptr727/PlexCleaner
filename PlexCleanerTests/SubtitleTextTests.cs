@@ -1,0 +1,93 @@
+using System.Text;
+using AwesomeAssertions;
+using PlexCleaner;
+using Xunit;
+
+namespace PlexCleanerTests;
+
+public class SubtitleTextTests
+{
+    [Theory]
+    [InlineData(new byte[] { }, (int)SubtitleEncoding.Utf8)]
+    [InlineData(new byte[] { 0x41, 0x20, 0x42 }, (int)SubtitleEncoding.Utf8)]
+    [InlineData(new byte[] { 0xC2, 0xB6, 0x20, 0xE2, 0x99, 0xAA }, (int)SubtitleEncoding.Utf8)]
+    [InlineData(new byte[] { 0xB6, 0x20, 0x41, 0x20, 0xB6 }, (int)SubtitleEncoding.Windows1252)]
+    [InlineData(new byte[] { 0x41, 0xE9 }, (int)SubtitleEncoding.Windows1252)]
+    [InlineData(new byte[] { 0xB6, 0x81 }, (int)SubtitleEncoding.UndefinedByte)]
+    [InlineData(new byte[] { 0xB6, 0x20, 0x8D }, (int)SubtitleEncoding.UndefinedByte)]
+    [InlineData(new byte[] { 0x8F, 0x20 }, (int)SubtitleEncoding.UndefinedByte)]
+    [InlineData(new byte[] { 0x90, 0x20 }, (int)SubtitleEncoding.UndefinedByte)]
+    [InlineData(new byte[] { 0x9D, 0x20 }, (int)SubtitleEncoding.UndefinedByte)]
+    [InlineData(new byte[] { 0xC2, 0xB6, 0x20, 0xB6 }, (int)SubtitleEncoding.Mixed)]
+    public void Classify_Bytes_ReturnsTheEncoding(byte[] text, int expected) =>
+        _ = SubtitleText.Classify(text).Should().Be((SubtitleEncoding)expected);
+
+    [Fact]
+    public void HasReplacementCharacter_FindsTheEncodedCharacter()
+    {
+        _ = SubtitleText
+            .HasReplacementCharacter(Encoding.UTF8.GetBytes("a \uFFFD b"))
+            .Should()
+            .BeTrue();
+        _ = SubtitleText
+            .HasReplacementCharacter(Encoding.UTF8.GetBytes("a \u00B6 b"))
+            .Should()
+            .BeFalse();
+    }
+
+    [Theory]
+    [InlineData("en", true)]
+    [InlineData("en-US", true)]
+    [InlineData("fr", true)]
+    [InlineData("de", true)]
+    [InlineData("es-419", true)]
+    [InlineData("it", true)]
+    [InlineData("pt-BR", true)]
+    [InlineData("nl", true)]
+    [InlineData("sv", true)]
+    [InlineData("da", true)]
+    [InlineData("no", true)]
+    [InlineData("nb", true)]
+    [InlineData("nn", true)]
+    [InlineData("fi", true)]
+    [InlineData("is", true)]
+    [InlineData("ca", true)]
+    [InlineData("gl", true)]
+    [InlineData("eu", true)]
+    [InlineData("af", true)]
+    [InlineData("ru", false)]
+    [InlineData("el", false)]
+    [InlineData("pl", false)]
+    [InlineData("tr", false)]
+    [InlineData("zh", false)]
+    [InlineData("zxx", false)]
+    [InlineData("und", true)]
+    [InlineData("", true)]
+    public void IsWindows1252Language_DefaultEnglish_MatchesTheList(
+        string language,
+        bool expected
+    ) => _ = SubtitleText.IsWindows1252Language(language).Should().Be(expected);
+
+    [Fact]
+    public void ConvertSubtitlesCommand_NamesTheCharSetOfEachTrack() =>
+        _ = MkvMerge
+            .Tool.GetConvertSubtitlesCommand("mkvmerge", "in.mkv", "out.tmp13", [2, 3], null)
+            .Arguments.Should()
+            .EndWith(
+                "--no-buttons --sub-charset 2:WINDOWS-1252 --sub-charset 3:WINDOWS-1252 =in.mkv --output out.tmp13"
+            );
+
+    [Fact]
+    public void ConvertSubtitlesCommand_DroppedTrack_SelectsTheOthers() =>
+        _ = MkvMerge
+            .Tool.GetConvertSubtitlesCommand("mkvmerge", "in.mkv", "out.tmp13", [2], [2, 4])
+            .Arguments.Should()
+            .Contain("--sub-charset 2:WINDOWS-1252 --subtitle-tracks 2,4 =in.mkv");
+
+    [Fact]
+    public void ReadSubtitleCommand_CopiesThePacketsAsStored() =>
+        _ = FfMpeg
+            .Tool.GetReadSubtitleCommand("ffmpeg", "in.mkv", 1)
+            .Arguments.Should()
+            .EndWith("-i in.mkv -map 0:s:1 -c copy -f data pipe:1");
+}

@@ -337,48 +337,49 @@ flowchart TD
   P06 --> P07["GetMediaProps(): see Sidecar Refresh"]
   P07 --> MAIN
   subgraph MAIN["Media steps"]
-    P08["VerifyContainer(): Verify"] --> P09["RemuxNonMkvContainer(): ReMux"]
-    P09 --> P10["RemuxRemoveExtraVideoTracks(): ReMux"]
-    P10 --> P11["VerifyTrackCounts()"]
-    P11 --> P12["RemuxDuplicateTrackUids(): ReMux"]
-    P12 --> P13["RemoveCoverArt(): ReMux"]
-    P13 --> P14["RemoveTags(): RemoveTags"]
-    P14 --> P15["VerifyMediaInfo()"]
-    P15 --> P16["RepairMetadataErrors(): AutoRepair"]
-    P16 --> P17["RepairMatroskaStructure(): Verify"]
-    P17 --> P18["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P18 --> P19["DeInterlace(): DeInterlace"]
-    P19 --> P20["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P20 --> P21["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P21 --> P22["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P22 --> P23["RepairDefaultFlags(): SetTrackFlags"]
-    P23 --> P24["ReEncode(): ReEncode"]
-    P24 --> P25["VerifyAndRepair(): Verify, AutoRepair"]
+    P08["VerifyContainer(): Verify"] --> P09["VerifySubtitleEncoding(): Verify"]
+    P09 --> P10["RemuxNonMkvContainer(): ReMux"]
+    P10 --> P11["RemuxRemoveExtraVideoTracks(): ReMux"]
+    P11 --> P12["VerifyTrackCounts()"]
+    P12 --> P13["RemuxDuplicateTrackUids(): ReMux"]
+    P13 --> P14["RemoveCoverArt(): ReMux"]
+    P14 --> P15["RemoveTags(): RemoveTags"]
+    P15 --> P16["VerifyMediaInfo()"]
+    P16 --> P17["RepairMetadataErrors(): AutoRepair"]
+    P17 --> P18["RepairMatroskaStructure(): Verify"]
+    P18 --> P19["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P19 --> P20["DeInterlace(): DeInterlace"]
+    P20 --> P21["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P21 --> P22["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P22 --> P23["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P23 --> P24["RepairDefaultFlags(): SetTrackFlags"]
+    P24 --> P25["ReEncode(): ReEncode"]
+    P25 --> P26["VerifyAndRepair(): Verify, AutoRepair"]
   end
-  P25 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
+  P26 --> G6{"Any step from RemoveCoverArtAsync() onward has modified the file?"}
   G6 -->|yes| CLEAN
-  G6 -->|no| P36
+  G6 -->|no| P37
   subgraph CLEAN["Cleanup re-run"]
-    P26["DeInterlaceAfterRepair(): DeInterlace"] --> P27["RemoveCoverArt(): ReMux"]
-    P27 --> P28["RemoveTags(): RemoveTags"]
-    P28 --> P29["RepairMetadataErrors(): AutoRepair"]
-    P29 --> P30["RepairMatroskaStructure(): Verify"]
-    P30 --> P31["RemoveClosedCaptions(): RemoveClosedCaptions"]
-    P31 --> P32["SetUnknownLanguageTracks(): SetUnknownLanguage"]
-    P32 --> P33["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
-    P33 --> P34["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
-    P34 --> P35["RepairDefaultFlags(): SetTrackFlags"]
+    P27["DeInterlaceAfterRepair(): DeInterlace"] --> P28["RemoveCoverArt(): ReMux"]
+    P28 --> P29["RemoveTags(): RemoveTags"]
+    P29 --> P30["RepairMetadataErrors(): AutoRepair"]
+    P30 --> P31["RepairMatroskaStructure(): Verify"]
+    P31 --> P32["RemoveClosedCaptions(): RemoveClosedCaptions"]
+    P32 --> P33["SetUnknownLanguageTracks(): SetUnknownLanguage"]
+    P33 --> P34["RemoveUnwantedLanguageTracks(): RemoveUnwantedLanguageTracks"]
+    P34 --> P35["RemoveDuplicateTracks(): RemoveDuplicateTracks"]
+    P35 --> P36["RepairDefaultFlags(): SetTrackFlags"]
   end
-  P35 --> P36["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
-  P36 --> P37["VerifyMediaInfo()"]
-  P37 --> OK(["Result true"])
+  P36 --> P37["SetLastWriteTimeUtc(): RestoreFileTimestamp"]
+  P37 --> P38["VerifyMediaInfo()"]
+  P38 --> OK(["Result true"])
   P03 -.->|"false or cancel"| AB
   P06 -.->|false| AB
   P07 -.->|"false or cancel"| AB
   MAIN -.->|"any step false or cancel"| AB
   CLEAN -.->|"any step false or cancel"| AB
-  P36 -.->|"false or cancel"| AB
-  P37 -.->|false| AB
+  P37 -.->|"false or cancel"| AB
+  P38 -.->|false| AB
   THR["Any step throws while no cancel is requested"] -.-> AB
   AB["Abort the file, failedOperation names the step"] --> G5{"Skipped as read-only, or a step threw?"}
   G5 -->|yes| RET(["Result false, return the state and final path"])
@@ -488,7 +489,7 @@ flowchart TD
   A1 -->|no| AOK(["Continue"])
   A1 -->|yes| A2{"IsRenameCollision(): another file holds the .mkv name?"}
   A2 -->|yes| AF(["Fail, the file is not deleted"])
-  A2 -->|no| A3{"process command, and VerifyContainerAsync() fails?"}
+  A2 -->|no| A3{"process command, and VerifyContainerAsync() or VerifySubtitleEncodingAsync() fails?"}
   A3 -->|yes| AV(["Fail"])
   A3 -->|no| AR(["Convert.ReMuxToMkvRejectedAsync()"])
 ```
@@ -853,7 +854,18 @@ The encoder output can still match the selection, so the `process` command does 
 
 `ConfirmDamageAsync()` wraps the container, subtitle, and media stream checks of a file, since a read error looks like damage to the tools. When a check finds damage, it reads the whole file and runs the check again. When that run finds damage too, it reads the file once more. A read that fails yields `ToolError`, which leaves the state unchanged and keeps the file. The result of the second run stands, so a read error that clears does not fail the file. Outside Windows, no check is confirmed once a signal has ended a verify run of the file.
 
-`VerifySubtitlesAsync()` runs first. FfProbe decodes every subtitle track with `-count_frames`, and an error line from a subtitle decoder yields `SubtitleError`. No repair step fixes a subtitle, so the file fails with `VerifyFailed` and no repair runs. The check covers only whether a track decodes, never what its text says, and it sees only a failure the decoder logs. FfProbe exits clean on damaged media, so a non-zero exit with no such line yields `ToolError`. That leaves the state unchanged and keeps the file. A run a signal terminates outside Windows leaves the state unchanged too. FfMpeg is not used here, since its null muxer reports false timestamp errors for PGS tracks. A track whose codec FfProbe does not know, such as `S_TEXT/WEBVTT`, is not decoded and passes.
+`VerifySubtitleEncodingAsync()` checks the text subtitles before the first step that rewrites the file, with the `Verify` option on. MkvMerge writes U+FFFD over text that is not UTF-8, and the rewritten file then verifies clean. A file already `Verified` is not checked. It runs the `VerifySubtitlesAsync()` check described below, and `RemuxByExtensionAsync()` runs it before its own remux too.
+
+When that check fails, the text tracks that the language and duplicate steps keep decide the result. A damaged track that those steps remove does not fail the file. A kept track that is not UTF-8 is converted from Windows-1252 only when every condition below holds. Otherwise the file fails with `VerifyFailed`, and the original stays.
+
+- The file is Matroska with its media props read, and the track is SRT, ASS, or SSA.
+- The language uses Windows-1252, as `SubtitleText.IsWindows1252Language()` lists. An undefined language counts as `DefaultLanguage`.
+- No byte is undefined in Windows-1252, and no multi-byte UTF-8 sequence is present.
+- The `AutoRepair` and `ReMux` options are on, and the file does not already hold `VerifyFailed`.
+
+FfMpeg reads the stored bytes with its `data` muxer, since MkvExtract rewrites invalid bytes. MkvMerge converts with `--sub-charset`, and must exit clean. Each converted track must then read as UTF-8 with no U+FFFD before the output replaces the original. The same remux leaves out a damaged track that a later step removes, where that track cannot be converted.
+
+`VerifySubtitlesAsync()` runs first in `VerifyAsync()`, and reuses a clean result when no step rewrote the file since. FfProbe decodes every subtitle track with `-count_frames`, and an error line from a subtitle decoder yields `SubtitleError`. No repair step fixes a subtitle, so the file fails with `VerifyFailed` and no repair runs. The check covers only whether a track decodes, never what its text says, and it sees only a failure the decoder logs. FfProbe exits clean on damaged media, so a non-zero exit with no such line yields `ToolError`. That leaves the state unchanged and keeps the file. A run a signal terminates outside Windows leaves the state unchanged too. FfMpeg is not used here, since its null muxer reports false timestamp errors for PGS tracks. A track whose codec FfProbe does not know, such as `S_TEXT/WEBVTT`, is not decoded and passes.
 
 `VerifyMediaStreamsAsync()` then decodes the video track and every audio track with FfMpeg. Each track goes to a null output of its own. Tracks that share an output wait for each other, so FfMpeg holds decoded media in memory until the last one starts. `VerifyClassifier` reads the FfMpeg error output and ignores the subtitle decoder lines, which FfMpeg logs while it probes the file. A non-monotonic DTS line alone yields `TimestampOnly`, any other error line or a non-zero exit yields `DecodeError`, and no line yields `Clean`. A run a signal terminates also yields `DecodeError`, so the repair ladder still runs. Outside Windows, the file is never deleted on it. Outside Windows, a failed or skipped repair after such a run also leaves the state unchanged, so the next run verifies the file again. An FfMpeg run that fails to launch, is cancelled, or whose execution throws yields `ToolError`, which leaves the media unchecked. On the first verify the file then fails with its state unchanged. A repair also leaves the state unchanged when it fails while any of its tool runs did not run to a result. Such a run fails to launch, is cancelled, throws, or is terminated by a signal outside Windows. The next run then repairs again, so a repair tool that crashes on the same input repeats the repair on every run.
 
@@ -869,7 +881,7 @@ flowchart TD
   V4 -->|fail| NOREP
   V4 --> V5["VerifyHdrProfile(): warns only"]
   V5 --> V6["VerifyBitrateAsync(): MaximumBitrate, skipped with --quickscan, sets or clears BitrateExceeded"]
-  V6 --> VS["VerifySubtitlesAsync(): FfProbe decode, skipped with no subtitle track"]
+  V6 --> VS["VerifySubtitlesAsync(): FfProbe decode, skipped with no subtitle track or an earlier clean result"]
   VS -->|"SubtitleError, confirmed by a second run"| NOREP
   VS -->|"ToolError, the damaged file cannot be read in full, or FfProbe did not launch, was cancelled, threw, or exited non-zero with no subtitle decoder line"| TE
   VS -->|Clean| V7["VerifyMediaStreamsAsync(): FfMpeg decode of the video and every audio track"]
@@ -981,6 +993,7 @@ The table lists the `StatesType` flags each step sets, and the flags it clears. 
 | `MakeExtensionLowercase()` | `FileReNamed` | |
 | `RemuxByExtension()`, `RemuxNonMkvContainer()`, `RemuxRemoveExtraVideoTracks()`, `RemuxDuplicateTrackUids()` | `ReMuxed` | |
 | `VerifyContainer()` | `VerifyFailed` | `Verified`, `Repaired` |
+| `VerifySubtitleEncoding()` | `ReMuxed`, `VerifyFailed` | `Verified`, `Repaired` |
 | `RemoveCoverArt()` | `ReMuxed`, `RemovedCoverArt`, `RemovedAttachments`, `ClearedTags` | |
 | `RemoveTags()` | `RemovedAttachments`, `ClearedTags` | |
 | `RepairMetadataErrors()` | `SetLanguage`, `ReMuxed`, `SetFlags`, `VerifyFailed` | `Verified`, `Repaired` |

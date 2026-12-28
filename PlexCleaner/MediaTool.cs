@@ -499,7 +499,13 @@ internal abstract partial class MediaTool
         VerifyClassifier.Accumulator classifier = new(failure, ignoredDecoders);
         Metrics.OpStarted(Metrics.Operation.Verify);
         if (
-            await ExecuteStreamStdErrAsync(command, classifier.Add, killToken, stopToken, operation)
+            await ExecuteStreamStdErrAsync(
+                command,
+                classifier.Add,
+                killToken,
+                stopToken,
+                operation: operation
+            )
             is not { } exitCode
         )
         {
@@ -549,6 +555,7 @@ internal abstract partial class MediaTool
         Action<string> lineAction,
         CancellationToken killToken,
         CancellationToken stopToken,
+        PipeTarget? stdOutTarget = null,
         [CallerMemberName] string operation = ""
     )
     {
@@ -575,7 +582,7 @@ internal abstract partial class MediaTool
             // PipeTarget.Null closes the pipe, and a tool that then writes to it fails
             CommandTask<CommandResult> task = RunTool(
                 command,
-                PipeTarget.ToStream(Stream.Null),
+                stdOutTarget ?? PipeTarget.ToStream(Stream.Null),
                 stdErrTarget,
                 killToken,
                 stopToken
