@@ -77,7 +77,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Only SRT, ASS, and SSA tracks in a Matroska file are converted. The language must use Windows-1252, such as English or French.
     - A track with no language counts as `DefaultLanguage`.
     - Any other such track that is kept marks the file `VerifyFailed`. Examples are a Russian track, and one that is in part UTF-8. The original stays unchanged, unless `DeleteInvalidFiles` is on.
-    - The conversion needs `AutoRepair` and `ReMux` on. With either off, the file is marked `VerifyFailed`.
+    - The check runs with `Verify` on. The conversion also needs `AutoRepair` and `ReMux` on. With either of those off, the file is marked `VerifyFailed`.
     - In a Matroska file, a damaged track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on.
     - A damaged duplicate track is converted or fails the file, as any other kept track.
     - A damaged track fails the file when FFprobe and MkvMerge list different numbers of subtitle tracks, since it cannot be named.
