@@ -756,7 +756,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
     - The language uses Windows-1252, such as English or French.
     - `Verify`, `AutoRepair`, and `ReMux` are on.
   - In a Matroska file, a bad track in a language that is removed does not fail the file.
-  - Any other bad track fails the file, and its text is kept, unless `DeleteInvalidFiles` is on.
+  - With `Verify` on, any other bad track fails the file, and its text is kept, unless `DeleteInvalidFiles` is on.
   - With `--quickscan`, the check reads only the start of the file. A remux that would replace a later bad character fails instead, whatever the settings are, and the subtitle text is kept.
   - A file already marked `Verified` is not checked again. An `S_TEXT/WEBVTT` subtitle track passes unchecked, since FFprobe cannot decode it.
   - `MaximumBitrate`, `Verify`
