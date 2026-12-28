@@ -406,7 +406,7 @@ After `VerifyAndRepairAsync()`, when any step from `RemoveCoverArtAsync()` onwar
 
 ### Sidecar Refresh
 
-Every step that changes the file calls `RefreshAsync()`. `RefreshAsync(newName)` adds `FileReNamed` when the path changed, then reloads the media info. `GetMediaPropsAsync()` calls `RefreshAsync(false)`, and once more with `true` when the media tools reject the file. It then fails a file that any tool reports as unsupported, and in the `process` command a file whose state holds `ProcessFailed`. A step that only changes the state calls `SaveStateAsync()`, which calls `RefreshAsync(false)` only with `UseSidecarFiles` on.
+Every step that changes the file calls `RefreshAsync()`. The exception is a subtitle conversion before a remux by extension, since that remux makes the call. `RefreshAsync(newName)` adds `FileReNamed` when the path changed, then reloads the media info. `GetMediaPropsAsync()` calls `RefreshAsync(false)`, and once more with `true` when the media tools reject the file. It then fails a file that any tool reports as unsupported, and in the `process` command a file whose state holds `ProcessFailed`. A step that only changes the state calls `SaveStateAsync()`, which calls `RefreshAsync(false)` only with `UseSidecarFiles` on.
 
 ```mermaid
 flowchart TD

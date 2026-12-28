@@ -103,6 +103,7 @@ public sealed class SubtitleEncodingChainTests : IDisposable
         _ = Calls.Should().HaveCount(2);
         _ = Calls[0].Should().Contain("--sub-charset 2:WINDOWS-1252").And.Contain(".tmp13");
         _ = Calls[1].Should().NotContain("--sub-charset");
+        _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.ReMuxed);
         _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.FileModified);
         _ = events
             .Should()
