@@ -181,7 +181,11 @@ class ReduceCorpusTests(unittest.TestCase):
 
 class SubtitleGateTests(unittest.TestCase):
     def reduce(
-        self, source: set[int] | None, keeps: tuple[str, ...], region: bool = False
+        self,
+        source: set[int] | None,
+        keeps: tuple[str, ...],
+        region: bool = False,
+        fails: tuple[str, ...] = (),
     ) -> tuple[list[str], dict]:
         """Reduce one fake source, and return the cutters tried and its catalog entry."""
         tried: list[str] = []
@@ -189,7 +193,7 @@ class SubtitleGateTests(unittest.TestCase):
         def cut(out: Path, cutter: str) -> bool:
             tried.append(cutter)
             out.write_bytes(cutter.encode())
-            return True
+            return cutter not in fails
 
         def read(path: Path, window: object = None) -> set[int] | None:
             if window:
@@ -243,10 +247,13 @@ class SubtitleGateTests(unittest.TestCase):
         self.assertEqual((tried, entry["method"]), (["region-ffmpeg"], "region-ffmpeg"))
 
     def test_clip_that_lost_invalid_bytes_is_rejected(self) -> None:
-        tried, entry = self.reduce({0}, ())
-        self.assertIn("mkvmerge", tried)
-        self.assertEqual(entry["decision"], "kept-full")
-        self.assertEqual(entry["lost_invalid_subtitles"], [0])
+        for fails in ((), ("artificial-container",)):
+            with self.subTest(fails=fails):
+                tried, entry = self.reduce({0}, (), fails=fails)
+                self.assertIn("mkvmerge", tried)
+                self.assertEqual(tried[-1], "artificial-container")
+                self.assertEqual(entry["decision"], "kept-full")
+                self.assertEqual(entry["lost_invalid_subtitles"], [0])
 
     def test_unreadable_source_is_kept_whole(self) -> None:
         tried, entry = self.reduce(None, ())

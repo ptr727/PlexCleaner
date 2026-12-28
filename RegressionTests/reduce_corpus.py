@@ -450,9 +450,9 @@ def main() -> None:
             # artificial-container is a last-resort rung: it only reproduces a renamed-MP4 source,
             # so it sits after every real MKV cutter and is reached only when they all fail.
             if gt_subs or legacy:
-                # decode-signature file: the defect lives in the video packets, which an ffmpeg
-                # stream-copy preserves faithfully. mkvmerge can pass the coarse gate while losing
-                # the physical error shape, so try the ffmpeg cutters first for these.
+                # The defect lives in the packets, which an ffmpeg stream copy preserves faithfully.
+                # An mkvmerge cut can pass the coarse gate while losing the physical error shape.
+                # It also replaces invalid subtitle bytes.
                 ladder = [
                     "ffmpeg", "ffmpeg-fixietf", "ffmpeg-tags", "mkvmerge", "mkvmerge-noietf",
                     "artificial-container",
@@ -571,6 +571,9 @@ def main() -> None:
             if ok or verbatim:
                 break  # verbatim is cutter-independent; retrying cannot change it
 
+        error = attempt.get("error")
+        if not ok and attempts:
+            attempt = attempts[-1]
         csz = attempt.get("csz", ssz)
         ratio = f"{ssz / csz:.0f}x"
         result = (
@@ -579,9 +582,9 @@ def main() -> None:
             else "FAIL"
         )
         print(f"{short:54} {human(ssz):>7} {human(csz):>7} {ratio:>6}  {result}")
-        if not ok and "error" in attempt:
-            print(f"    {attempt['error']}")
-        elif not ok:
+        if not ok and error:
+            print(f"    {error}")
+        if not ok:
             for a in attempts:  # show every rung's failure so the per-cutter cause is visible
                 delta_plus = sorted(a["cl_state"] - gt_state)
                 delta_minus = sorted(gt_state - a["cl_state"])
