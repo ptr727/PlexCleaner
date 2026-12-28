@@ -300,7 +300,7 @@ internal partial class FfProbe
                     string.Create(CultureInfo.InvariantCulture, $"s:{index}")
                 ),
                 fileName,
-                VerifyResult.SubtitleError,
+                new VerifyClassifier.Accumulator(VerifyResult.SubtitleError),
                 killToken,
                 stopToken
             );
