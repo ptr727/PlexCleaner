@@ -1,11 +1,13 @@
 """Tests for the helpers in reduce_corpus."""
 
+import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import reduce_corpus
@@ -131,6 +133,134 @@ class ReduceCorpusTests(unittest.TestCase):
             self.assertIn(f"--settingsfile=/config/{reduce_corpus.SETTINGS_NAME}", args)
             self.assertTrue((workdir / "config" / reduce_corpus.SETTINGS_NAME).is_file())
             self.assertEqual(states, {"a": set()})
+
+    def test_invalid_utf8_subtitles(self) -> None:
+        codecs = ["subrip", "hdmv_pgs_subtitle", "ass"]
+        probe = json.dumps({"streams": [{"codec_name": c} for c in codecs]}).encode()
+        data = {"0:s:0": "caf\u00e9".encode(), "0:s:2": b"bad \x92 line"}
+
+        def run(args: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+            out = probe if args[0] == "ffprobe" else data[args[args.index("-map") + 1]]
+            return subprocess.CompletedProcess(args, 0, out)
+
+        with mock.patch.object(reduce_corpus, "run_child", side_effect=run) as fake:
+            self.assertEqual(reduce_corpus.invalid_utf8_subtitles(Path("/a.mkv")), {2})
+        self.assertEqual(fake.call_count, 3)
+        self.assertNotIn("-ss", fake.call_args.args[0])
+
+    def test_invalid_utf8_subtitles_window(self) -> None:
+        probe = json.dumps({"streams": [{"codec_name": "subrip"}]}).encode()
+
+        def run(args: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+            return subprocess.CompletedProcess(args, 0, probe if args[0] == "ffprobe" else b"")
+
+        for window, before, after in (
+            ((0, 60), ["-ss", "0"], ["-ss", "0", "-t", "60"]),
+            ((100, 170), ["-ss", "70"], ["-ss", "30", "-t", "70"]),
+        ):
+            with mock.patch.object(reduce_corpus, "run_child", side_effect=run) as fake:
+                self.assertEqual(
+                    reduce_corpus.invalid_utf8_subtitles(Path("/a.mkv"), window), set()
+                )
+            args = fake.call_args.args[0]
+            source, mapped = args.index("-i"), args.index("-map")
+            self.assertEqual(args[source - 2 : source], before)
+            self.assertEqual(args[source + 2 : mapped], after)
+
+    def test_invalid_utf8_subtitles_unreadable(self) -> None:
+        probe = json.dumps({"streams": [{"codec_name": "subrip"}]}).encode()
+        for failing in ("ffprobe", "ffmpeg"):
+
+            def run(
+                args: list[str], failing: str = failing, **_: object
+            ) -> subprocess.CompletedProcess[bytes]:
+                return subprocess.CompletedProcess(args, int(args[0] == failing), probe)
+
+            with mock.patch.object(reduce_corpus, "run_child", side_effect=run):
+                self.assertIsNone(reduce_corpus.invalid_utf8_subtitles(Path("/a.mkv")))
+
+
+class SubtitleGateTests(unittest.TestCase):
+    def reduce(
+        self,
+        source: set[int] | None,
+        keeps: tuple[str, ...],
+        region: bool = False,
+        fails: tuple[str, ...] = (),
+    ) -> tuple[list[str], dict]:
+        """Reduce one fake source, and return the cutters tried and its catalog entry."""
+        tried: list[str] = []
+
+        def cut(out: Path, cutter: str) -> bool:
+            tried.append(cutter)
+            out.write_bytes(cutter.encode())
+            return cutter not in fails
+
+        def read(path: Path, window: object = None) -> set[int] | None:
+            if window:
+                return source
+            return set(source or ()) if path.read_text() in keeps else set()
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "a.mkv").write_bytes(b"x" * 1000)
+            entry = {"file": "a.mkv", "state": [], "detections": [], "decode_subtypes": []}
+            catalog = root / "catalog.json"
+            catalog.write_text(json.dumps({"files": [entry]}))
+            if region:
+                rules = {"regions": {"a.mkv": {"start": 100, "end": 160}}}
+                (root / "reduction-rules.json").write_text(json.dumps(rules))
+            out = root / "out"
+            argv = ["reduce", "--catalog", str(catalog), "--mode", "generate", "--out", str(out)]
+            fakes: dict[str, Any] = {
+                "src_dir": lambda: root,
+                "scratch_dir": lambda: root / "scratch",
+                "reg_dir": lambda: root,
+                "make_head_clip": lambda _s, o, _n, cutter: cut(o, cutter),
+                "make_clip": lambda _s, o, _n, _r, cutter: cut(o, f"region-{cutter}"),
+                "strip_language_ietf": lambda _p: True,
+                "set_language_ietf": lambda _p: True,
+                "restore_shared_uids": lambda _s, _p: True,
+                "make_artificial_container": lambda _s, o, _n: cut(o, "artificial-container"),
+                "run_child": lambda *_a, **_k: None,
+                "process_clip": lambda _w, _s: ({}, {"a": set()}),
+                "invalid_utf8_subtitles": read,
+            }
+            with (
+                mock.patch.multiple(reduce_corpus, **fakes),
+                mock.patch.object(reduce_corpus.sys, "argv", argv),
+                mock.patch("sys.stdout", new_callable=io.StringIO) as self.output,
+                mock.patch("sys.stderr"),
+            ):
+                reduce_corpus.main()
+            return tried, json.loads((out / "catalog.json").read_text())["files"][0]
+
+    def test_valid_subtitles_keep_the_cutter_order(self) -> None:
+        tried, entry = self.reduce(set(), ())
+        self.assertEqual((tried, entry["method"]), (["mkvmerge"], "mkvmerge"))
+        tried, entry = self.reduce(set(), (), region=True)
+        self.assertEqual(tried, ["region-mkvmerge"])
+
+    def test_invalid_subtitles_try_ffmpeg_first(self) -> None:
+        tried, entry = self.reduce({0}, ("ffmpeg",))
+        self.assertEqual((tried, entry["method"]), (["ffmpeg"], "ffmpeg"))
+        tried, entry = self.reduce({0}, ("region-ffmpeg",), region=True)
+        self.assertEqual((tried, entry["method"]), (["region-ffmpeg"], "region-ffmpeg"))
+
+    def test_clip_that_lost_invalid_bytes_is_rejected(self) -> None:
+        for fails in ((), ("artificial-container",)):
+            with self.subTest(fails=fails):
+                tried, entry = self.reduce({0}, (), fails=fails)
+                self.assertIn("mkvmerge", tried)
+                self.assertEqual(tried[-1], "artificial-container")
+                self.assertEqual(entry["decision"], "kept-full")
+                self.assertEqual(entry["lost_invalid_subtitles"], [0])
+                self.assertEqual("CLIP FAILED" in self.output.getvalue(), bool(fails))
+
+    def test_unreadable_source_is_kept_whole(self) -> None:
+        tried, entry = self.reduce(None, ())
+        self.assertEqual((tried, entry["decision"]), ([], "kept-full"))
+        self.assertIn("SUBTITLES UNREADABLE", self.output.getvalue())
 
 
 if __name__ == "__main__":

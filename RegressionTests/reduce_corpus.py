@@ -7,6 +7,8 @@ Each candidate clip is processed through the PlexCleaner image and must match th
   e.g. timestamp-only-DTS files whose verify never logs a failed-execution line)
 - detections superset (every ``<phrase> detected`` from the source re-surfaces)
 - verify-error signatures superset (every captured error class re-surfaces)
+- badly encoded text subtitles: a track holding invalid UTF-8 inside the cut window still holds it
+  in the clip. No processing result shows its loss.
 
 Any miss -> the original is kept whole so no issue is ever lost.
 
@@ -17,6 +19,8 @@ Cutting strategy per file:
   issue-localized windows for defects deep in the file
 - the cutter ladder tries mkvmerge and ffmpeg cuts plus in-place IETF surgery, because the cutters
   have mirror-image side effects and only the prove-equivalence gate can pick the safe one
+- a source with a badly encoded text subtitle tries the ffmpeg cutters first, since mkvmerge
+  replaces the bad bytes
 - a source whose tracks share a UID has its track UIDs set on the clip, since every cutter repairs it
 - ``artificial-container``: last-resort rung that re-muxes the head with the MP4 muxer under the
   ``.mkv`` name, reproducing a source that IS a renamed MP4 (a genuine MKV fails the gate here)
@@ -67,6 +71,8 @@ from interrupts import atomic_write_text, run_child, run_main
 
 IMAGE = "docker.io/ptr727/plexcleaner:develop"
 APP = "/PlexCleaner/Debug/PlexCleaner"
+TEXT_SUBTITLE_CODECS = {"ass", "ssa", "subrip", "text", "webvtt"}
+SEEK_LEAD = 30
 
 Region = tuple[int, int]
 
@@ -203,6 +209,50 @@ def mp4_track_names(src: Path) -> dict[int, str]:
         return {}
     streams = json.loads(proc.stdout).get("streams", [])
     return {s["index"]: s["tags"]["name"] for s in streams if s.get("tags", {}).get("name")}
+
+
+def invalid_utf8_subtitles(src: Path, window: Region | None = None) -> set[int] | None:
+    """Return the subtitle positions of the text tracks holding bytes that are not valid UTF-8.
+
+    The position counts subtitle tracks only, as in ffmpeg's ``s:N``.
+    A window limits the read to the packets starting inside it.
+    Packet payloads are stream copied, since MkvMerge and MkvExtract rewrite invalid bytes.
+    Returns ``None`` when the tracks cannot be read.
+    """
+    probe = run_child(
+        ["ffprobe", "-v", "error", "-select_streams", "s", "-show_entries", "stream=codec_name",
+         "-of", "json", str(src)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    if probe.returncode != 0:
+        return None
+    seek: list[str] = []
+    limit: list[str] = []
+    if window:
+        start, end = window
+        lead = min(start, SEEK_LEAD)
+        seek = ["-ss", str(start - lead)]
+        limit = ["-ss", str(lead), "-t", str(end - start)]
+    invalid: set[int] = set()
+    for position, stream in enumerate(json.loads(probe.stdout).get("streams", [])):
+        if stream.get("codec_name") not in TEXT_SUBTITLE_CODECS:
+            continue
+        proc = run_child(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", *seek, "-i", str(src), *limit,
+             "-map", f"0:s:{position}", "-c", "copy", "-f", "data", "-"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        if proc.returncode != 0:
+            return None
+        try:
+            proc.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            invalid.add(position)
+    return invalid
 
 
 def make_artificial_container(src: Path, out: Path, seconds: int) -> bool:
@@ -385,6 +435,7 @@ def main() -> None:
         gt_det = set(e["detections"])
         gt_subs = set(e["decode_subtypes"])
         ssz = src.stat().st_size
+        legacy = invalid_utf8_subtitles(src, regions.get(name, (0, args.seconds)))
 
         # Cutter ladder: the cutters have mirror-image side effects, so try each and let the
         # prove-equivalence gate pick the one that preserves this file's issues. Surgical rungs
@@ -393,13 +444,15 @@ def main() -> None:
         # metadata-clean and its timestamp defect drives the verify->repair chain.
         if name in regions:
             ladder = ["region", "region-noietf", "region-ffmpeg", "region-ffmpeg-fixietf"]
+            if legacy:
+                ladder = ["region-ffmpeg", "region-ffmpeg-fixietf", "region", "region-noietf"]
         elif src.suffix.lower() == ".mkv":
             # artificial-container is a last-resort rung: it only reproduces a renamed-MP4 source,
             # so it sits after every real MKV cutter and is reached only when they all fail.
-            if gt_subs:
-                # decode-signature file: the defect lives in the video packets, which an ffmpeg
-                # stream-copy preserves faithfully. mkvmerge can pass the coarse gate while losing
-                # the physical error shape, so try the ffmpeg cutters first for these.
+            if gt_subs or legacy:
+                # The defect lives in the packets, which an ffmpeg stream copy preserves faithfully.
+                # An mkvmerge cut can pass the coarse gate while losing the physical error shape.
+                # It also replaces invalid subtitle bytes.
                 ladder = [
                     "ffmpeg", "ffmpeg-fixietf", "ffmpeg-tags", "mkvmerge", "mkvmerge-noietf",
                     "artificial-container",
@@ -414,6 +467,9 @@ def main() -> None:
 
         ok = False
         attempt: dict = {}
+        if legacy is None:
+            attempt = {"error": "SUBTITLES UNREADABLE"}
+            ladder = []
         attempts: list[dict] = []
         for cutter in ladder:
             fw = work_root / stem
@@ -479,14 +535,17 @@ def main() -> None:
             state_ok = cl_state == gt_state
             state_extra = cl_state - gt_state
             state_short = gt_state - cl_state
-            strict_ok = state_ok and not miss_d and not miss_e
+            lost_subs: set[int] = set()
+            if legacy:
+                lost_subs = legacy - (invalid_utf8_subtitles(pristine) or set())
+            strict_ok = state_ok and not miss_d and not miss_e and not lost_subs
             # Relaxed acceptance: when strict fails, an ``accept`` rule for THIS file and THIS rung
             # may permit a bounded, documented delta (a benign downstream artifact) so the clip
             # still passes; the clip is accepted only if every shortfall stays within the bound.
             acc = accept.get(name)
             relaxed = False
             delta: dict = {}
-            if acc and cutter == acc.get("method") and not strict_ok:
+            if acc and cutter == acc.get("method") and not strict_ok and not lost_subs:
                 over_short = state_short - set(acc.get("state_missing", []))
                 over_extra = state_extra - set(acc.get("state_extra", []))
                 over_d = miss_d - set(acc.get("detections_missing", []))
@@ -502,6 +561,7 @@ def main() -> None:
                 "cl_state": cl_state,
                 "miss_d": miss_d,
                 "miss_e": miss_e,
+                "lost_subs": lost_subs,
                 "state_ok": state_ok,
                 "verbatim": verbatim,
                 "relaxed": relaxed,
@@ -511,6 +571,9 @@ def main() -> None:
             if ok or verbatim:
                 break  # verbatim is cutter-independent; retrying cannot change it
 
+        error = attempt.get("error")
+        if not ok and attempts:
+            attempt = attempts[-1]
         csz = attempt.get("csz", ssz)
         ratio = f"{ssz / csz:.0f}x"
         result = (
@@ -519,9 +582,9 @@ def main() -> None:
             else "FAIL"
         )
         print(f"{short:54} {human(ssz):>7} {human(csz):>7} {ratio:>6}  {result}")
-        if not ok and "error" in attempt:
-            print(f"    {attempt['error']}")
-        elif not ok:
+        if not ok and error:
+            print(f"    {error}")
+        if not ok:
             for a in attempts:  # show every rung's failure so the per-cutter cause is visible
                 delta_plus = sorted(a["cl_state"] - gt_state)
                 delta_minus = sorted(gt_state - a["cl_state"])
@@ -532,6 +595,8 @@ def main() -> None:
                     bits.append(f"miss_det={sorted(a['miss_d'])}")
                 if a["miss_e"]:
                     bits.append(f"miss_sig={sorted(a['miss_e'])}")
+                if a["lost_subs"]:
+                    bits.append(f"lost_utf8_subs={sorted(a['lost_subs'])}")
                 print(f"    [{a['cutter']}] {'; '.join(bits) or 'ok?'}")
 
         passes += ok
@@ -557,6 +622,7 @@ def main() -> None:
                 "ground_state": sorted(gt_state),
                 "missing_detections": sorted(attempt.get("miss_d", set())),
                 "missing_signatures": sorted(attempt.get("miss_e", set())),
+                "lost_invalid_subtitles": sorted(attempt.get("lost_subs", set())),
                 # relaxed passes carry the documented delta they were accepted with, so a divergence
                 # from ground stays explicit in the catalog rather than looking like a clean match
                 **(
