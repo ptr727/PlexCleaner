@@ -1026,6 +1026,8 @@ services:
   - Sample media file information (`PlexCleaner getmediainfo --mediafiles <file>`).
   - Steps to reproduce the issue.
 
+See [`CONTRIBUTING.md`][contributing] for what never to post, who writes the changes, and how AI is used here.
+
 ## Testing
 
 PlexCleaner includes multiple testing approaches for different scenarios:
@@ -1190,6 +1192,7 @@ Licensed under the [MIT License][license]\
 [releases-link]: https://github.com/ptr727/PlexCleaner/releases
 
 <!-- Repo -->
+[contributing]: ./CONTRIBUTING.md
 [license]: ./LICENSE
 
 <!-- External -->
