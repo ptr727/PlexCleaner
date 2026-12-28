@@ -145,6 +145,22 @@ public class FfMpegVerifyCommandTests
         string arguments = FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", 1).Arguments;
 
         _ = arguments.Should().Contain("-xerror");
-        _ = arguments.Should().Contain("-loglevel error");
+    }
+
+    // A decoder logs hidden damage below error level, and the classifier reads the level tag
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2L)]
+    public void GetVerifyCommand_LogsInfoWithLevelTag(long? trackId)
+    {
+        string arguments = (
+            trackId is { } id
+                ? FfMpeg.Tool.GetVerifyTrackCommand("ffmpeg", "media.mkv", id)
+                : FfMpeg.Tool.GetVerifyMediaCommand("ffmpeg", "media.mkv", 1)
+        ).Arguments;
+
+        _ = arguments.Split("-loglevel ").Should().HaveCount(2);
+        _ = arguments.Should().Contain("-loglevel level+info ");
+        _ = arguments.Should().NotContain("-threads");
     }
 }

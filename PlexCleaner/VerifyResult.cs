@@ -20,3 +20,12 @@ internal enum VerifyResult
     // A verify tool did not launch, was cancelled, threw, or gave no verdict, so the media is unchecked
     ToolError,
 }
+
+// What the damage lines of a decode run name, by input stream index and by decoder
+internal sealed record VerifyDamage(
+    IReadOnlySet<long> Streams,
+    IReadOnlySet<string> ConcealingDecoders
+)
+{
+    public static VerifyDamage None { get; } = new(new HashSet<long>(), new HashSet<string>());
+}

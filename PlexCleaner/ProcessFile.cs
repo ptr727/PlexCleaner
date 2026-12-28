@@ -31,6 +31,9 @@ public class ProcessFile
     // Classification of the file's own stream verify, it chooses the repair
     private VerifyResult _lastVerifyResult;
 
+    // What the last media verify of this file named, not that of a repair output
+    private VerifyDamage _verifyDamage = VerifyDamage.None;
+
     // A bitrate analysis a tool error ended was not measured, so Verified stays unset for a retry
     private bool _bitrateToolError;
 
@@ -2410,7 +2413,7 @@ public class ProcessFile
         // Verify media streams, VerifyAndRepairAsync() stops on a tool error before it reads canRepair
         canRepair = true;
         _lastVerifyResult = await ConfirmDamageAsync(
-            () => VerifyMediaStreamsAsync(FileInfo, killToken, stopToken),
+            () => VerifyOriginalStreamsAsync(killToken, stopToken),
             stopToken
         );
 
@@ -2491,14 +2494,27 @@ public class ProcessFile
         return verifyResult;
     }
 
-    private async Task<VerifyResult> VerifyMediaStreamsAsync(
+    private async Task<VerifyResult> VerifyOriginalStreamsAsync(
+        CancellationToken killToken,
+        CancellationToken stopToken
+    )
+    {
+        (VerifyResult verifyResult, _verifyDamage) = await VerifyMediaStreamsAsync(
+            FileInfo,
+            killToken,
+            stopToken
+        );
+        return verifyResult;
+    }
+
+    private async Task<(VerifyResult Result, VerifyDamage Damage)> VerifyMediaStreamsAsync(
         FileInfo fileInfo,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
         // Verify
-        VerifyResult verifyResult = await Tools.FfMpeg.VerifyMediaAsync(
+        (VerifyResult verifyResult, VerifyDamage damage) = await Tools.FfMpeg.VerifyMediaAsync(
             fileInfo.FullName,
             FfProbeProps.Audio.Count,
             killToken,
@@ -2528,7 +2544,7 @@ public class ProcessFile
                 );
             }
         }
-        return verifyResult;
+        return (verifyResult, damage);
     }
 
     // An unproven verdict retries next run, and a rename collision's sidecar names the other file
@@ -3143,7 +3159,7 @@ public class ProcessFile
         Debug.Assert(FileInfo.FullName != tempName);
         if (
             !await writeAsync(tempName, killToken, stopToken)
-            || await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)
+            || (await VerifyMediaStreamsAsync(new FileInfo(tempName), killToken, stopToken)).Result
                 != VerifyResult.Clean
             || (checkAsync != null && !await checkAsync(tempName, killToken, stopToken))
         )
@@ -3210,6 +3226,30 @@ public class ProcessFile
         return false;
     }
 
+    // A named track is damaged even when it decodes clean by itself
+    internal static SelectMediaProps SelectDamagedTracks(
+        MediaProps mediaProps,
+        IReadOnlySet<TrackProps> failedTracks,
+        VerifyDamage damage
+    )
+    {
+        // Selected has the ReEncode action
+        // NotSelected is copied
+        SelectMediaProps selectMediaProps = new(mediaProps, false);
+        List<TrackProps> trackList = [.. mediaProps.Video, .. mediaProps.Audio];
+        foreach (TrackProps trackProps in trackList)
+        {
+            if (
+                failedTracks.Contains(trackProps)
+                || FfMpeg.IsNamedDamaged(trackProps, trackList, damage)
+            )
+            {
+                selectMediaProps.Move(trackProps, true);
+            }
+        }
+        return selectMediaProps;
+    }
+
     // Verify stops at the first error, so decode every track by itself
     // Returns null when a decode did not run
     private async Task<SelectMediaProps?> FindDamagedTracksAsync(
@@ -3217,9 +3257,7 @@ public class ProcessFile
         CancellationToken stopToken
     )
     {
-        // Selected has the ReEncode action
-        // NotSelected is copied
-        SelectMediaProps selectMediaProps = new(FfProbeProps, false);
+        HashSet<TrackProps> failedTracks = [];
         List<TrackProps> trackList = [.. FfProbeProps.Video, .. FfProbeProps.Audio];
         foreach (TrackProps trackProps in trackList)
         {
@@ -3236,10 +3274,15 @@ public class ProcessFile
             }
             if (verifyResult != VerifyResult.Clean)
             {
-                selectMediaProps.Move(trackProps, true);
+                _ = failedTracks.Add(trackProps);
             }
         }
 
+        SelectMediaProps selectMediaProps = SelectDamagedTracks(
+            FfProbeProps,
+            failedTracks,
+            _verifyDamage
+        );
         SelectVideoForAudioReEncode(selectMediaProps);
         selectMediaProps.SetState(TrackProps.StateType.Keep, TrackProps.StateType.Keep);
         selectMediaProps.SetActions(TrackProps.ActionsType.ReEncode);
@@ -3497,7 +3540,7 @@ public class ProcessFile
         _lastVerifyResult = await VerifySubtitlesAsync(killToken, stopToken);
         if (_lastVerifyResult == VerifyResult.Clean)
         {
-            _lastVerifyResult = await VerifyMediaStreamsAsync(FileInfo, killToken, stopToken);
+            _lastVerifyResult = await VerifyOriginalStreamsAsync(killToken, stopToken);
         }
 
         // Cancel requested
@@ -3660,7 +3703,7 @@ public class ProcessFile
             File.Delete(tempName);
             return (false, false);
         }
-        VerifyResult verifyResult = await VerifyMediaStreamsAsync(
+        (VerifyResult verifyResult, _) = await VerifyMediaStreamsAsync(
             new FileInfo(tempName),
             killToken,
             stopToken

@@ -276,7 +276,7 @@ internal partial class FfProbe
             ExecuteVerifyAsync(
                 GetVerifySubtitlesCommand(GetToolPath(), fileName),
                 fileName,
-                VerifyResult.SubtitleError,
+                new VerifyClassifier.Accumulator(VerifyResult.SubtitleError),
                 killToken,
                 stopToken
             );
@@ -300,7 +300,7 @@ internal partial class FfProbe
             ExecuteVerifyAsync(
                 GetVerifyContainerCommand(GetToolPath(), fileName),
                 fileName,
-                VerifyResult.ContainerError,
+                new VerifyClassifier.Accumulator(VerifyResult.ContainerError),
                 killToken,
                 stopToken
             );

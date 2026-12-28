@@ -20,6 +20,10 @@ internal partial class FfMpeg
         public GlobalOptions Default() =>
             NoStdIn().LogLevelError().HideBanner().NoStats().AbortOnEmptyOutput();
 
+        // Tags every line with its level, since damage can be logged below error level
+        public GlobalOptions DefaultLevelInfo() =>
+            NoStdIn().LogLevel("level+info").HideBanner().NoStats().AbortOnEmptyOutput();
+
         public GlobalOptions LogLevel() => Add("-loglevel");
 
         public GlobalOptions LogLevel(string option) => LogLevel().Add(option);
