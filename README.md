@@ -33,10 +33,10 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.
   - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
 - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
-- With `UseSidecarFiles` on, a failed MKV file that is kept is marked `ProcessFailed` and skipped until it changes. A file that a cancel or a tool error left unmarked is tried again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries it.
-- With `Verify` on and without `--quickscan`, a Matroska or MP4 container is checked for damage before any step rewrites the file. A file already marked `Verified` is not checked again. A file found damaged is kept, unless `DeleteInvalidFiles` is on.
+- With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` and skipped until it changes. A file that a cancel or a tool error left unmarked is tried again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries it.
+- With `Verify` on and without `--quickscan`, the `process` command checks a Matroska or MP4 container for damage before any step rewrites the file. A file already marked `Verified` is not checked again. A file found damaged is kept, unless `DeleteInvalidFiles` is on.
 - Verify checks every audio and subtitle track, and finds H.264 damage that FFmpeg reports only in its log.
-- A repair first re-encodes only the damaged tracks and copies the others. It re-encodes every track only when that fails.
+- A repair first re-encodes only the damaged tracks, and every track only when that fails. An audio repair also re-encodes video that is not H.264, H.265, or AV1.
 - Western text subtitles that are not UTF-8 are converted to UTF-8, instead of losing characters in a remux.
 - Weak combing in progressive video no longer gets a file deinterlaced.
 - The plugin contract moved to version 2, so a custom plugin must be ported and rebuilt.
