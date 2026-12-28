@@ -78,7 +78,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A track with no language counts as `DefaultLanguage`.
     - Any other such track that is kept marks the file `VerifyFailed`. Examples are a Russian track, and one that is in part UTF-8. The original stays unchanged, unless `DeleteInvalidFiles` is on.
     - The conversion needs `AutoRepair` and `ReMux` on. With either off, the file is marked `VerifyFailed`.
-    - A damaged track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on.
+    - In a Matroska file, a damaged track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on.
     - A damaged duplicate track is converted or fails the file, as any other kept track.
     - The converted text is checked before it replaces the original.
     - A file already marked `Verified` is not checked again.

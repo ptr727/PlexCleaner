@@ -2509,7 +2509,13 @@ public class ProcessFile
             return false;
         }
         List<SubtitleProps> trackList = [.. mediaProps.Subtitle];
-        List<string> languages = [.. trackList.Select(item => item.LanguageAny)];
+        if (trackList.TrueForAll(item => item.IsImage))
+        {
+            return true;
+        }
+
+        // Read the tags before an undefined one is set to the default language
+        List<bool> windows1252 = [.. trackList.Select(IsWindows1252Track)];
         Log.Information(
             "Checking which subtitle tracks the cleanup steps keep : {FileName}",
             FileInfo.FullName
@@ -2619,10 +2625,7 @@ public class ProcessFile
             {
                 dropList.Add(track);
             }
-            else if (
-                encoding == SubtitleEncoding.Windows1252
-                && SubtitleText.IsWindows1252Language(languages[index])
-            )
+            else if (encoding == SubtitleEncoding.Windows1252 && windows1252[index])
             {
                 convertList.Add(track);
             }
@@ -2672,6 +2675,27 @@ public class ProcessFile
     // MkvMerge converts no other text codec
     private static bool IsConvertibleSubtitle(SubtitleProps track) =>
         track.Codec is "S_TEXT/UTF8" or "S_TEXT/ASS" or "S_TEXT/SSA" or "S_ASS" or "S_SSA";
+
+    // Every usable tag must agree, a wrong guess writes wrong letters that read as valid UTF-8
+    private static bool IsWindows1252Track(TrackProps track)
+    {
+        List<string> languages = [];
+        if (
+            !Language.Undefined.Equals(
+                Language.Lookup.GetIsoFromIetf(track.LanguageIetf),
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            languages.Add(track.LanguageIetf);
+        }
+        languages.Add(Language.Lookup.GetIetfFromIso(track.Language));
+        _ = languages.RemoveAll(Language.IsUndefined);
+
+        return languages.Count == 0
+            ? SubtitleText.IsWindows1252Language(Language.Undefined)
+            : languages.TrueForAll(SubtitleText.IsWindows1252Language);
+    }
 
     // The choice of the later language step, this changes the tracks
     internal static List<SubtitleProps> FindKeptSubtitleTracks(
@@ -3262,8 +3286,12 @@ public class ProcessFile
         // Repair failed
         if (!repaired)
         {
-            // A repair tool did not run or a signal ended a verify, leave the state unchanged
-            if (ToolErrorScope.Count != toolErrors || ToolErrorScope.SignalCount > 0)
+            // A repair tool did not run, a signal ended a verify, or a remux was refused, so no verdict
+            if (
+                ToolErrorScope.Count != toolErrors
+                || ToolErrorScope.SignalCount > 0
+                || ToolErrorScope.RefusalCount > 0
+            )
             {
                 return false;
             }
@@ -3503,7 +3531,11 @@ public class ProcessFile
         {
             return (true, false);
         }
-        if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
+        if (
+            stopToken.IsCancellationRequested
+            || _sidecarFile.IsMediaReplaced()
+            || ToolErrorScope.RefusalCount > 0
+        )
         {
             return (false, false);
         }
@@ -3527,7 +3559,11 @@ public class ProcessFile
         {
             return (true, true);
         }
-        if (stopToken.IsCancellationRequested || _sidecarFile.IsMediaReplaced())
+        if (
+            stopToken.IsCancellationRequested
+            || _sidecarFile.IsMediaReplaced()
+            || ToolErrorScope.RefusalCount > 0
+        )
         {
             return (false, false);
         }
@@ -3977,7 +4013,8 @@ public class ProcessFile
         bool ToolFailed() =>
             stopToken.IsCancellationRequested
             || ToolErrorScope.Count != toolErrors
-            || ToolErrorScope.SignalCount > 0;
+            || ToolErrorScope.SignalCount > 0
+            || ToolErrorScope.RefusalCount > 0;
 
         // A failed packet analysis falls back to the remux and re-encode tiers
         DtsInfo? dtsInfo = (await GetPacketAnalysisAsync(false, killToken, stopToken))?.DtsInfo;
@@ -3997,7 +4034,7 @@ public class ProcessFile
             killToken,
             stopToken
         );
-        if (!repaired && _sidecarFile.IsMediaReplaced())
+        if (!repaired && (_sidecarFile.IsMediaReplaced() || ToolErrorScope.RefusalCount > 0))
         {
             return false;
         }

@@ -182,7 +182,9 @@ public sealed class SubtitleEncodingChainTests : IDisposable
 
         // A conversion that fails its check is tried once more
         _ = Calls.Should().HaveCount(2);
-        _ = Calls.Should().OnlyContain(call => call.Contains("--sub-charset"));
+        _ = Calls
+            .Should()
+            .OnlyContain(call => call.Contains("--sub-charset", StringComparison.Ordinal));
         _ = (await ReadAsync(mediaFile)).Should().Equal(original);
         _ = Directory.GetFiles(_directory, "*.tmp13").Should().BeEmpty();
     }
@@ -442,6 +444,67 @@ public sealed class SubtitleEncodingChainTests : IDisposable
 
         _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.Verified);
         _ = ToolErrorScope.Count.Should().BePositive();
+    }
+
+    [Theory]
+    [InlineData("rus", "und", false)]
+    [InlineData("rus", "en", false)]
+    [InlineData("eng", "ru", false)]
+    [InlineData("eng", "yue", false)]
+    [InlineData("eng", "und", true)]
+    [InlineData("eng", "qqq-invalid", true)]
+    [InlineData("und", "fr", true)]
+    [InlineData("und", "und", true)]
+    public async Task VerifySubtitleEncoding_ConvertsOnlyWhereEveryTagIsWestern(
+        string language,
+        string ietf,
+        bool converted
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile(language, ietf, ietfTags: true);
+
+        _ = (await CheckAsync(mediaFile)).Should().Be(converted);
+
+        _ = Calls
+            .Count(call => call.Contains("--sub-charset", StringComparison.Ordinal))
+            .Should()
+            .Be(converted ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("S_HDMV/PGS")]
+    public async Task VerifySubtitleEncoding_NoTextTrack_Passes(string? codec)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Fake tools are shell scripts");
+        string mediaFile = CreateMediaFile("eng", "en", ietfTags: true, identify =>
+        {
+            JsonArray tracks = identify["tracks"]!.AsArray();
+            if (codec == null)
+            {
+                tracks.RemoveAt(2);
+                return;
+            }
+            tracks[2]!["properties"]!["codec_id"] = codec;
+            JsonNode second = tracks[2]!.DeepClone();
+            second["id"] = 3;
+            second["properties"]!["number"] = 4;
+            second["properties"]!["uid"] = 222;
+            tracks.Add(second);
+        });
+        ProcessFile processFile = new(mediaFile);
+
+        // The props are not read, as before a remux by extension, and the two lists differ
+        _ = (
+            await processFile.VerifySubtitleEncodingAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.VerifyFailed);
     }
 
     [Fact]

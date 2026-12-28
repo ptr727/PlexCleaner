@@ -10,6 +10,9 @@ internal static class ToolErrorScope
     // Counts the file's verify runs that a signal ended, an external kill reads the same as a crash on corrupt media
     public static int SignalCount => s_current.Value?.SignalCount ?? 0;
 
+    // Counts the file's remuxes refused for replaced subtitle text, which says nothing about the media
+    public static int RefusalCount => s_current.Value?.RefusalCount ?? 0;
+
     public static IDisposable BeginScope()
     {
         Session? previous = s_current.Value;
@@ -33,10 +36,19 @@ internal static class ToolErrorScope
         }
     }
 
+    public static void RecordRefusal()
+    {
+        if (s_current.Value is { } session)
+        {
+            session.RefusalCount++;
+        }
+    }
+
     private sealed class Session
     {
         public int Count { get; set; }
         public int SignalCount { get; set; }
+        public int RefusalCount { get; set; }
     }
 
     private sealed class Scope(Session? previous) : IDisposable

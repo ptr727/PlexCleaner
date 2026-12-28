@@ -476,7 +476,12 @@ internal partial class MkvMerge
             {
                 return LogFailedResult(result, fileName, stopToken, operation);
             }
-            if (IsInputCutOff(result) || IsTextReplaced(result))
+            bool textReplaced = IsTextReplaced(result);
+            if (textReplaced)
+            {
+                ToolErrorScope.RecordRefusal();
+            }
+            if (textReplaced || IsInputCutOff(result))
             {
                 return LogFailedResult(result, fileName, stopToken, operation);
             }

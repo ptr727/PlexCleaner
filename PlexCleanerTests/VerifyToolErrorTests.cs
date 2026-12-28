@@ -483,6 +483,62 @@ public sealed class VerifyToolErrorTests : IDisposable
         _ = ToolErrorScope.Count.Should().Be(0);
     }
 
+    // A refused remux says nothing about the media, so the file is kept
+    [Theory]
+    [InlineData("[h264 @ 0x1] [error] error while decoding MB 0 0, bytestream 1")]
+    [InlineData(
+        "[null @ 0x1] [error] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 1 >= 1"
+    )]
+    public async Task VerifyAndRepair_RefusedRemux_DoesNotJudgeTheMedia(string error)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string mediaFile = FakeTools.CopyUnverifiedSample(_directory, SidecarFile.StatesType.None);
+        ProcessFile processFile = new(mediaFile);
+        _ = (
+            await processFile.GetMediaPropsAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+        FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), "echo '{\"packets\":[]}'\n", true);
+        FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), $"echo '{error}' >&2\nexit 0\n");
+        FakeTools.WriteScript(
+            Tools.MkvMerge.GetToolPath(),
+            "echo run >> \"$0.runs\"\necho 'Warning: This text subtitle track contains invalid 8-bit characters.'\nexit 1\n"
+        );
+        using IDisposable toolErrorScope = ToolErrorScope.BeginScope();
+
+        _ = (
+            await processFile.VerifyAndRepairAsync(
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        _ = (
+            await processFile.HandleFailedFileAsync(
+                "VerifyAndRepair",
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+
+        _ = File.Exists(mediaFile).Should().BeTrue();
+        _ = processFile.InvalidReason.Should().BeNull();
+        _ = processFile.State.Should().NotHaveFlag(SidecarFile.StatesType.RepairFailed);
+        _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.ProcessFailed);
+        string[] runs = await File.ReadAllLinesAsync(
+            Tools.MkvMerge.GetToolPath() + ".runs",
+            TestContext.Current.CancellationToken
+        );
+        _ = runs.Should().ContainSingle();
+    }
+
     // A read error that clears fails a tool once
     [Theory]
     [InlineData(true, false)]
