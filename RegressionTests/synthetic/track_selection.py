@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from interrupts import reserve_sibling, run_main
-from synthesize import FFMPEG, MKVMERGE, gen_sdr_video, run, write_srt
+from synthesize import FFMPEG, MKVMERGE, build_target, gen_sdr_video, run, write_srt
 
 
 class Case(NamedTuple):
@@ -71,6 +71,9 @@ CASES: dict[str, Case] = {
     ),
 }
 
+# Targets of synthesize.py whose repair must copy the audio, with the tracks it must leave
+TARGET_CASES: dict[str, list[str]] = {"h264-concealed": ["aac:2:en"]}
+
 ENCODERS = {
     "truehd": ("truehd", "thd"),
     "dts": ("dca", "dts"),
@@ -100,6 +103,9 @@ def _source(work: Path, track: str) -> Path:
 def build(out_dir: Path) -> None:
     """Write one file per case into ``out_dir``."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    for name in TARGET_CASES:
+        build_target(name, out_dir / f"{name}.mkv")
+        print(f"built {out_dir / name}.mkv")
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
         video = work / "video.mkv"
@@ -147,7 +153,8 @@ def describe(track: dict[str, Any]) -> str:
 def check(out_dir: Path) -> int:
     """Compare every case's identified tracks with the expected ones, and return the exit status."""
     failed = 0
-    for name, case in CASES.items():
+    expected = {name: case.after for name, case in CASES.items()} | TARGET_CASES
+    for name, after in expected.items():
         path = out_dir / f"{name}.json"
         if not path.is_file():
             print(f"::error::{name}: no {path.name}, the file was not identified")
@@ -155,13 +162,13 @@ def check(out_dir: Path) -> int:
             continue
         tracks = json.loads(path.read_text(encoding="utf-8"))["tracks"]
         found = [describe(track) for track in tracks if track["type"] != "video"]
-        if found != case.after:
-            print(f"::error::{name}: tracks expected {case.after}, found {found}")
+        if found != after:
+            print(f"::error::{name}: tracks expected {after}, found {found}")
             failed += 1
     if failed:
-        print(f"{failed} of {len(CASES)} track selection cases failed", file=sys.stderr)
+        print(f"{failed} of {len(expected)} track selection cases failed", file=sys.stderr)
         return 1
-    print(f"all {len(CASES)} track selection cases match")
+    print(f"all {len(expected)} track selection cases match")
     return 0
 
 

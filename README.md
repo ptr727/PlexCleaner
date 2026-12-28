@@ -33,6 +33,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 - Added a CI integration test that runs the Docker image's test commands over synthetic media and checks each file's processing result and kept tracks.
 - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. It keeps `Verified`, so a verified file is not verified again.
 - `DeleteInvalidFiles` and `RegisterInvalidFiles` act only on media judged invalid in the current run, and setting both fails configuration validation.
+- Verify finds H.264 damage that FFmpeg reports only in its log. A damaged file could pass before.
 - With `UseSidecarFiles` on, a failed MKV file that is not deleted or registered is marked `ProcessFailed` in its sidecar. Later runs skip it until the media file changes. The next run retries an unmarked file. A cancel or a tool run that ends without a result leaves it unmarked. So does a file that cannot be read in full, or that the media tools cannot read. Run `createsidecar` on a marked file to process it again. With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version also releases it.
 - `PreferredAudioFormats` is best quality first by default, and `RemoveDuplicateTracks` keeps one audio track per language by that order.
   - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.

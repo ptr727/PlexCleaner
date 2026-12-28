@@ -40,6 +40,8 @@ class CheckTests(unittest.TestCase):
         self.dir = Path(temp.name)
         for name, case in track_selection.CASES.items():
             self.write(name, case.after)
+        for name, after in track_selection.TARGET_CASES.items():
+            self.write(name, after)
 
     def write(self, name: str, tracks: list[str]) -> None:
         video = {"type": "video", "codec": "AVC/H.264/MPEG-4p10", "properties": {}}
@@ -84,6 +86,12 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(status, 1)
                 self.assertEqual(output.count("::error::"), 1)
                 self.assertIn(f"::error::{name}: tracks expected", output)
+
+    def test_reencoded_target_audio_fails(self) -> None:
+        self.write("h264-concealed", ["ac-3:2:en"])
+        status, output = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("::error::h264-concealed: tracks expected", output)
 
     def test_missing_file_fails(self) -> None:
         (self.dir / "most-channels.json").unlink()
