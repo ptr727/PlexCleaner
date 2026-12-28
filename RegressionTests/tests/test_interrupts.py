@@ -207,6 +207,7 @@ class ToolSignalTests(unittest.TestCase):
         entry = {"file": "a.mp4", "decode_subtypes": [], "detections": [], "state": []}
         catalog.write_text(json.dumps({"files": [entry]}))
         self.write_stub("ffmpeg")
+        write_stub(self.stubs, "ffprobe", "echo '{}'\n")
         env = self.env() | {
             "REGRESSION_CORPUS_DIR": str(corpus),
             "REGRESSION_SCRATCH_DIR": str(scratch),

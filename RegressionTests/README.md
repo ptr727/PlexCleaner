@@ -123,6 +123,7 @@ Classification is deterministic and lives in `corpus_common.py`: raw ffmpeg erro
 - State equality (the processing-decision fingerprint, which catches issues that leave no log signature).
 - detections superset (every detection re-surfaces).
 - verify-error signatures superset (every error class re-surfaces).
+- badly encoded text subtitles. Where a source text subtitle track holds bytes that are not valid UTF-8 inside the cut window, the clip's track still holds such bytes. No processing result shows their loss, since a remux replaces them. FFmpeg reads the bytes with a stream copy, since MkvMerge and MkvExtract rewrite them. A source whose subtitle tracks cannot be read is kept whole. The check does not read MP4 `mov_text` tracks.
 
 Any miss keeps the original whole, so an issue is never dropped.
 
@@ -131,6 +132,7 @@ Any miss keeps the original whole, so an issue is never dropped.
 Cutting a clip can silently repair the very defect the sample exists to capture, and the two cutters have mirror-image side effects. An `mkvmerge` cut preserves timestamp defects but writes the language-IETF metadata a source lacks. An `ffmpeg` cut writes none, but normalizes some timestamp defects. So the tool tries a ladder of cutters plus in-place metadata surgery and lets the prove-equivalence gate pick the one that keeps this file's issues:
 
 - head clips and region clips via `mkvmerge` and `ffmpeg`. The order is defect-type driven: a decode-signature file (its defect lives in the video packets) tries the `ffmpeg` stream-copy first, because `mkvmerge` can pass the coarse gate while losing the physical error shape; other files try `mkvmerge` first, to preserve timestamp defects `ffmpeg` would normalize.
+- a source with a badly encoded text subtitle in its window tries the `ffmpeg` cutters first, region cutters included. MkvMerge replaces the invalid bytes.
 - surgical rungs that edit the header in place with no remux: a `noietf` rung re-injects the missing-IETF-metadata defect an `mkvmerge` cut would repair, and a `fixietf` rung sets IETF on an `ffmpeg` cut so a timestamp defect drives the verify-and-repair chain.
 - a cut of a real MKV whose tracks share a UID gets the source's track UIDs set again. Both cutters give each track a UID of its own. A source whose tracks have no UID stays whole, since MkvPropEdit cannot remove one.
 - an `artificial-container` last-resort rung that re-muxes the head with the MP4 muxer under the `.mkv` name, reproducing a source that IS a renamed MP4. It sits after every real MKV cutter, so a genuine MKV never reaches it (and would be rejected by the gate if it did).
