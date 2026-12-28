@@ -16,12 +16,15 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - Added CI unit tests on Windows x64, macOS arm64, and Linux arm64. A pull request into `main` and every publish run them.
   - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
     - When a repair or a video re-encode then rewrites the file, the file is scanned again and deinterlaced if it is interlaced. A file whose scan fails, or is skipped again, is kept and marked `ProcessFailed` rather than `Verified`.
-  - The interlace scan counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.
+  - The interlace scan is more reliable, and it logs its result.
+    - It asks for stronger combing before it counts a frame as interlaced. Weak combing in progressive video could get the file deinterlaced before, which re-encodes the video.
+    - The `process` command does not scan a file again when a scan or a `Verified` state is saved. The `deinterlace` command does.
+    - It counts every frame when the frame size changes mid-file. Only the counts after the last change decided the verdict before.
+    - With `DeInterlace` on, each scan logs its verdict and idet frame counts at Information level, so processing a collection surveys its field orders.
   - A DVD `VOB` file is remuxed on its own. MkvMerge appended the parts that follow it before, so each part was converted again.
   - A Matroska file whose tracks share a track UID, or have none, is remuxed before its tracks are edited, with `ReMux` on. The edit failed before, and the file was marked `ProcessFailed`. With `ReMux` off, the file fails before any edit.
     - A file an earlier version marked `ProcessFailed` for this is skipped until it changes. Run `createsidecar` on it to process it again.
   - A file name that holds a double quote is processed as named. Such a file always failed before, or a similarly named file was changed instead.
-  - With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level, so processing a collection surveys its field orders.
   - With `SidecarUpdateOnToolChange` on, a new FFprobe, MkvMerge, or MediaInfo version retries every failed file not deleted or registered. On such a file it clears `VerifyFailed`, `RepairFailed`, `PostDecodeTimestamps`, `ProcessFailed`, and the scan states. It keeps `Verified`, so a file that failed verify is verified again, and a verified file is not. A file with no failure state keeps its scan states too. Recreate a sidecar with `createsidecar` to verify a verified file again.
     - Apart from the case below, a retried file that fails verify or repair again is judged invalid in that run. With `DeleteInvalidFiles` on it is deleted, so turn that option off before an upgrade that brings new tools if the old failures should stay.
     - With `AutoRepair` on, a file left with only post-decode DTS is kept again and marked `PostDecodeTimestamps` when the remux still cannot fix it.

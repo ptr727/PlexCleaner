@@ -38,7 +38,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - The new `BackupAudioFormats` setting keeps a second one, such as AC-3 beside TrueHD, for players that cannot play the best track. It is on by default.
   - **Existing settings files keep their old order.** If `ac-3` is first, TrueHD and DTS-HD tracks are removed for good when the same language has AC-3.
 - A file whose video mostly fails to decode skips interlace detection with a warning, instead of failing at the interlace scan.
-- With `DeInterlace` on, each interlace scan logs its verdict and idet frame counts at Information level.
+- With `DeInterlace` on, weak combing in progressive video no longer gets the file deinterlaced. Each interlace scan logs its verdict and idet frame counts at Information level.
 
 See [Release History](./HISTORY.md) for complete release notes and older versions.
 
