@@ -18,7 +18,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A settings file without it uses the default list. An empty list keeps no backup.
     - Blank entries here and in `PreferredAudioFormats` are ignored with a warning. A `BackupAudioFormats` list of only blank entries uses the default list.
   - `RemoveDuplicateTracks` also keeps every track with a flag other than `Default` and original language.
-    - A duplicate with only one of those two flags is removed, and the kept track takes over the flag. The `Default` flag is not taken over by the only track of its type.
+    - A duplicate with no flag other than those two is removed, and the kept track takes over its flags. The `Default` flag is not taken over by the only track of its type.
     - The first audio track was kept beside the preferred one before.
     - Subtitles tagged with a plain `zh` are all kept, since the tag does not say if they are Simplified or Traditional Chinese. Only the first was kept before.
     - The same holds for other languages with no default script, such as Serbian. Exactly one text and one image subtitle are still duplicates.
@@ -49,7 +49,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - In a Matroska file, such a track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on. An MP4 file with such a track fails. A duplicate track is treated as any kept track.
     - When FFprobe and MkvMerge list different numbers of subtitle tracks, a damaged track cannot be named, so it fails the file. This applies when MkvMerge lists a text subtitle track.
     - A remux that would replace such characters fails, whatever the settings are, and the subtitle text is kept. With `--quickscan`, the check reads only the start of the file, so a later bad character fails there.
-  - With `DeleteInvalidFiles` on, a file that fails one of these checks is deleted, as any other file that fails verify.
+  - With `DeleteInvalidFiles` on, a file that one of these checks marks `VerifyFailed` is deleted. Damaged video or audio is repaired first with `AutoRepair` on, and the file is deleted only when the repair fails. A file whose remux is refused for its subtitle text is kept.
   - A file already marked `Verified` gets none of these new checks. Recreate its sidecar with `createsidecar` to verify it again.
   - A repair re-encodes only the damaged tracks and copies the others. It re-encoded every video and audio track before, so damaged audio also cost a video re-encode.
     - Each video and audio track is decoded by itself to find the damaged ones. The log names the tracks it re-encodes and the tracks it copies.
