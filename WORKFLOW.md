@@ -104,8 +104,8 @@ Legibility rules. Necessary but not sufficient: a perfectly styled workflow can 
   so a run in progress finishes. GitHub holds one pending run per group, and a newer run replaces it.
 - **Shells.** Every multi-line bash `run:` starts with `set -Eeuo pipefail`.
 - **Conditionals.** Multi-line `if:` uses the folded scalar `if: >-`, which joins the wrapped source lines back
-  into one line. A literal block (`if: |`) evaluates the same, so this is a legibility rule rather than a
-  correctness one. D9.3 requires it regardless.
+  into one line (D9.3). A literal block (`if: |`) keeps its line breaks, the last one included. That one makes a
+  condition wrapped in `${{ }}` always true.
 - **Boolean inputs.** A boolean used by both `workflow_call` and `workflow_dispatch` is declared in both
   trigger blocks. An `inputs.<name>` read keeps the boolean and is used directly. A `github.event.inputs.<name>`
   read is always a string and is compared against `'true'` (D7.3).
