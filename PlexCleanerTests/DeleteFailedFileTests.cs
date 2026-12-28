@@ -282,7 +282,7 @@ public sealed class DeleteFailedFileTests : IDisposable
     }
 
     private static (bool Result, IReadOnlyList<LogEvent> Events) DeleteEmptyFolders(
-        string folder,
+        IReadOnlyList<string> folders,
         Func<string, bool>? keepFolder = null,
         Action<LogEvent>? onEvent = null,
         IReadOnlyList<string>? emptiedFolders = null
@@ -295,7 +295,7 @@ public sealed class DeleteFailedFileTests : IDisposable
         IReadOnlyList<LogEvent> events = LogCapture.Capture(
             () =>
                 result = Process.DeleteEmptyFolders(
-                    [folder],
+                    folders,
                     TestContext.Current.CancellationToken,
                     keepFolder,
                     emptiedFolders: emptiedFolders
@@ -319,9 +319,9 @@ public sealed class DeleteFailedFileTests : IDisposable
     [Fact]
     public void DeleteEmptyFolders_MissingFolder_IsNotAFailure()
     {
-        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(
-            Path.Combine(_directory, "missing")
-        );
+        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders([
+            Path.Combine(_directory, "missing"),
+        ]);
 
         AssertNothingFailed(result, events);
     }
@@ -335,7 +335,7 @@ public sealed class DeleteFailedFileTests : IDisposable
         _ = Directory.CreateDirectory(Path.Combine(gone, "child"));
         string trigger = atChild ? Path.Combine(gone, "child") : gone;
 
-        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(_directory, folder =>
+        (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders([_directory], folder =>
         {
             if (folder == trigger)
             {
@@ -354,7 +354,7 @@ public sealed class DeleteFailedFileTests : IDisposable
         _ = Directory.CreateDirectory(gone);
 
         (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(
-            _directory,
+            [_directory],
             onEvent: logEvent =>
             {
                 if (
@@ -384,7 +384,7 @@ public sealed class DeleteFailedFileTests : IDisposable
         }
 
         (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(
-            Path.Combine(_directory, "missing"),
+            [Path.Combine(_directory, "missing")],
             onEvent: logEvent =>
             {
                 if (
@@ -405,7 +405,7 @@ public sealed class DeleteFailedFileTests : IDisposable
 
     [Fact]
     [UnsupportedOSPlatform("windows")]
-    public void DeleteEmptyFolders_AccessDenied_Fails()
+    public void DeleteEmptyFolders_AccessDenied_FailsAndCleansTheNextFolder()
     {
         Assert.SkipWhen(
             OperatingSystem.IsWindows() || Environment.UserName == "root",
@@ -413,13 +413,17 @@ public sealed class DeleteFailedFileTests : IDisposable
         );
         string directory = Path.Combine(_directory, "locked");
         _ = Directory.CreateDirectory(directory);
+        string next = Path.Combine(_directory, "next");
+        string empty = Path.Combine(next, "empty");
+        _ = Directory.CreateDirectory(empty);
         File.SetUnixFileMode(directory, UnixFileMode.None);
         try
         {
-            (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders(directory);
+            (bool result, IReadOnlyList<LogEvent> events) = DeleteEmptyFolders([directory, next]);
 
             _ = result.Should().BeFalse();
             _ = LogCapture.Messages(events, LogEventLevel.Error).Should().ContainSingle();
+            _ = Directory.Exists(empty).Should().BeFalse();
         }
         finally
         {
