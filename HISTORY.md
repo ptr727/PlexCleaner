@@ -69,7 +69,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.
   - Verify checks every audio track and every subtitle track. It decoded only one audio track before, so damage in another one went unnoticed.
-    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file. A duplicate track with text that is not UTF-8 is the exception.
+    - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file. Text that is not UTF-8 is checked earlier, as described below.
     - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, unless the encoding conversion below fixes it. The whole file was re-encoded before, and still failed.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
     - A file already marked `Verified` is not checked again.
@@ -80,6 +80,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - The conversion needs `AutoRepair` and `ReMux` on. With either off, the file is marked `VerifyFailed`.
     - In a Matroska file, a damaged track in a language that is removed does not fail the file. It is removed before the first rewrite, with `ReMux` on.
     - A damaged duplicate track is converted or fails the file, as any other kept track.
+    - A damaged track fails the file when FFprobe and MkvMerge list different numbers of subtitle tracks, since it cannot be named.
     - The converted text is checked before it replaces the original.
     - A file already marked `Verified` is not checked again.
     - With `--quickscan`, the check reads only the start of the file. A remux that meets a later bad character fails.

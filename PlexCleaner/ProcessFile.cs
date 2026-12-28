@@ -2816,7 +2816,14 @@ public class ProcessFile
 
         ChangeCount++;
         _sidecarFile.State |= SidecarFile.StatesType.ReMuxed;
-        return await RefreshAsync(true, killToken, stopToken);
+        if (SidecarFile.IsMkvFile(FileInfo))
+        {
+            return await RefreshAsync(true, killToken, stopToken);
+        }
+
+        // Only an MKV file has a sidecar, and the remux by extension that follows reads the media props
+        _sidecarFile.RecordMediaRead();
+        return true;
     }
 
     // Null when a tool gave no result

@@ -858,7 +858,7 @@ The encoder output can still match the selection, so the `process` command does 
 
 When that check fails, the text tracks that the unwanted language step keeps decide the result. In a Matroska file, a damaged track that step removes does not fail the file. The duplicate step is not predicted, so a damaged duplicate counts as kept. A kept track that is not UTF-8 is converted from Windows-1252 only when every condition below holds. Otherwise the file fails with `VerifyFailed`, and the original stays.
 
-- The file is Matroska with its media props read, and the track is SRT, ASS, or SSA.
+- The file is Matroska, whatever its extension, and the track is SRT, ASS, or SSA. Only a file named `.mkv` gets a sidecar here.
 - The language uses Windows-1252, as `SubtitleText.IsWindows1252Language()` lists. Each usable tag, ISO 639 and IETF, must name such a language. A track with no usable tag counts as `DefaultLanguage`.
 - No byte is undefined in Windows-1252, and no multi-byte UTF-8 sequence is present.
 - The `AutoRepair` and `ReMux` options are on, and the file does not already hold `VerifyFailed`.
@@ -918,14 +918,14 @@ flowchart TD
   T5 -->|"media replaced"| FAIL
   T1 -->|"video is, audio is not, or any step fails"| T6["Remux only when the original or the rewritten file shows a DTS issue only after decode"]
   T4 -->|no| T6
-  T6 --> TR{"Media replaced?"}
+  T6 --> TR{"Media replaced, or a remux refused for replaced subtitle text?"}
   TR -->|yes| FAIL
   TR -->|no| R0
   C2 -->|"no, DecodeError"| R0["RepairAndReVerifyAsync()"]
   R0 --> R1["TryRemuxRepairAsync(): MkvMerge to .tmp11, re-verify Clean"]
   R1 -->|pass| R6["ReplaceMedia(): move over the original"]
   R6 -->|"media replaced"| RF
-  R1 -->|fail| R2{"Cancelled, media replaced, or remux only?"}
+  R1 -->|fail| R2{"Cancelled, media replaced, a remux refused, or remux only?"}
   R2 -->|yes| RF
   R2 -->|no| K0["FindDamagedTracksAsync(): FfMpeg decodes each whole video and audio track by itself, also with --quickscan. A line from a decoder that only another track uses does not count. A track the whole-file verify named is damaged even when it passes alone. Damaged audio also selects video other than H.264, H.265, or AV1"]
   K0 -->|"cancelled, or a tool error"| RF
@@ -933,7 +933,7 @@ flowchart TD
   K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the selected tracks and copies the rest to .tmp15, Convert.ReMuxAndRestoreTagsAsync()"]
   K2 --> K3{"Re-verify Clean, and every track starts and ends within 40 ms of the original, relative to the start of the file? --testsnippets skips the time check"}
   K3 -->|yes| R6
-  K3 -->|"no, or a step fails"| K4{"Cancelled or media replaced?"}
+  K3 -->|"no, or a step fails"| K4{"Cancelled, media replaced, or a remux refused?"}
   K4 -->|yes| RF
   K4 -->|no| R3
   K1 -->|no| R3["FfMpeg re-encode of every track to .tmp12"]
@@ -952,7 +952,7 @@ flowchart TD
   RC -->|no| RS["SetRepairedStateAsync(): set Repaired, and Verified unless the interlace scan was skipped, clear VerifyFailed, RepairFailed, PostDecodeTimestamps and ProcessFailed, RefreshAsync()"]
   RS --> RB["VerifyBitrateAsync() again after a re-encode, clear Verified when a tool error ended the bitrate analysis, save state"]
   RB --> OK
-  RF{"Cancelled, a tool run during the repair failed to launch, threw, or was ended by a signal, a signal ended a verify, or the file cannot be read in full?"} -->|yes| FAIL
+  RF{"Cancelled, a tool run during the repair failed to launch, threw, or was ended by a signal, a signal ended a verify, a remux was refused, or the file cannot be read in full?"} -->|yes| FAIL
   RF -->|no| RFF["Set VerifyFailed and RepairFailed, clear Verified and Repaired, set PostDecodeTimestamps after a remux-only ladder, save state, fail"]
 ```
 
