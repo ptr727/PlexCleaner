@@ -102,7 +102,9 @@ of its own.
 A `blocked` issue is judged on what its body waits for, not on the label or on whether an issue it
 names is open. The blocker has cleared once that thing is done and this repository can use it. A fix
 is usable once it has landed on the branch or in the release this repository takes it from. A
-decision is usable once an answer other than "not yet" is recorded. The evidence is the thing's own
+decision is usable once it is answered and nothing in the answer still waits. So a "not yet" stands
+as the blocker until its own condition holds. It clears once a re-check records that condition met
+and no question is left open. The evidence is the thing's own
 state, or a comment from an account with write access recording it. Where neither shows it, the
 blocker stands.
 
@@ -143,6 +145,7 @@ blocker stands.
    `LIFT` line the triaging session removes the label and comments the evidence, per step 7. Where
    that question is still undetermined, it puts `decision` back in the same act, making the
    issue a queued question. Either way the issue goes in a later batch.
+   So does each issue a classifier returned as `HELD` on it, since the lift can clear that blocker.
 3. **Research the questions** in clusters, one `frontier` researcher per cluster of five or six
    questions that share a topic, at most four running at once. A topic with fewer questions is a
    smaller cluster rather than one padded with other topics. That covers each `ASK` and `SPLIT`

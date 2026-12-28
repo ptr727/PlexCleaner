@@ -41,156 +41,34 @@ Closing it is the maintainer's call.
 1. Required status checks are green, and where they are not, the reason is **read**, never
    inferred. `BLOCKED` covers a failed check, a required check nothing is running, an unresolved
    thread, and a missing approval alike, and the response differs by cause.
-2. A review is confirmed on the **current head SHA**. The review policy can hand a head to a local
-   pass, by default on a pull request into a branch other than the default. Such a head can carry an
-   attested local pass instead, `coverage=local` in the digest.
-   That holds where the whole review history is in view and no round on record states partial coverage. A policy that waits on no Copilot round drops that condition. That is a Copilot that is off, ungated, or past its cap. No refusal or pending request on the head then stands against the attestation either, since no round is coming to settle it. A promotion re-reviews content its feature pull requests already carried.
-   So under the hub's default review policy, the hosted review runs once per change, at the
-   promotion. There a pull request into the default branch, a promotion among them, always
-   carries a Copilot round on its head. A repository's own `.github/agent-policy.json` can move,
-   cap, or hold that round until the head's checks pass. `pr_review.py` applies it, so follow
-   the digest and the exit code rather than this paragraph's default. A review is matched
-   by commit SHA rather than assumed from a green merge-state. A push makes checks go green *before* the
-   re-review lands, and the matched review is **read**, not just counted. A review can carry the
-   head SHA and still decline the PR outright, or say it read only part of the changed files.
-   `pr_review.py` reads coverage into the digest's `coverage=` field, and only partial coverage
-   is an exit code, `42`. That is a head round stating partial, or a head round reading `UNKNOWN`
-   beside an earlier partial round. So is a head with non-refusal rounds, none stating coverage,
-   beside one. A round covering the head that states full coverage satisfies this item where no
-   other head round reads `UNKNOWN` or partial. Where none states any, a round covering the head
-   whose own file table names exactly the changed files covers it, `coverage=table`. That is the
-   reading a Copilot round at Balanced review effort gives. Where no round covering the head carries a table of its own, the newest round
-   that does stands in as `coverage=carried:table`. Its table has to name exactly the changed files.
-   The bound is that file set rather than file recency. The carry exists for a later head that
-   changed those files and drew a round with no table of its own.
-   Either table may leave out an added, modified, renamed, or deleted file with no changed line,
-   such as a binary. That holds while some changed file has one.
-   A table row noted as possibly not reviewed does not cover its file, and nor does a row that
-   says nothing readable. A table with such a row for a changed file stands in for nothing, and
-   the digest names the noted rows. An attested local pass covers that head. A head owed a
-   Copilot round may carry a table of its own. The newest one then has to name exactly the
-   changed files. On a develop -> main promotion, a
-   file that only green Dependabot bumps changed is taken out of that comparison. The head reads
-   `coverage=dependabot`, which satisfies this item, where that covers every changed file or the
-   table names the rest.
-   A table stands in only where no Copilot round on the pull request, on any commit, states
-   partial coverage. So a pull request that ever had a partial round goes to the maintainer.
-   The review policy owes a Copilot round to some heads, by default those of a pull request into
-   the default branch, a promotion among them. On such a head a file table stays the first route to
-   this item. An attested local pass covers it instead, `coverage=local`, only where no Copilot
-   round covering it states coverage or carries a table of its own. A table with a noted row
-   that otherwise matches is the exception. No table above may already
-   stand in, since a carried table is read first. That pass
-   runs at the `frontier` tier over the whole diff against the pull request's base,
-   `main...develop` on a promotion. It holds only where no round on record states partial
-   coverage and the whole review history is in view. No refusal on the head may stand against it.
-   A spent cap waives none of these here, since a Copilot round already covers the head. A head
-   round whose own table names other than exactly the changed files keeps this route closed,
-   since that table says what Copilot read. So does a head no Copilot round covers yet, since
-   that round is still owed. The maintainer adopted one exception as a standing rule. It
-   applies to a develop -> main promotion whose newest head round's own table names only
-   changed files, and not all of them. There the attested pass still covers the head,
-   `coverage=local`. It does so where each file that table leaves out was read on the develop
-   pull request that last changed it. That read is an attestation of that pull request's merged
-   head against `develop`. A Copilot round on that head whose table names the file also counts,
-   where that round names no finding at all. A noted row names nothing there. A round on that pull request stating partial
-   coverage withdraws that table's read, though not an attestation's. A file only green Dependabot bumps changed, or one with no changed
-   line, need not be named, as above. `pr_review.py` reads this exception.
-   `coverage=none` and `coverage=UNKNOWN` leave this item unsatisfied and decide no exit code,
-   so read the field rather than the exit.
-   The coverage this item requires is Copilot's, the attested local pass above, or that green
-   Dependabot reading, and CodeRabbit and Qodo are advisory. That is because the hub's `docs/pr-reviewer-evaluation.md` "Status"
-   names Copilot the incumbent and says no candidate is a required reviewer. An advisory
-   reviewer's absence blocks nothing, while its findings owe item 3 exactly as Copilot's do.
-   A review of the head it has started and not finished is not an absence. While a CodeRabbit
-   or Qodo check on the head has neither passed nor failed, `merge` refuses as `CHECKS_PENDING`,
-   whatever the merge state reads. `wait` holds an attested head then too. A reviewer whose newest
-   output is a rate limit posted since the check began posts no review, so its check holds
-   nothing. The registration grace is not an absence either. A CodeRabbit or Qodo reviewer asked
-   by comment registers its check only after the ask. The grace runs 90 seconds from the latest
-   of the head's push, its last check settling, and its newest trusted review ask. A hosted
-   reviewer's own check, Copilot's included, never counts as that settling. A trusted ask
-   is one from an owner, member, or collaborator. The grace ends early once a CodeRabbit or Qodo
-   check that did not conclude `SKIPPED` begins at or after that ask.
-   Until then `merge` refuses as `CHECKS_PENDING`, on a line naming when the grace ends. `wait`
-   holds an attested head then too.
-   A CodeRabbit or Qodo check can read `success` over a rate limit, and a rate limit is not
-   coverage of the head.
-   `pr_review.py`'s `review_on_head` names Copilot's own coverage specifically, not "no review of
-   any kind covers this head". An advisory reviewer carrying the exact head under
-   `other_reviewed`, with an empty review body and no new threads, is not a missing review. It is
-   its own ordinary "reviewed, nothing to flag" shape.
-   A refusal is not that coverage, so this item stays unsatisfied under one, and the loop clears
-   it where it can. A file-count refusal is cleared by splitting the pull request. A refusal saying
-   every changed file is in Copilot's default review exclusions says nothing about the content, and
-   no round follows it. The attested local pass covers that head where the review policy hands it
-   to a local pass. By default that is a pull request into a branch other than the default. Where none can, it goes to the maintainer, `wait` exiting `41` as
-   `REVIEW_EXCLUDED_FILES_ONLY`. `pr_review.py wait` exits `41` on every other refusal and quota
-   state no local pass covers, its `status=` line naming which. The digest's `refusal=` field carries a
-   refusal on this pull request.
-   `refusal=QUOTA` or `refusal=ERROR` means the pull request's newest Copilot review is an
-   account-quota refusal or an error refusal read as a possible quota hit. That review can sit on
-   this head or an earlier one. Where the review policy hands heads to a local pass, by default off
-   the default branch, an attested later head clears it, `coverage=local`. One on
-   this head clears it too where the policy waits on no Copilot round. Otherwise nothing the loop does clears it, which is the case "Which
-   Reviewers a Repository Actually Has" below states. An error refusal whose `RUN LOG READING` line says
-   transient is the exception. `wait` re-requests it once and exits `30` while that request is
-   pending. A second error refusal in a row, or a re-request made with no round answering it,
-   reads as possible quota. A held head exits `41` as `COPILOT_ERROR_TRANSIENT`, its request
-   waiting on `--request`.
-   `status=COPILOT_QUOTA_EXHAUSTED_REPO_WIDE` is that same
-   account state read from the reviewer's activity elsewhere when this head carries none of its
-   own. A refusal holding across several heads with no cause its body names reaches it the
-   slower way. That exit is `wait`'s alone. `status` exits 0 over a refusal, carrying it as
-   `refusal=` in the digest line instead. So reading `status`'s exit code as the absence of a
-   refusal would falsely satisfy this item on the exact state it exists to catch. That is where
-   the unsatisfied item goes to the maintainer. The coverage the other reviewers gave that head is
-   read rather than counted, and named to the maintainer. The maintainer's permission under item 5
-   is what allows the merge. Item 2 is never waived, and a merge over an unsatisfied one is theirs to authorize.
-
-   One further case satisfies this item where no coverage reaches the head, and it is the only
-   such case. The maintainer adopted it as a standing rule. It applies to a develop -> main
-   promotion on which `pr_review.py` reads `coverage=none`. That promotion satisfies item 2 where each
-   of these holds on the live head:
-
-   - Every change it carries had full coverage on its own feature -> develop pull request, from its
-     attested local pass or a Copilot round. That pull request met item 2 at its merged head by
-     coverage, not by permission. Failing that, each file it changed has positive evidence of a
-     full read, at the head that last changed the file or a later one. A Copilot table row, on that pull
-     request or on the promotion, is such evidence where it is neither noted nor blank, as above. It counts only where no
-     Copilot round on the pull request holding it, on any commit, states partial coverage. A round stating full coverage is evidence for every file. So is the
-     attestation `pr_review.py attest` published on the feature pull request, for each file the attested
-     head's diff held. That head is held to the same rule, the head that last changed the file or a
-     later one. The attestation counts only from an owner, member, or collaborator, with the marker
-     on its own line outside any code span or fence. The attestation's base has to be the one the
-     pull request merged into. A local receipt does not count, since removing its worktree deletes
-     it. A path `git diff -M100%` against the merge base reports as `R100` needs no read evidence,
-     since no byte of it changed. A Dependabot pull request counts as covered where it changed only
-     dependency manifests and lockfiles and merged into `develop` with its head's checks green.
-     `pr_review.py` reads it off the promotion's commits. Where it reads `coverage=dependabot`,
-     this case is not reached.
-     A change pushed directly to `develop` has no feature pull request. So an attestation published
-     on the promotion counts for each file in the attested head's diff, under the same conditions.
-     Its base is `main`. A Copilot round on the final head is still required, with
-     item 3 closed.
-   - Every review thread on the promotion is resolved, and every check passes.
-   - `coverage=none` is the only reason `pr_review.py` does not report the promotion ready, read
-     from the digest's lines. A `VERDICT WITH NO COUNTED FINDING` headline, exit `50`, is a second
-     reason until it is answered under item 3, and not after. A `shapes=HELD` hold is another
-     until its acknowledgment posts under item 4. A `title=HELD` hold is another until the
-     title is corrected, and not after. A `status=CLOSING_KEYWORDS_MISSING` hold is another until
-     the body states each issue it names. Where the body states one and GitHub links no such
-     issue, that hold goes to the maintainer, as its line says. A `status=CLOSING_SET_UNREAD`
-     hold is another until a re-read reads the range whole. Where every re-read still prints it,
-     it goes to the maintainer, as its line says.
-
-   The merge then runs with `--match-head-commit` set to the head those were checked on. The
-   evidence names each constituent pull request and how its coverage was stated. A
-   `backlog-burndown` away-mode worker records it on the promotion pull request, and an attended
-   merge reports it to the maintainer. Any other shortfall still goes to the maintainer. One example is a promotion
-   carrying a change whose own pull request lacked that coverage. A pull request another lane
-   merged with no attested local pass and no review round is one such. The case answers item 2 alone, so item 5's permission is still owed.
-   Every pull request other than a promotion owes this item's coverage in full.
+2. A review is confirmed on the **current head SHA**. It is matched by commit SHA rather than
+   assumed from a green merge-state, since a push makes checks go green *before* the re-review
+   lands. The matched review is **read**, not just counted. A review can carry the head SHA and
+   still decline the PR outright, or say it read only part of the changed files.
+   - **Read the digest's `coverage=` field, never the exit code alone.** `full`, `table`,
+     `carried:table`, `local`, and `dependabot` satisfy this item. `PARTIAL` is exit `42`.
+     `none` and `UNKNOWN` leave this item unsatisfied and decide no exit code.
+   - **The review policy says which review a head owes.** Under the hub's default an attested local
+     pass covers a pull request into a branch other than the default. One into the default
+     branch, a promotion among them, always carries a Copilot round on its head. A repository's
+     own `.github/agent-policy.json` can change that, and `pr_review.py` applies it. So follow the
+     digest and the exit code rather than this default.
+   - **CodeRabbit and Qodo are advisory.** Their absence blocks nothing, while their findings owe
+     item 3 exactly as Copilot's do. A review one of them has started and not finished is not an
+     absence. Nor is the registration grace, the 90 seconds in which a reviewer asked by comment can
+     still register its check. It runs from the latest of the head's push, its last check settling,
+     and its newest review ask. `merge` refuses as `CHECKS_PENDING` over either. No code holds
+     back a promotion's merge, so `merge-and-release` step 2 waits both out.
+   - **A refusal is not coverage**, and `status` exits `0` over one. So read `refusal=` in the
+     digest line rather than taking that exit as the absence of a refusal.
+   - **Read `references/coverage.md` whenever the head does not read as covered**, a refusal is
+     printed, or `merge` refuses as `CHECKS_PENDING`. It says how each value is reached and what
+     clears each state. It also states the one case where a develop -> main promotion satisfies
+     this item at `coverage=none`. Every pull request other than a promotion owes this item's
+     coverage in full.
+   - **Item 2 is never waived.** Where nothing the loop does satisfies it, it goes to the
+     maintainer, naming the coverage the other reviewers gave that head. A merge over an
+     unsatisfied one is the maintainer's to authorize, under item 5.
 3. **Every** finding on that head SHA is closed. Threads are resolved, and issue-level comments
    (which have no resolve action) are triaged and replied to. **And** the low-confidence findings
    collapsed in the review body are investigated and answered. Those appear in no thread, so
@@ -312,49 +190,16 @@ full stop, whatever the merge-state field says.
 
 ## Which Reviewers a Repository Actually Has
 
-Whether a reviewer covers a repository at all is decided by product terms this fleet observes
-rather than sets. Whether it reviewed this pull request is decided by those terms together
-with configuration a repository commits itself. So respond to what the reviewers actually did on
-the pull request in front of you. Do not decide from a repository property what a reviewer
-must have done.
+Respond to what the reviewers actually did on the pull request in front of you. Product terms and
+committed configuration decide what a reviewer covers, so never decide from a repository property
+what one must have done. Read `references/missing-reviews.md` where one posted a notice in place of
+a review, or posted nothing. These bind there:
 
-- **A reviewer that posted a skip notice is available for the asking.** It says it did not review
-  automatically, which is not the same as not reviewing at all. Comment the reviewer's documented
-  review command, such as `@coderabbitai review`, and wait for the result as with any other
-  requested review. The agent driving the loop posts that comment itself, on the same standing as
-  requesting a Copilot round. It posts it at most once per pull request, on the head the drive
-  judges final, and never after a rate-limit notice. That is because the reviewer caps its reviews
-  per pull request and its absence blocks nothing.
-- **A notice naming when the reviewer can next run is a rate limit, and asking does not clear
-  it.** It reads like the skip notice above and is the opposite case. The trigger returns the same
-  notice rather than a review. So a loop that keeps asking waits on something no amount of asking
-  produces. Do not ask again on that pull request, and proceed on the reviewers that did run,
-  since an advisory reviewer blocks nothing.
-- **Silence is not evidence, and is never read as one on its own.** A reviewer that has posted
-  nothing may not have started yet, or may not cover this repository at all. Or it may have
-  reviewed and had nothing to say. That case opens no thread, and where it leaves its record
-  differs by reviewer. It can be a review with an empty body, the shape Merge Gate item 2 calls
-  ordinary. A CodeRabbit clean pass can leave no review object at all. It then shows only in
-  CodeRabbit's summary comment, as a line saying no actionable comments were generated. That line
-  counts only where the commit range the summary's review details print ends at the current head.
-  So read the reviews and the comments both, since either can hold the third case.
-- **Copilot's absence blocks where no local pass stands in, and is answered elsewhere.**
-  Merge Gate item 2 requires Copilot's own coverage of the current head. Where the review policy
-  hands the head to a local pass, by default off the default branch, an attested local pass stands
-  in for it. The loop's own request
-  step below is where a missing one is answered, on the terms stated there. A refusal naming the
-  account quota is its own case rather than a review. So is one saying only that Copilot
-  encountered an error, which is what the
-  weekly rate limit posts. Each covers no head, so the gate stays unsatisfied where no local pass
-  stands in. Nothing the loop does clears it, since re-requesting returns it again and spends quota doing so. Where the
-  reviewer's run log names a reset time `pr_review.py` reports it. Where it names a transient
-  fetch failure instead, `pr_review.py wait` re-requests once. Where no local pass stands in, every
-  other refusal goes to the maintainer rather than into a wait, a repeat of that one included. A
-  file-count refusal is the exception, since splitting the pull request clears it.
-
-The hub's `docs/pr-reviewer-reference.md` records what each reviewer does, what shapes it, and
-which repositories its plan covers. That is the record for a reviewer whose behavior still
-surprises you after reading what it posted.
+- **Ask a reviewer that posted a skip notice at most once per pull request**, on the head the drive
+  judges final. Never ask after a rate-limit notice, since asking does not clear it.
+- **Silence is not evidence.** Read the reviews and the comments both before calling a review
+  missing.
+- **Copilot's absence blocks where no local pass stands in.** An advisory reviewer's does not.
 
 ## Expected review loop
 
@@ -407,14 +252,14 @@ Run `local-strict-review` against the branch's current diff before every push th
    deserves a Copilot round anyway. `wait` also skips the request where
    a review already covers the head, where the answer came outside a formal review, or where it
    detects drift. It skips it under a quota or error refusal too, and where something is already in
-   the request set. Something in the request set is the condition the recovery below clears. An error refusal whose run log reads transient is
-   the exception, owed one re-request per Merge Gate item 2. Requesting in the pull request UI is
+   the request set. Something in the request set is the condition the recovery in `references/missing-reviews.md` clears. An error refusal whose run log reads transient is
+   the exception, owed one re-request per "Refusals" in `references/coverage.md`. Requesting in the pull request UI is
    the maintainer's route rather than this loop's.
 4. Run a bounded `uv run --no-project --script scripts/pr_review.py wait "<number>" --repo "<owner>/<repo>"` in a background process and read its terminal output.
    A completed review raising **no findings** is a valid terminal outcome, so do not re-trigger it
    or read silence as a missing review. A review whose body says it declined to review is the one
    exception, and it is terminal the other way. Nothing follows it, and re-requesting the same
-   head only repeats the decline. A transient error refusal under Merge Gate item 2 is owed its one
+   head only repeats the decline. A transient error refusal, per "Refusals" in `references/coverage.md`, is owed its one
    re-request first.
 5. Triage findings (see below).
 6. Apply fixes or write a rationale for declines.
@@ -423,7 +268,7 @@ Run `local-strict-review` against the branch's current diff before every push th
 8. Re-run the loop after every fix push until the checks are green, the current head is covered,
    and no finding remains open.
 
-The review effort setting is user-controlled. The workflow never selects or changes it. `status` reports `effort=lite`, `effort=balanced`, or `effort=max`, lowercased, when the completed review exposes that metadata. It names an inherited setting apart from a chosen one in a separate `effort_source=default|explicit` field. Both fields read `unknown` when no effort line parses. Missing effort metadata reports `unknown` and does not change coverage or completion. A pending effort-labeled request can complete without a `copilot_work_started` timeline event, so absence of that event never proves the request is abandoned. The bounded timeout reports `PENDING` when no review or terminal answer arrives. `requested=yes` reports that the request was accepted rather than that a round is coming. An accepted request can sit unpicked, printing the same digest as one about to be served. So a driver reading that field as progress is waiting on evidence it does not hold. After a timeout carrying it, rerun `wait` for another bounded interval by default, because the request may still be active. Where a second bounded wait times out as well, read the pending set. In that case, clear it only where no human or team reviewer is requested alongside the bot. That is because the clear replaces that set rather than adding to it, and nothing restores a request it drops. A stall on a pull request that has a human or team reviewer requested goes to the maintainer instead. So does one still pending after the wait that follows a clear. The clear leaves the next `wait` nothing outstanding to defer to, so that run requests afresh. Its own auto-request line is what says so. That is because `wait` reads the reviewer's node id out of the repository's recent reviews, and polls without requesting where it finds none. The hub's `docs/pr-reviewer-reference.md` carries the mutation, and an agent seat can run it. By contrast, removing and re-adding the reviewer in the pull request UI is a step only the maintainer can take. This recovery replaces only the review request and never changes the effort setting. A `wait` ending `REQUEST_NOT_RECORDED`, exit 40, is a different state and takes none of this recovery. The request returned success and left neither a pending reviewer nor a review-request event. That is how an exhausted Copilot allowance has shown itself. So clearing and requesting again does not clear this state, and it goes to the maintainer.
+The review effort setting is user-controlled. The workflow never selects or changes it. `status` reports `effort=lite`, `effort=balanced`, or `effort=max`, lowercased, when the completed review exposes that metadata. It names an inherited setting apart from a chosen one in a separate `effort_source=default|explicit` field. Both fields read `unknown` when no effort line parses. Missing effort metadata reports `unknown` and does not change coverage or completion. After a timeout carrying `requested=yes`, rerun `wait` for one more bounded interval, since the request may still be active. That field says the request was accepted, never that a round is coming. Where that second wait times out as well, or one ends `REQUEST_NOT_RECORDED`, exit `40`, follow "A Request That Stalls" in `references/missing-reviews.md`. Never clear a pending review request before reading it, since the clear also drops a human or team reviewer and nothing restores one.
 
 Drive to green, a review confirmed on the latest head SHA and every actionable finding closed,
 then apply the Merge Gate above. **Never exit this PR-hosted loop early.** Its pre-push
