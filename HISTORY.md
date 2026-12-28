@@ -67,8 +67,15 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A file already marked `Verified` is not checked again.
   - Verify checks every audio track and every subtitle track. It decoded only one audio track before, so damage in another one went unnoticed.
     - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file.
-    - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, since no repair fixes a subtitle. The whole file was re-encoded before, and still failed.
+    - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, unless the encoding conversion below fixes it. The whole file was re-encoded before, and still failed.
     - With `DeleteInvalidFiles` on, such a file is deleted, as any other file that fails verify.
+    - A file already marked `Verified` is not checked again.
+  - Text subtitles that are not UTF-8 are converted to UTF-8 before the first step that rewrites the file. Before, a remux replaced each such character, and the file then passed verify.
+    - Only SRT, ASS, and SSA tracks in a Matroska file are converted. The language must use Windows-1252, such as English or French.
+    - A track with no language counts as `DefaultLanguage`.
+    - Any other such track that is kept marks the file `VerifyFailed`, and the original stays unchanged. Examples are a Russian track, and one that is in part UTF-8.
+    - The conversion needs `AutoRepair` and `ReMux` on. With either off, the file is marked `VerifyFailed`.
+    - The converted text is checked before it replaces the original.
     - A file already marked `Verified` is not checked again.
   - A `Ctrl+C` during the latest tool or application version check logs a cancel at warning level, rather than a download failure at error level.
   - A `Ctrl+C` that ends a running tool before PlexCleaner handles the signal exits with code 130 rather than 1.
