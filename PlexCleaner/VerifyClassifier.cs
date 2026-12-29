@@ -55,6 +55,7 @@ internal static partial class VerifyClassifier
     // - -threads 1 works, but it takes about seven times as long.
     // Limits:
     // - HEVC has no concealment step, and 5 of 48 damaged HEVC clips were reported in every mode, -threads 1 included.
+    // - The missed HEVC damage is reported upstream: https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/27434
     // - FFmpeg skips concealment for field-coded H.264.
     [GeneratedRegex(
         @"^\[(?<name>[^ \]]+) @ [^\]]+\] concealing [0-9]+ DC, [0-9]+ AC, [0-9]+ MV errors"
