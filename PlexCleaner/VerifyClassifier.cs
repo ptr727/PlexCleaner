@@ -61,6 +61,31 @@ internal static partial class VerifyClassifier
     )]
     private static partial Regex ConcealingRegex();
 
+    // FFmpeg logs this error for valid TrueHD audio, so alone it is not damage.
+    // These facts are read from source and measured on FFmpeg 8.1.2.
+    // A TrueHD track can hold a stereo, a 5.1, and a 7.1 layer.
+    // Where the last layer codes all the sound, FFmpeg plays only that one.
+    // Its read_decoding_params() in mlpdec.c rejects a block whose quant_step_size is above its huff_lsbs.
+    // It reads the first block of the layers it does not play too, and Blu-ray tracks hold such blocks in the 5.1 layer.
+    // - One film had 13 of them, and every checksum around the first one was correct.
+    // - FFmpeg built without the check decoded the same 11,122,311 frames, bit for bit.
+    // In a layer that is played, the block's samples are lost.
+    // The lossless check at the next restart header then fails, which FFmpeg logs only as a warning.
+    // - Of 3,000 damaged copies of a clip, 40 logged this error, and the sound changed in 36 of them.
+    // - All 36 failed the lossless check, and in one of them that warning was the only other sign of damage.
+    // - The other 4 passed the lossless check.
+    // Limits:
+    // - The lossless check has 8 bits, so about 1 in 256 lost blocks passes it by chance.
+    // - A block after the last restart header is not checked, which is about the last 0.1 seconds.
+    // RegressionTests/synthetic/truehd.py writes both cases, and synthesize.py fails when FFmpeg logs them differently.
+    [GeneratedRegex(
+        @"^\[(?<decoder>(mlp|truehd) @ [^\]]+)\] quant_step_size larger than huff_lsbs$"
+    )]
+    private static partial Regex TrueHdRejectedBlockRegex();
+
+    [GeneratedRegex(@"^\[(?<decoder>(mlp|truehd) @ [^\]]+)\] Lossless check failed")]
+    private static partial Regex TrueHdLosslessRegex();
+
     // Only an input stream context carries the index that the track list uses
     [GeneratedRegex(@"^\[[va]ist#0:(?<index>[0-9]+)/")]
     private static partial Regex InputStreamRegex();
@@ -115,6 +140,9 @@ internal static partial class VerifyClassifier
 
         // A line with no level tag continues the line before it
         private bool _errorLevel = true;
+
+        // The rejected block line of each TrueHD decoder, since a file can hold several tracks
+        private readonly Dictionary<string, string> _rejectedBlocks = [];
 
         private readonly HashSet<long> _damagedStreams = [];
         private readonly HashSet<string> _concealingDecoders = [];
@@ -196,8 +224,36 @@ internal static partial class VerifyClassifier
                 return;
             }
 
-            AddDamageSource(line);
+            Match rejected = TrueHdRejectedBlockRegex().Match(line);
+            if (rejected.Success)
+            {
+                _ = _rejectedBlocks.TryAdd(rejected.Groups["decoder"].Value, line);
+                LastIgnored = line;
+                return;
+            }
 
+            // The warning alone is not judged, and it comes after the block that caused it
+            Match lossless = TrueHdLosslessRegex().Match(line);
+            if (lossless.Success)
+            {
+                if (
+                    _rejectedBlocks.TryGetValue(
+                        lossless.Groups["decoder"].Value,
+                        out string? rejectedLine
+                    )
+                )
+                {
+                    AddError(rejectedLine);
+                }
+                return;
+            }
+
+            AddDamageSource(line);
+            AddError(line);
+        }
+
+        private void AddError(string line)
+        {
             // Any other line at error loglevel is a decode error, fail closed; keep the unique lines for
             // the log, deduped by normalized key and capped as a backstop
             if (_errors.Count < MaxErrorLines && _errorKeys.Add(NormalizeKey(line)))
@@ -216,7 +272,9 @@ internal static partial class VerifyClassifier
                 line = string.Concat(match.Groups["context"].ValueSpan, line.AsSpan(match.Length))
                     .Trim();
             }
-            return _errorLevel || ConcealingRegex().IsMatch(line);
+            return _errorLevel
+                || ConcealingRegex().IsMatch(line)
+                || TrueHdLosslessRegex().IsMatch(line);
         }
 
         private void AddDamageSource(string line)

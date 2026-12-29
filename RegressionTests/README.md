@@ -180,7 +180,8 @@ Synthetic generation is a *targeted* tool, not a wholesale replacement for the r
 - [`synthetic/synthesize.py`][synthetic-synthesize] -- generation primitives (HDR10 base, SDR video, audio, subtitles) and builders that target a specific detection set, plus a small CLI.
 - [`synthetic/inject_cc_sei.py`][synthetic-inject-cc-sei] -- insert CEA-608 closed-caption SEI into an HEVC stream, preserving any HDR SEI. No common tool does this, since ffmpeg `-a53cc` is libx264 only and libx265 drops captions. Importable, or a standalone CLI.
 - [`synthetic/inject_hdr10plus_sei.py`][synthetic-inject-hdr10plus-sei] -- insert a minimal SMPTE ST 2094-40 (HDR10+) dynamic-metadata SEI (the shipped x265 builds lack `dhdr10`), so MediaInfo reports the stream as "SMPTE ST 2094 App 4". Importable, or a standalone CLI.
-- [`synthetic/hevc_nal.py`][synthetic-hevc-nal] -- shared HEVC helpers used by both injectors. They pack bits, wrap a T.35 payload into a prefix-SEI NAL, and insert a SEI before every VCL NAL.
+- [`synthetic/hevc_nal.py`][synthetic-hevc-nal] -- shared HEVC helpers used by both injectors, with the bit packing that `truehd.py` uses too. They pack bits, wrap a T.35 payload into a prefix-SEI NAL, and insert a SEI before every VCL NAL.
+- [`synthetic/truehd.py`][synthetic-truehd] -- write a small TrueHD stream with a block that FFmpeg rejects, which no FFmpeg encoder writes. `synthesize.py` imports it.
 - [`synthetic/interrupts.py`][synthetic-interrupts] -- the interrupt and write helpers every Python tool here imports. It lives under `synthetic/` because the integration run mounts only that directory.
 - [`synthetic/track_selection.py`][synthetic-track-selection] -- the track selection cases, each with the tracks going in and the exact tracks processing must keep. It builds the files and checks the processed ones.
 - [`synthetic/expected-results.json`][synthetic-expected-results] -- the expected process result of every file in the integration run, see *CI integration run* below.
@@ -224,6 +225,7 @@ Pick the detections a fixture must reproduce, build a candidate, then **validate
 - **Closed captions on SDR** -- `sdr-cc` injects the A53 CC SEI into an SDR HEVC stream, which processing removes.
 - **Bitrate exceeded** -- `bitrate-exceeded` is lossless H.264 of per-frame noise, above the integration settings' 100 Mbps maximum.
 - **Concealed H.264 damage** -- `h264-concealed` drops one slice from a frame, which FFmpeg conceals and names in a `concealing` log line. Verify fails the file, and the repair re-encodes the video and copies the AAC audio. The builder fails when the image's FFmpeg does not log that line, since the exit code reports the same damage only at random.
+- **TrueHD rejected block** -- `truehd-rejected` holds a block that FFmpeg logs as an error in the 5.1 layer, while a 7.1 decode plays another layer. Verify passes the file, and the TrueHD audio stays as it is. `truehd-damaged` holds the same block in the 7.1 layer, so the lossless check fails and the repair re-encodes the audio. `truehd.py` writes both streams, since no FFmpeg encoder writes such a block. The builder fails when the image's FFmpeg logs either case differently.
 - **Seek index** -- `no-cues` is written with `mkvmerge --no-cues`, so its SeekHead names no Cues and processing remuxes it.
 - **Verify DTS audio tagged** -- `dts-audio-tagged` steps one AAC packet timestamp back under a global tag and an attachment, with healthy video. The lossless `setts` tier repairs the whole file. Its MkvMerge pass drops the tag, the attachment, and the tags FfMpeg writes, like every other rewrite. The regression gate compares only the media streams, since the attachment stream is gone after the pass.
 
@@ -235,7 +237,7 @@ Add a builder function that constructs the target with the primitives, register 
 
 The `integration` CI job runs [`integration-test.sh`][integration-test] against an image built from the pull request tree. It generates the corpus in a throwaway container from that image with `python3` added, and adds the [Matroska test files][matroska-test-files-link] at a pinned commit. It then runs the image's `/Test/test.sh` under `dotnet-coverage` with every optional processing step on. [`check_results.py`][check-results] compares each file's result, new name, `Modified` flag, `State` flags, failed operation, and invalid reason with [`synthetic/expected-results.json`][synthetic-expected-results], and any difference fails the job.
 
-Those results do not say which tracks a file kept. So the run also processes the cases of [`synthetic/track_selection.py`][synthetic-track-selection] in a folder of their own. It compares each output's audio and subtitle tracks with the case, by format, channels, language, and the `Default`, `Original`, and `Commentary` flags. A wrong track fails the job. To cover a new selection rule, add a case to `CASES`. A target of `synthesize.py` whose repair must copy the audio is listed in `TARGET_CASES`, and is processed in the same folder. FFmpeg has no DTS-HD, DTS:X, or Atmos encoder, so the unit tests in `DuplicateTrackTests` cover those formats.
+Those results do not say which tracks a file kept. So the run also processes the cases of [`synthetic/track_selection.py`][synthetic-track-selection] in a folder of their own. It compares each output's audio and subtitle tracks with the case, by format, channels, language, and the `Default`, `Original`, and `Commentary` flags. A wrong track fails the job. To cover a new selection rule, add a case to `CASES`. `TARGET_CASES` lists the targets of `synthesize.py` whose audio must stay as it is, repaired or not. They are processed in the same folder. FFmpeg has no DTS-HD, DTS:X, or Atmos encoder, so the unit tests in `DuplicateTrackTests` cover those formats.
 
 Codecov receives the coverage under the `integration` flag. Run it locally against an image built per [OPERATIONS.md][operations] "Test a tool version the image does not carry":
 
@@ -321,6 +323,7 @@ These run the latest tools and are available as VSCode tasks. CI runs them throu
 [synthetic-interrupts]: synthetic/interrupts.py
 [synthetic-synthesize]: synthetic/synthesize.py
 [synthetic-track-selection]: synthetic/track_selection.py
+[synthetic-truehd]: synthetic/truehd.py
 [tests]: tests/
 
 <!-- External -->

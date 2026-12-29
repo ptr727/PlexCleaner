@@ -3,7 +3,7 @@
 Both the closed-caption and HDR10+ injectors build a ``user_data_registered_itu_t_t35`` SEI
 (payload type 4) and insert it before every VCL NAL. This module holds the parts they share: bit
 packing, wrapping a T.35 payload into a prefix-SEI NAL, and walking the Annex-B start codes.
-It also holds the command line both injectors run.
+It also holds the command line both injectors run, and ``truehd.py`` uses its bit packing.
 """
 
 import argparse
@@ -21,6 +21,9 @@ class BitWriter:
     def __init__(self) -> None:
         self._bits: list[int] = []
 
+    def __len__(self) -> int:
+        return len(self._bits)
+
     def write(self, value: int, count: int) -> None:
         if count < 1:
             raise ValueError("count must be >= 1")
@@ -30,12 +33,11 @@ class BitWriter:
             self._bits.append((value >> i) & 1)
 
     def to_bytes(self) -> bytes:
-        while len(self._bits) % 8:
-            self._bits.append(0)
+        bits = self._bits + [0] * (-len(self._bits) % 8)
         out = bytearray()
-        for i in range(0, len(self._bits), 8):
+        for i in range(0, len(bits), 8):
             byte = 0
-            for bit in self._bits[i : i + 8]:
+            for bit in bits[i : i + 8]:
                 byte = (byte << 1) | bit
             out.append(byte)
         return bytes(out)

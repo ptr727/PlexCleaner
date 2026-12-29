@@ -28,6 +28,7 @@ Targeting notes - the PlexCleaner behaviors these builders exploit (see the READ
 - DTS mixed: a demux-visible audio timestamp step back plus a B-frame video timestamp swap that only surfaces after decode.
 - DTS audio tagged: the audio step back alone under a global tag and an attachment, which the lossless setts tier repairs.
 - H.264 concealment: one slice missing from a frame, which FFmpeg hides and names in a ``concealing`` line.
+- TrueHD rejected block: a block that FFmpeg reports as an error, in a layer that it plays or in one that it does not.
 """
 
 import argparse
@@ -42,6 +43,7 @@ from hevc_nal import insert_before_vcl
 from inject_cc_sei import build_cc_sei
 from inject_hdr10plus_sei import build_hdr10plus_sei
 from interrupts import reserve_sibling, run_child, run_main
+from truehd import PLAYED_LAYER, build_stream
 
 FFMPEG = "ffmpeg"
 FFPROBE = "ffprobe"
@@ -50,10 +52,15 @@ MKVPROPEDIT = "mkvpropedit"
 
 # The same patterns as VerifyClassifier.LevelTagRegex() and VerifyClassifier.ConcealingRegex()
 LEVEL_TAG = re.compile(
-    r"^(?P<context>(?:\[[^\]]+ @ [^\]]+\] )*)\[(?:quiet|panic|fatal|error|warning|info|verbose|debug|trace)\] ?"
+    r"^(?P<context>(?:\[[^\]]+ @ [^\]]+\] )*)\[(?P<level>quiet|panic|fatal|error|warning|info|verbose|debug|trace)\] ?"
 )
 CONCEALING = re.compile(
     r"^\[(?P<name>[^ \]]+) @ [^\]]+\] concealing [0-9]+ DC, [0-9]+ AC, [0-9]+ MV errors"
+)
+
+# The patterns of VerifyClassifier.TrueHdRejectedBlockRegex() and VerifyClassifier.TrueHdLosslessRegex() in one
+TRUEHD_MESSAGE = re.compile(
+    r"^\[(?P<decoder>(?:mlp|truehd) @ [^\]]+)\] (?:(?P<rejected>quant_step_size larger than huff_lsbs)$|Lossless check failed)"
 )
 
 # The ffmpeg idet filter reads small testsrc2 frames as interlaced, so a progressive SDR clip uses testsrc.
@@ -469,6 +476,56 @@ def require_concealment(media: Path) -> None:
         )
 
 
+def require_truehd_messages(media: Path, lossless: bool) -> None:
+    """Fail unless FFmpeg logs the rejected block, then the lossless check only for the layer it plays."""
+    output = run(
+        [FFMPEG, "-nostdin", "-loglevel", "level+info", "-hide_banner", "-nostats",
+         "-i", str(media), "-map", "0:a", "-f", "null", "-"]
+    )  # fmt: skip
+    tags = [tag for line in output.splitlines() if (tag := LEVEL_TAG.match(line.strip()))]
+    errors = [tag for tag in tags if tag["level"] == "error"]
+    messages = [
+        message
+        for tag in tags
+        if (message := TRUEHD_MESSAGE.match(tag["context"] + tag.string[tag.end() :]))
+    ]
+    # The classifier needs the warning after the block, from the same decoder
+    if (
+        len(errors) != 1
+        or [message["rejected"] is not None for message in messages]
+        != [True, False][: 1 + lossless]
+        or len({message["decoder"] for message in messages}) != 1
+    ):
+        raise RuntimeError(
+            "FFmpeg changed the wording or the behavior of its TrueHD block check. "
+            "Check VerifyClassifier.TrueHdRejectedBlockRegex() against this FFmpeg."
+        )
+
+
+def _build_truehd(out: Path, odd_layer: int) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        video, audio = work / "video.mkv", work / "audio.thd"
+        gen_sdr_video(video)
+        # Four seconds, with the block in the middle
+        audio.write_bytes(build_stream(4800, odd_layer, 2400))
+        run(
+            [MKVMERGE, "-o", str(out), "--language", "0:en", str(video),
+             "--language", "0:en", str(audio)]
+        )  # fmt: skip
+    require_truehd_messages(out, odd_layer == PLAYED_LAYER)
+
+
+def build_truehd_rejected(out: Path) -> None:
+    """Healthy TrueHD audio with a block that FFmpeg rejects in the 5.1 layer, which a 7.1 decode does not play."""
+    _build_truehd(out, PLAYED_LAYER - 1)
+
+
+def build_truehd_damaged(out: Path) -> None:
+    """TrueHD audio with the same block in the 7.1 layer, so samples are lost and the lossless check fails."""
+    _build_truehd(out, PLAYED_LAYER)
+
+
 def build_h264_concealed(out: Path) -> None:
     """H.264 video with one slice missing, which FFmpeg conceals, beside healthy AAC audio.
 
@@ -519,6 +576,8 @@ TARGETS: dict[str, Callable[[Path], None]] = {
     "bitrate-exceeded": build_bitrate_exceeded,
     "no-cues": build_no_cues,
     "h264-concealed": build_h264_concealed,
+    "truehd-rejected": build_truehd_rejected,
+    "truehd-damaged": build_truehd_damaged,
 }
 
 # The file name each target takes in a corpus, its extension being part of what a target tests.
