@@ -17,6 +17,13 @@ internal static partial class VerifyClassifier
     )]
     private static partial Regex SubtitleDecoderRegex();
 
+    // The text decodes in full when av_parse_color() in FFmpeg does not know a font color, and only the color is lost
+    // These are its three messages in FFmpeg 8.1.2, all logged at error level
+    [GeneratedRegex(
+        @"^\[[^\]]+\] (Cannot find color '|Invalid 0xRRGGBB\[AA\] color string: '|Invalid alpha value specifier ')"
+    )]
+    private static partial Regex SubtitleColorRegex();
+
     [GeneratedRegex(@"^\[(?<name>[^ \]]+) @ ")]
     private static partial Regex LoggerNameRegex();
 
@@ -147,6 +154,7 @@ internal static partial class VerifyClassifier
             failure == VerifyResult.ContainerError
                 ? MatroskaDamageRegex().IsMatch(line) || Mp4DamageRegex().IsMatch(line)
                 : SubtitleDecoderRegex().IsMatch(line) == (failure == VerifyResult.SubtitleError)
+                    && !SubtitleColorRegex().IsMatch(line)
                     && ignoredDecoders?.Contains(LoggerNameRegex().Match(line).Groups["name"].Value)
                         != true;
 
