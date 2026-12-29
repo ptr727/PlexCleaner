@@ -111,6 +111,26 @@ public class VerifyClassifierTests
     }
 
     [Theory]
+    [InlineData("[srt @ 0x5f38] Cannot find color 'rgba(255,255,255,255)'")]
+    [InlineData("[subrip @ 0x5f38] Invalid 0xRRGGBB[AA] color string: '#12345'")]
+    [InlineData("[srt @ 0x5f38] Invalid alpha value specifier 'half' in 'white@half'")]
+    public void Accumulator_UnknownSubtitleColor_IsNotDamage(string line)
+    {
+        VerifyClassifier.Accumulator subtitles = new(VerifyResult.SubtitleError);
+        subtitles.Add(line);
+        subtitles.Add("    Last message repeated 809 times");
+
+        _ = subtitles.Result.Should().Be(VerifyResult.Clean);
+
+        subtitles.Add("[srt @ 0x5f38] Invalid UTF-8 in decoded subtitles text");
+
+        _ = subtitles.Result.Should().Be(VerifyResult.SubtitleError);
+        _ = subtitles
+            .Errors.Should()
+            .Equal("[srt @ 0x5f38] Invalid UTF-8 in decoded subtitles text");
+    }
+
+    [Theory]
     [InlineData("[matroska,webm @ 0x55ce] [error] File ended prematurely", true)]
     [InlineData(
         "[matroska,webm @ 0x55ce] [error] 0x00 at pos 48247280 (0x2e031f0) invalid as first byte of an EBML number",
