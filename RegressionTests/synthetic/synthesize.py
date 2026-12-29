@@ -58,9 +58,10 @@ CONCEALING = re.compile(
     r"^\[(?P<name>[^ \]]+) @ [^\]]+\] concealing [0-9]+ DC, [0-9]+ AC, [0-9]+ MV errors"
 )
 
-# The same patterns as VerifyClassifier.TrueHdRejectedBlockRegex() and VerifyClassifier.TrueHdLosslessRegex()
-TRUEHD_REJECTED = re.compile(r"^\[(?:mlp|truehd) @ [^\]]+\] quant_step_size larger than huff_lsbs$")
-TRUEHD_LOSSLESS = re.compile(r"^\[(?:mlp|truehd) @ [^\]]+\] Lossless check failed")
+# The patterns of VerifyClassifier.TrueHdRejectedBlockRegex() and VerifyClassifier.TrueHdLosslessRegex() in one
+TRUEHD_MESSAGE = re.compile(
+    r"^\[(?P<decoder>(?:mlp|truehd) @ [^\]]+)\] (?:(?P<rejected>quant_step_size larger than huff_lsbs)$|Lossless check failed)"
+)
 
 # The ffmpeg idet filter reads small testsrc2 frames as interlaced, so a progressive SDR clip uses testsrc.
 SDR_SOURCE = "testsrc"
@@ -476,18 +477,24 @@ def require_concealment(media: Path) -> None:
 
 
 def require_truehd_messages(media: Path, lossless: bool) -> None:
-    """Fail unless FFmpeg logs the rejected block, and the lossless check only for the layer it plays."""
+    """Fail unless FFmpeg logs the rejected block, then the lossless check only for the layer it plays."""
     output = run(
         [FFMPEG, "-nostdin", "-loglevel", "level+info", "-hide_banner", "-nostats",
          "-i", str(media), "-map", "0:a", "-f", "null", "-"]
     )  # fmt: skip
     tags = [tag for line in output.splitlines() if (tag := LEVEL_TAG.match(line.strip()))]
-    lines = [tag["context"] + tag.string[tag.end() :] for tag in tags]
     errors = [tag for tag in tags if tag["level"] == "error"]
+    messages = [
+        message
+        for tag in tags
+        if (message := TRUEHD_MESSAGE.match(tag["context"] + tag.string[tag.end() :]))
+    ]
+    # The classifier needs the warning after the block, from the same decoder
     if (
         len(errors) != 1
-        or not any(TRUEHD_REJECTED.match(line) for line in lines)
-        or any(TRUEHD_LOSSLESS.match(line) for line in lines) != lossless
+        or [message["rejected"] is not None for message in messages]
+        != [True, False][: 1 + lossless]
+        or len({message["decoder"] for message in messages}) != 1
     ):
         raise RuntimeError(
             "FFmpeg changed the wording or the behavior of its TrueHD block check. "
