@@ -63,7 +63,8 @@ internal static partial class VerifyClassifier
 
     // FFmpeg logs this error for valid TrueHD audio, so alone it is not damage.
     // These facts are read from source and measured on FFmpeg 8.1.2.
-    // A disc's TrueHD track holds a stereo, a 5.1, and a 7.1 layer that each code all the sound, and FFmpeg plays only the last.
+    // A TrueHD track can hold a stereo, a 5.1, and a 7.1 layer.
+    // Where the last layer codes all the sound, FFmpeg plays only that one.
     // Its read_decoding_params() in mlpdec.c rejects a block whose quant_step_size is above its huff_lsbs.
     // It reads the first block of the layers it does not play too, and Blu-ray tracks hold such blocks in the 5.1 layer.
     // - One film had 13 of them, and every checksum around the first one was correct.
