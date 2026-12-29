@@ -43,7 +43,7 @@ internal static partial class VerifyClassifier
     // - The same command found it in 9 of 9 runs with -threads 1.
     // - The whole-file command also missed it once in 27 runs.
     // FFmpeg fixed an earlier form of this in 2023: https://ffmpeg.org/pipermail/ffmpeg-devel/2023-September/314350.html
-    // A related open report: https://trac.ffmpeg.org/ticket/10965
+    // Reported upstream: https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/27433
     // FFmpeg 8.1.2 built with a wait before that copy found the damage in 18 of 18 runs.
     // Once FFmpeg ships such a fix, the exit code alone is enough for H.264.
     // FFmpeg master had the same code in December 2026.
@@ -55,6 +55,7 @@ internal static partial class VerifyClassifier
     // - -threads 1 works, but it takes about seven times as long.
     // Limits:
     // - HEVC has no concealment step, and 5 of 48 damaged HEVC clips were reported in every mode, -threads 1 included.
+    // - The missed HEVC damage is reported upstream: https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/27434
     // - FFmpeg skips concealment for field-coded H.264.
     [GeneratedRegex(
         @"^\[(?<name>[^ \]]+) @ [^\]]+\] concealing [0-9]+ DC, [0-9]+ AC, [0-9]+ MV errors"
