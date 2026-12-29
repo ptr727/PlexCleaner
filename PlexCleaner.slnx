@@ -51,6 +51,7 @@
         <File Path=".gitignore" />
         <File Path="AGENTS.md" />
         <File Path="CODESTYLE.md" />
+        <File Path="CONTRIBUTING.md" />
         <File Path="cspell.json" />
         <File Path="Directory.Build.props" />
         <File Path="Directory.Packages.props" />
