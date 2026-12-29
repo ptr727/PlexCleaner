@@ -52,7 +52,7 @@ MKVPROPEDIT = "mkvpropedit"
 
 # The same patterns as VerifyClassifier.LevelTagRegex() and VerifyClassifier.ConcealingRegex()
 LEVEL_TAG = re.compile(
-    r"^(?P<context>(?:\[[^\]]+ @ [^\]]+\] )*)\[(?:quiet|panic|fatal|error|warning|info|verbose|debug|trace)\] ?"
+    r"^(?P<context>(?:\[[^\]]+ @ [^\]]+\] )*)\[(?P<level>quiet|panic|fatal|error|warning|info|verbose|debug|trace)\] ?"
 )
 CONCEALING = re.compile(
     r"^\[(?P<name>[^ \]]+) @ [^\]]+\] concealing [0-9]+ DC, [0-9]+ AC, [0-9]+ MV errors"
@@ -481,12 +481,9 @@ def require_truehd_messages(media: Path, lossless: bool) -> None:
         [FFMPEG, "-nostdin", "-loglevel", "level+info", "-hide_banner", "-nostats",
          "-i", str(media), "-map", "0:a", "-f", "null", "-"]
     )  # fmt: skip
-    lines = [LEVEL_TAG.sub(r"\g<context>", line.strip()) for line in output.splitlines()]
-    errors = [
-        line
-        for line in output.splitlines()
-        if re.match(r"(?:\[[^\]]+ @ [^\]]+\] )*\[error\]", line)
-    ]
+    tags = [tag for line in output.splitlines() if (tag := LEVEL_TAG.match(line.strip()))]
+    lines = [tag["context"] + tag.string[tag.end() :] for tag in tags]
+    errors = [tag for tag in tags if tag["level"] == "error"]
     if (
         len(errors) != 1
         or not any(TRUEHD_REJECTED.match(line) for line in lines)

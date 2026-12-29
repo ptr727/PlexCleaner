@@ -3,7 +3,7 @@
 Both the closed-caption and HDR10+ injectors build a ``user_data_registered_itu_t_t35`` SEI
 (payload type 4) and insert it before every VCL NAL. This module holds the parts they share: bit
 packing, wrapping a T.35 payload into a prefix-SEI NAL, and walking the Annex-B start codes.
-It also holds the command line both injectors run.
+It also holds the command line both injectors run, and ``truehd.py`` uses its bit packing.
 """
 
 import argparse

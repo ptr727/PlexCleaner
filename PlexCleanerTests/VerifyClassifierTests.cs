@@ -164,6 +164,27 @@ public class VerifyClassifierTests
     }
 
     [Fact]
+    public void Accumulator_RejectedTrueHdBlock_NeedsALaterWarningOfItsOwnDecoder()
+    {
+        VerifyClassifier.Accumulator media = new();
+        media.Add(
+            "[truehd @ 0x5f38] [warning] Lossless check failed - expected 58, calculated 7d."
+        );
+        media.Add("[truehd @ 0x5f38] [error] quant_step_size larger than huff_lsbs");
+        media.Add(
+            "[truehd @ 0x6a10] [warning] Lossless check failed - expected 58, calculated 7d."
+        );
+
+        _ = media.Result.Should().Be(VerifyResult.Clean);
+
+        media.Add(
+            "[truehd @ 0x5f38] [warning] Lossless check failed - expected 58, calculated 7d."
+        );
+
+        _ = media.Result.Should().Be(VerifyResult.DecodeError);
+    }
+
+    [Fact]
     public void Accumulator_LosslessWarningAlone_IsNotJudged()
     {
         VerifyClassifier.Accumulator media = new();

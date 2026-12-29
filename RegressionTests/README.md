@@ -180,7 +180,8 @@ Synthetic generation is a *targeted* tool, not a wholesale replacement for the r
 - [`synthetic/synthesize.py`][synthetic-synthesize] -- generation primitives (HDR10 base, SDR video, audio, subtitles) and builders that target a specific detection set, plus a small CLI.
 - [`synthetic/inject_cc_sei.py`][synthetic-inject-cc-sei] -- insert CEA-608 closed-caption SEI into an HEVC stream, preserving any HDR SEI. No common tool does this, since ffmpeg `-a53cc` is libx264 only and libx265 drops captions. Importable, or a standalone CLI.
 - [`synthetic/inject_hdr10plus_sei.py`][synthetic-inject-hdr10plus-sei] -- insert a minimal SMPTE ST 2094-40 (HDR10+) dynamic-metadata SEI (the shipped x265 builds lack `dhdr10`), so MediaInfo reports the stream as "SMPTE ST 2094 App 4". Importable, or a standalone CLI.
-- [`synthetic/hevc_nal.py`][synthetic-hevc-nal] -- shared HEVC helpers used by both injectors. They pack bits, wrap a T.35 payload into a prefix-SEI NAL, and insert a SEI before every VCL NAL.
+- [`synthetic/hevc_nal.py`][synthetic-hevc-nal] -- shared HEVC helpers used by both injectors, with the bit packing that `truehd.py` uses too. They pack bits, wrap a T.35 payload into a prefix-SEI NAL, and insert a SEI before every VCL NAL.
+- [`synthetic/truehd.py`][synthetic-truehd] -- write a small TrueHD stream with a block that FFmpeg rejects, which no FFmpeg encoder writes. `synthesize.py` imports it.
 - [`synthetic/interrupts.py`][synthetic-interrupts] -- the interrupt and write helpers every Python tool here imports. It lives under `synthetic/` because the integration run mounts only that directory.
 - [`synthetic/track_selection.py`][synthetic-track-selection] -- the track selection cases, each with the tracks going in and the exact tracks processing must keep. It builds the files and checks the processed ones.
 - [`synthetic/expected-results.json`][synthetic-expected-results] -- the expected process result of every file in the integration run, see *CI integration run* below.
@@ -236,7 +237,7 @@ Add a builder function that constructs the target with the primitives, register 
 
 The `integration` CI job runs [`integration-test.sh`][integration-test] against an image built from the pull request tree. It generates the corpus in a throwaway container from that image with `python3` added, and adds the [Matroska test files][matroska-test-files-link] at a pinned commit. It then runs the image's `/Test/test.sh` under `dotnet-coverage` with every optional processing step on. [`check_results.py`][check-results] compares each file's result, new name, `Modified` flag, `State` flags, failed operation, and invalid reason with [`synthetic/expected-results.json`][synthetic-expected-results], and any difference fails the job.
 
-Those results do not say which tracks a file kept. So the run also processes the cases of [`synthetic/track_selection.py`][synthetic-track-selection] in a folder of their own. It compares each output's audio and subtitle tracks with the case, by format, channels, language, and the `Default`, `Original`, and `Commentary` flags. A wrong track fails the job. To cover a new selection rule, add a case to `CASES`. A target of `synthesize.py` whose repair must copy the audio is listed in `TARGET_CASES`, and is processed in the same folder. FFmpeg has no DTS-HD, DTS:X, or Atmos encoder, so the unit tests in `DuplicateTrackTests` cover those formats.
+Those results do not say which tracks a file kept. So the run also processes the cases of [`synthetic/track_selection.py`][synthetic-track-selection] in a folder of their own. It compares each output's audio and subtitle tracks with the case, by format, channels, language, and the `Default`, `Original`, and `Commentary` flags. A wrong track fails the job. To cover a new selection rule, add a case to `CASES`. `TARGET_CASES` lists the targets of `synthesize.py` whose audio must stay as it is, repaired or not. They are processed in the same folder. FFmpeg has no DTS-HD, DTS:X, or Atmos encoder, so the unit tests in `DuplicateTrackTests` cover those formats.
 
 Codecov receives the coverage under the `integration` flag. Run it locally against an image built per [OPERATIONS.md][operations] "Test a tool version the image does not carry":
 
@@ -322,6 +323,7 @@ These run the latest tools and are available as VSCode tasks. CI runs them throu
 [synthetic-interrupts]: synthetic/interrupts.py
 [synthetic-synthesize]: synthetic/synthesize.py
 [synthetic-track-selection]: synthetic/track_selection.py
+[synthetic-truehd]: synthetic/truehd.py
 [tests]: tests/
 
 <!-- External -->
