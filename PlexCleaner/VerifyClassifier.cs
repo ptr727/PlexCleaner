@@ -43,7 +43,7 @@ internal static partial class VerifyClassifier
     // - The same command found it in 9 of 9 runs with -threads 1.
     // - The whole-file command also missed it once in 27 runs.
     // FFmpeg fixed an earlier form of this in 2023: https://ffmpeg.org/pipermail/ffmpeg-devel/2023-September/314350.html
-    // A related open report: https://trac.ffmpeg.org/ticket/10965
+    // Reported upstream: https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/27433
     // FFmpeg 8.1.2 built with a wait before that copy found the damage in 18 of 18 runs.
     // Once FFmpeg ships such a fix, the exit code alone is enough for H.264.
     // FFmpeg master had the same code in December 2026.
