@@ -49,7 +49,7 @@ public class VerifyClassifierTests
     [InlineData("[matroska @ 0x1] Invalid data found when processing input")]
     [InlineData("[h264 @ 0x1] error while decoding MB 10 20")]
     [InlineData("[NULL @ 0x1] Invalid NAL unit size (-1148261185 > 8772).")]
-    [InlineData("[truehd @ 0x1] quant_step_size larger than huff_lsbs")]
+    [InlineData("[truehd @ 0x1] Substream 1 checksum failed.")]
     public void Classify_DecodeError_ReturnsDecodeError(string stderr) =>
         VerifyClassifier.Classify(stderr).Should().Be(VerifyResult.DecodeError);
 
@@ -128,6 +128,50 @@ public class VerifyClassifierTests
         _ = subtitles
             .Errors.Should()
             .Equal("[srt @ 0x5f38] Invalid UTF-8 in decoded subtitles text");
+    }
+
+    [Theory]
+    [InlineData("mlp")]
+    [InlineData("truehd")]
+    public void Accumulator_RejectedTrueHdBlock_IsDamageOnlyWithTheLosslessCheck(string decoder)
+    {
+        string rejected = $"[{decoder} @ 0x5f38] quant_step_size larger than huff_lsbs";
+        VerifyClassifier.Accumulator media = new();
+        media.Add($"[{decoder} @ 0x5f38] [error] quant_step_size larger than huff_lsbs");
+        media.Add("    Last message repeated 12 times");
+        media.Add("[out#0/null @ 0x5f38] [info] video:1kB audio:2kB");
+
+        _ = media.Result.Should().Be(VerifyResult.Clean);
+        _ = media.Summary.Should().Be(rejected);
+
+        media.Add(
+            $"[{decoder} @ 0x5f38] [warning] Lossless check failed - expected 58, calculated 7d."
+        );
+
+        _ = media.Result.Should().Be(VerifyResult.DecodeError);
+        _ = media.Errors.Should().Equal(rejected);
+    }
+
+    [Fact]
+    public void Accumulator_RejectedTrueHdBlock_HidesNoOtherError()
+    {
+        VerifyClassifier.Accumulator media = new();
+        media.Add("[truehd @ 0x5f38] [error] quant_step_size larger than huff_lsbs");
+        media.Add("[truehd @ 0x5f38] [error] Substream 1 checksum failed.");
+
+        _ = media.Result.Should().Be(VerifyResult.DecodeError);
+        _ = media.Errors.Should().Equal("[truehd @ 0x5f38] Substream 1 checksum failed.");
+    }
+
+    [Fact]
+    public void Accumulator_LosslessWarningAlone_IsNotJudged()
+    {
+        VerifyClassifier.Accumulator media = new();
+        media.Add(
+            "[truehd @ 0x5f38] [warning] Lossless check failed - expected 58, calculated 7d."
+        );
+
+        _ = media.Result.Should().Be(VerifyResult.Clean);
     }
 
     [Theory]

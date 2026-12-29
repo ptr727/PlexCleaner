@@ -61,6 +61,26 @@ internal static partial class VerifyClassifier
     )]
     private static partial Regex ConcealingRegex();
 
+    // FFmpeg logs this error for valid TrueHD audio, so alone it is not damage.
+    // These facts are read from source and measured on FFmpeg 8.1.2.
+    // A TrueHD track can hold a stereo, a 5.1, and a 7.1 layer, and FFmpeg plays only the last one.
+    // Its read_decoding_params() in mlpdec.c rejects a block whose quant_step_size is above its huff_lsbs.
+    // It reads the first block of the layers it does not play too, and Blu-ray tracks hold such blocks in the 5.1 layer.
+    // - One film had 13 of them, and every checksum around the first one was correct.
+    // - FFmpeg built without the check decoded the same 11,122,311 frames, bit for bit.
+    // In the layer that is played, the block's samples are lost.
+    // The lossless check at the next restart header then fails, which FFmpeg logs only as a warning.
+    // - Of 3,000 damaged copies of a clip, 40 logged this error, and the sound changed in 36 of them.
+    // - All 36 failed the lossless check, and in one of them that warning was the only other sign of damage.
+    // - The other 4 passed the lossless check.
+    // Limit: a block after the last restart header is not checked, which is about the last 0.1 seconds.
+    // RegressionTests/synthetic/truehd.py writes both cases, and synthesize.py fails when FFmpeg logs them differently.
+    [GeneratedRegex(@"^\[(mlp|truehd) @ [^\]]+\] quant_step_size larger than huff_lsbs$")]
+    private static partial Regex TrueHdRejectedBlockRegex();
+
+    [GeneratedRegex(@"^\[(mlp|truehd) @ [^\]]+\] Lossless check failed")]
+    private static partial Regex TrueHdLosslessRegex();
+
     // Only an input stream context carries the index that the track list uses
     [GeneratedRegex(@"^\[[va]ist#0:(?<index>[0-9]+)/")]
     private static partial Regex InputStreamRegex();
@@ -115,6 +135,9 @@ internal static partial class VerifyClassifier
 
         // A line with no level tag continues the line before it
         private bool _errorLevel = true;
+
+        private string? _rejectedBlock;
+        private bool _losslessFailed;
 
         private readonly HashSet<long> _damagedStreams = [];
         private readonly HashSet<string> _concealingDecoders = [];
@@ -196,8 +219,37 @@ internal static partial class VerifyClassifier
                 return;
             }
 
-            AddDamageSource(line);
+            bool rejectedBlock = TrueHdRejectedBlockRegex().IsMatch(line);
+            if (rejectedBlock || TrueHdLosslessRegex().IsMatch(line))
+            {
+                AddTrueHdLine(line, rejectedBlock);
+                return;
+            }
 
+            AddDamageSource(line);
+            AddError(line);
+        }
+
+        // The rejected block is damage only when the lossless check of the played layer fails too
+        private void AddTrueHdLine(string line, bool rejectedBlock)
+        {
+            if (rejectedBlock)
+            {
+                _rejectedBlock ??= line;
+                LastIgnored = line;
+            }
+            else
+            {
+                _losslessFailed = true;
+            }
+            if (_losslessFailed && _rejectedBlock is not null)
+            {
+                AddError(_rejectedBlock);
+            }
+        }
+
+        private void AddError(string line)
+        {
             // Any other line at error loglevel is a decode error, fail closed; keep the unique lines for
             // the log, deduped by normalized key and capped as a backstop
             if (_errors.Count < MaxErrorLines && _errorKeys.Add(NormalizeKey(line)))
@@ -216,7 +268,9 @@ internal static partial class VerifyClassifier
                 line = string.Concat(match.Groups["context"].ValueSpan, line.AsSpan(match.Length))
                     .Trim();
             }
-            return _errorLevel || ConcealingRegex().IsMatch(line);
+            return _errorLevel
+                || ConcealingRegex().IsMatch(line)
+                || TrueHdLosslessRegex().IsMatch(line);
         }
 
         private void AddDamageSource(string line)

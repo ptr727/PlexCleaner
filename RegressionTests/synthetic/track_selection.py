@@ -71,8 +71,11 @@ CASES: dict[str, Case] = {
     ),
 }
 
-# Targets of synthesize.py whose repair must copy the audio, with the tracks it must leave
-TARGET_CASES: dict[str, list[str]] = {"h264-concealed": ["aac:2:en"]}
+# Targets of synthesize.py whose audio must stay as it is, with the tracks it must leave
+TARGET_CASES: dict[str, list[str]] = {
+    "h264-concealed": ["aac:2:en"],
+    "truehd-rejected": ["truehd:8:en"],
+}
 
 ENCODERS = {
     "truehd": ("truehd", "thd"),

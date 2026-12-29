@@ -374,6 +374,33 @@
       "Verified"
     ]
   },
+  "truehd-damaged.mkv": {
+    "FailedOperation": null,
+    "Modified": true,
+    "NewFileName": "truehd-damaged.mkv",
+    "Result": true,
+    "State": [
+      "ClearedDefaultFlags",
+      "ClearedTags",
+      "Repaired",
+      "ScannedCaptions",
+      "ScannedInterlace",
+      "Verified"
+    ]
+  },
+  "truehd-rejected.mkv": {
+    "FailedOperation": null,
+    "Modified": true,
+    "NewFileName": "truehd-rejected.mkv",
+    "Result": true,
+    "State": [
+      "ClearedDefaultFlags",
+      "ClearedTags",
+      "ScannedCaptions",
+      "ScannedInterlace",
+      "Verified"
+    ]
+  },
   "unwanted-extension.txt": {
     "FailedOperation": null,
     "Modified": true,

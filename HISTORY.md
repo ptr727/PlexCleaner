@@ -41,6 +41,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - Unwanted and duplicate tracks are removed before the check, so a damaged track that is removed does not fail the file. Text that is not UTF-8 is checked earlier, as described below.
     - A file with a damaged subtitle track is marked `VerifyFailed` without a repair, unless the conversion below fixes it. The whole file was re-encoded before, and still failed.
     - A font color that FFmpeg does not know, such as `rgba(255,255,255,255)`, is not damage. The text is kept as it is. A file that an earlier version marked `ProcessFailed` for this is skipped until it changes. Run `createsidecar` on it to process it again.
+  - Healthy TrueHD audio is no longer re-encoded because FFmpeg rejects a block in a layer that it does not play. Such a track became AC-3 before and lost its Atmos sound. A file that an earlier version repaired this way needs a new copy.
   - Verify finds H.264 damage that FFmpeg reports only in its log. FFmpeg can lose the error when it decodes on several threads, so a damaged file could pass before.
     - Damage in HEVC video is often not found, since FFmpeg does not report it.
   - Text subtitles that are not UTF-8 are converted to UTF-8 before the first step that rewrites the file. Before, a remux replaced each such character, and the file then passed verify.
