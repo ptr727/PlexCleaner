@@ -8,7 +8,7 @@ internal static class Convert
     public static async Task<(bool Success, string OutputName)> ConvertToMkvAsync(
         string inputName,
         SelectMediaProps selectMediaProps,
-        MediaProps languageProps,
+        MediaProps originalProps,
         Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -45,7 +45,7 @@ internal static class Convert
             return (false, outputName);
         }
 
-        if (!await ReMuxAndRestoreTagsAsync(tempName, languageProps, killToken, stopToken))
+        if (!await ReMuxAndRestoreAsync(tempName, originalProps, killToken, stopToken))
         {
             File.Delete(tempName);
             return (false, outputName);
@@ -56,7 +56,7 @@ internal static class Convert
 
     public static async Task<(bool Success, string OutputName)> ReMuxToMkvAsync(
         string inputName,
-        MediaProps? languageProps,
+        MediaProps? originalProps,
         Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -64,7 +64,7 @@ internal static class Convert
     {
         (bool success, string outputName, _) = await ReMuxToMkvRejectedAsync(
             inputName,
-            languageProps,
+            originalProps,
             isInputReplaced,
             killToken,
             stopToken
@@ -78,7 +78,7 @@ internal static class Convert
         bool Rejected
     )> ReMuxToMkvRejectedAsync(
         string inputName,
-        MediaProps? languageProps,
+        MediaProps? originalProps,
         Func<bool> isInputReplaced,
         CancellationToken killToken,
         CancellationToken stopToken
@@ -152,14 +152,14 @@ internal static class Convert
 
             // A caller that has not read the props yet passes none, so read them only for this fallback
             // An input MkvMerge cannot identify keeps the fallback, but a cancel must not skip the restore
-            if (languageProps == null)
+            if (originalProps == null)
             {
                 if (
                     await Tools.MkvMerge.GetMediaPropsAsync(inputName, killToken, stopToken) is
                     { } props
                 )
                 {
-                    languageProps = props;
+                    originalProps = props;
                 }
                 else if (stopToken.IsCancellationRequested)
                 {
@@ -168,10 +168,10 @@ internal static class Convert
                 }
             }
 
-            // Only a Matroska input carries IETF language tags to restore
+            // Only a Matroska input carries IETF language tags and track flags to restore
             if (
-                languageProps?.IsContainerMkv() == true
-                && !await RestoreLanguageTagsAsync(tempName, languageProps, killToken, stopToken)
+                originalProps?.IsContainerMkv() == true
+                && !await RestoreTagsAndFlagsAsync(tempName, originalProps, killToken, stopToken)
             )
             {
                 File.Delete(tempName);
@@ -272,24 +272,24 @@ internal static class Convert
     }
 
     // Completes a temp file that FfMpeg wrote
-    public static async Task<bool> ReMuxAndRestoreTagsAsync(
+    public static async Task<bool> ReMuxAndRestoreAsync(
         string tempName,
-        MediaProps languageProps,
+        MediaProps originalProps,
         CancellationToken killToken,
         CancellationToken stopToken
     ) =>
         await ReMuxAsync(tempName, killToken, stopToken)
-        && await RestoreLanguageTagsAsync(tempName, languageProps, killToken, stopToken);
+        && await RestoreTagsAndFlagsAsync(tempName, originalProps, killToken, stopToken);
 
-    // FfMpeg and HandBrake discard IETF language tags, restore them from the tracks before the rewrite
-    public static async Task<bool> RestoreLanguageTagsAsync(
+    // FfMpeg and HandBrake discard IETF language tags and change track flags, restore both from the tracks before the rewrite
+    public static async Task<bool> RestoreTagsAndFlagsAsync(
         string fileName,
-        MediaProps languageProps,
+        MediaProps originalProps,
         CancellationToken killToken,
         CancellationToken stopToken
     )
     {
-        Debug.Assert(languageProps.Parser == MediaTool.ToolType.MkvMerge);
+        Debug.Assert(originalProps.Parser == MediaTool.ToolType.MkvMerge);
         if (
             await Tools.MkvMerge.GetMediaPropsJsonAsync(fileName, killToken, stopToken)
             is not { } json
@@ -298,10 +298,10 @@ internal static class Convert
             return false;
         }
 
-        // A rewrite that drops or reorders tracks fails, the tags would land on the wrong tracks
+        // A rewrite that drops or reorders tracks fails, the tags and flags would land on the wrong tracks
         try
         {
-            if (!HasSameTracks(MkvToolJsonSchema.MkvMerge.FromJson(json).Tracks, languageProps))
+            if (!HasSameTracks(MkvToolJsonSchema.MkvMerge.FromJson(json).Tracks, originalProps))
             {
                 Log.Error(
                     "Rewritten tracks do not match the original tracks : {FileName}",
@@ -313,24 +313,41 @@ internal static class Convert
         catch (Exception e)
             when (Log.Logger.LogAndHandle(
                     e,
-                    MediaTool.OperationName(nameof(RestoreLanguageTagsAsync))
+                    MediaTool.OperationName(nameof(RestoreTagsAndFlagsAsync))
                 )
             )
         {
             return false;
         }
-        return await Tools.MkvPropEdit.SetTrackLanguageAsync(
-            fileName,
-            languageProps,
-            killToken,
-            stopToken
-        );
+        if (
+            !await Tools.MkvPropEdit.SetTrackLanguageAsync(
+                fileName,
+                originalProps,
+                killToken,
+                stopToken
+            )
+        )
+        {
+            return false;
+        }
+
+        // MkvMerge reports no default flag for another container, so an unset flag there does not mean off
+        return !originalProps.IsContainerMkv()
+            || await Tools.MkvPropEdit.RestoreTrackFlagsAsync(
+                fileName,
+                originalProps.GetTrackList(),
+                killToken,
+                stopToken
+            );
     }
 
     // HandBrake writes the video, then the audio, then the subtitle tracks, so number copies of the tags that way
     public static MediaProps GetHandBrakeTrackOrder(MediaProps mediaProps)
     {
-        MediaProps ordered = new(mediaProps.Parser, mediaProps.FileName);
+        MediaProps ordered = new(mediaProps.Parser, mediaProps.FileName)
+        {
+            Container = mediaProps.Container,
+        };
         long number = 1;
         ordered.Video.AddRange(
             mediaProps.Video.Select(item => CopyTags(new VideoProps(ordered), item, number++))

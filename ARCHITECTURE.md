@@ -148,8 +148,10 @@ Critical performance feature - DO NOT break compatibility:
 
 - Only MkvMerge reports IETF tags, and a missing one is derived from the ISO 639-2B tag
 - MkvMerge normalizes to IETF tags when `SetIetfLanguageTags` enabled
-- HandBrake drops the track flags and marks the tracks default on its own. `MkvPropEditTool.RestoreTrackFlagsAsync()` sets the original flags on the video and audio tracks, and clears a default flag the original did not set. It leaves out a flag that only the title implies. The subtitle tracks come from the original with their flags.
-- FfMpeg and HandBrake drop the IETF tags when they write a file. Each of their rewrites restores the tags with MkvPropEdit before the output replaces the original, from the original input's track list. `Convert.RestoreLanguageTagsAsync()` first checks that the output keeps each track's number, type, and ISO 639-2B tag. Otherwise the rewrite fails, and the original stays. A video track the rewrite writes as `und` passes, since HandBrake writes it that way and the restore sets it. A HandBrake output holds the video, then the audio, then the subtitle tracks, so `GetHandBrakeTrackOrder()` numbers copies of the tags that way. The FfMpeg remux fallback restores them only for a Matroska input, since another container carries no IETF tags.
+- FfMpeg and HandBrake drop the IETF tags when they write a file, and both change the track flags. HandBrake drops the flags and marks tracks default on its own. FfMpeg marks the first audio track and the first subtitle track default when several tracks of that type exist and none is default.
+- Each of their rewrites restores the tags and the flags with MkvPropEdit before the output replaces the original, from the original input's track list. `Convert.RestoreTagsAndFlagsAsync()` first checks that the output keeps each track's number, type, and ISO 639-2B tag. Otherwise the rewrite fails, and the original stays. A video track the rewrite writes as `und` passes, since HandBrake writes it that way and the restore sets it. A HandBrake output holds the video, then the audio, then the subtitle tracks, so `GetHandBrakeTrackOrder()` numbers copies of the tags and flags that way.
+- `MkvPropEditTool.RestoreTrackFlagsAsync()` sets the original flags on every track, and clears a default flag the original did not set. It leaves out a flag that only the title implies.
+- Flags are restored only from a Matroska input, since MkvMerge reports no default flag for another container. The FfMpeg remux fallback also restores the tags only for a Matroska input, since another container carries no IETF tags.
 - FFprobe uses tag metadata which may differ from track metadata
 - Track validation: Checks ISO/IETF consistency, sets error states for mismatches
 
@@ -466,7 +468,7 @@ flowchart TD
   X4 -->|fail| XF
   X4 --> X10["The input's MkvMerge track list, read here when the caller passed none"]
   X10 -->|"read cancelled"| XF
-  X10 --> X9["RestoreLanguageTagsAsync() when the input is Matroska"]
+  X10 --> X9["RestoreTagsAndFlagsAsync() when the input is Matroska"]
   X9 -->|fail| XF
   X1 --> X11{"Input replaced since it was read?"}
   X9 --> X11
@@ -671,7 +673,7 @@ flowchart TD
   C2 -->|yes| FAIL
   C2 -->|no| C3["FfMpeg removes the NAL units to .tmp10"]
   C3 -->|fail| FAIL
-  C3 --> C4["Convert.ReMuxAndRestoreTagsAsync()"]
+  C3 --> C4["Convert.ReMuxAndRestoreAsync()"]
   C4 -->|fail| FAIL
   C4 --> C5["ReplaceMedia(): move over the original"]
   C5 -->|"media replaced"| FAIL
@@ -714,7 +716,7 @@ flowchart TD
   D2 -->|yes| D4["MkvMerge merges the original subtitles back to .tmp9"]
   D3 -->|fail| FAIL
   D4 -->|fail| FAIL
-  D3 --> D5["RestoreLanguageTagsAsync(): tracks match, MkvPropEdit restores the track languages in .tmp9, then RestoreTrackFlagsAsync() restores the track flags"]
+  D3 --> D5["RestoreTagsAndFlagsAsync(): tracks match, MkvPropEdit restores the track languages and flags in .tmp9"]
   D4 --> D5
   D5 -->|fail| FAIL
   D5 --> D6["ReplaceMedia(): move .tmp9 over the original"]
@@ -836,7 +838,7 @@ flowchart TD
   AGAIN --> C1
   S5 -->|no| C1["Convert.ConvertToMkvAsync(): FfMpeg to .tmp1"]
   C1 -->|fail| FAIL(["Fail"])
-  C1 --> C2["ConvertToMkvAsync(): ReMuxAndRestoreTagsAsync() of .tmp1, tracks match, MkvPropEdit restores the track languages"]
+  C1 --> C2["ConvertToMkvAsync(): ReMuxAndRestoreAsync() of .tmp1, tracks match, MkvPropEdit restores the track languages and flags"]
   C2 -->|fail| FAIL
   C2 --> C6["ConvertToMkvAsync(): move .tmp1 over the original"]
   C6 -->|"media replaced"| FAIL
@@ -913,7 +915,7 @@ flowchart TD
   T1 --> T2["FfMpeg rewrites timestamps to .tmp14, then Convert.ReMuxAsync()"]
   T2 --> T3["TimestampRepairRegressionGateAsync(): stream hashes equal, every packet time within 40 ms"]
   T3 --> T4{"Re-verify Clean?"}
-  T4 -->|yes| T5["RestoreLanguageTagsAsync(), then ReplaceMedia(): move over the original"]
+  T4 -->|yes| T5["RestoreTagsAndFlagsAsync(), then ReplaceMedia(): move over the original"]
   T5 --> RS
   T5 -->|"media replaced"| FAIL
   T1 -->|"video is, audio is not, or any step fails"| T6["Remux only when the original or the rewritten file shows a DTS issue only after decode"]
@@ -930,17 +932,17 @@ flowchart TD
   R2 -->|no| K0["FindDamagedTracksAsync(): FfMpeg decodes each whole video and audio track by itself, also with --quickscan. A line from a decoder that only another track uses does not count. A track the whole-file verify named is damaged even when it passes alone. Damaged audio also selects video other than H.264, H.265, or AV1"]
   K0 -->|"cancelled, or a tool error"| RF
   K0 --> K1{"A selected track, and another video or audio track to copy?"}
-  K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the selected tracks and copies the rest to .tmp15, Convert.ReMuxAndRestoreTagsAsync()"]
+  K1 -->|yes| K2["TryTrackRepairAsync(): FfMpeg encodes the selected tracks and copies the rest to .tmp15, Convert.ReMuxAndRestoreAsync()"]
   K2 --> K3{"Re-verify Clean, and every track starts and ends within 40 ms of the original, relative to the start of the file? --testsnippets skips the time check"}
   K3 -->|yes| R6
   K3 -->|"no, or a step fails"| K4{"Cancelled, media replaced, or a remux refused?"}
   K4 -->|yes| RF
   K4 -->|no| R3
   K1 -->|no| R3["FfMpeg re-encode of every track to .tmp12"]
-  R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreLanguageTagsAsync(), RestoreTrackFlagsAsync()"]
+  R3 -->|"fail, not cancelled"| R4["ConvertUsingHandBrakeAsync(): closed caption warning, HandBrake re-encode to .tmp8 without subtitles, MkvMerge merges the original subtitles back to .tmp12, RestoreTagsAndFlagsAsync()"]
   R3 -->|"fail, cancelled"| RF
   R4 -->|fail| RF
-  R3 --> R5["Convert.ReMuxAndRestoreTagsAsync()"]
+  R3 --> R5["Convert.ReMuxAndRestoreAsync()"]
   R5 -->|fail| RF
   R5 --> R7{"Re-verify Clean?"}
   R4 --> R7
