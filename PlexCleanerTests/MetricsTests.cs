@@ -345,6 +345,99 @@ public class MetricsTests
         _ = Metrics.ComputeProgress().Should().BeApproximately(seconds / (seconds + 100.0), 1e-9);
     }
 
+    [Theory]
+    [InlineData("VerifyMedia", 0, true)]
+    [InlineData("VerifyMedia", 1, false)]
+    [InlineData("VerifyContainer", 0, false)]
+    [InlineData("VerifySubtitles", 0, false)]
+    [InlineData("ReEncodeAll", 0, true)]
+    [InlineData("ReEncodeVideo", 0, true)]
+    [InlineData("ReEncodeAudio", 0, false)]
+    public async Task ToolRun_MeasuresTheRateOnlyForTheUsualWork(
+        string step,
+        int exitCode,
+        bool measured
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        const long Size = 2_000_000_000;
+        string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        ToolsOptions1 toolsOptions = Program.Config.ToolsOptions;
+        try
+        {
+            Program.Config.ToolsOptions = new ToolsOptions1
+            {
+                UseSystem = false,
+                RootRelative = false,
+                RootPath = directory,
+            };
+            FakeTools.WriteScript(Tools.FfMpeg.GetToolPath(), $"exit {exitCode}\n");
+            FakeTools.WriteScript(Tools.FfProbe.GetToolPath(), $"exit {exitCode}\n");
+            string fileName = Path.Combine(directory, "name.mkv");
+            MediaProps mediaProps = new(MediaTool.ToolType.FfProbe, fileName);
+            mediaProps.Video.Add(new VideoProps(mediaProps) { Id = 0 });
+            mediaProps.Audio.Add(new AudioProps(mediaProps) { Id = 1 });
+
+            // The clock moves 10 seconds between the start and the end of the run
+            ManualClock clock = BeginRun();
+            clock.SecondsPerRead = 10;
+            Metrics.FileStarted(Size);
+            await RunAsync();
+            clock.SecondsPerRead = 0;
+            Metrics.FileInflightDone();
+
+            using Metrics.RunningOperation next = Start(
+                step.StartsWith("Verify", StringComparison.Ordinal)
+                    ? Metrics.Operation.Verify
+                    : Metrics.Operation.ReEncode,
+                Size
+            );
+            double eta = Metrics.ComputeEtaSeconds().GetValueOrDefault();
+            _ = (Math.Abs(eta - 10.0) < 1e-6).Should().Be(measured);
+            _ = ReadLong("plexcleaner.work.completed").Should().Be(Size);
+
+            Task RunAsync() =>
+                step switch
+                {
+                    "VerifyMedia" => Tools.FfMpeg.VerifyMediaAsync(
+                        fileName,
+                        1,
+                        CancellationToken.None,
+                        TestContext.Current.CancellationToken
+                    ),
+                    "VerifyContainer" => Tools.FfProbe.VerifyContainerAsync(
+                        fileName,
+                        CancellationToken.None,
+                        TestContext.Current.CancellationToken
+                    ),
+                    "VerifySubtitles" => Tools.FfProbe.VerifySubtitlesAsync(
+                        fileName,
+                        false,
+                        CancellationToken.None,
+                        TestContext.Current.CancellationToken
+                    ),
+                    "ReEncodeAll" => ReEncodeAsync(null),
+                    "ReEncodeVideo" => ReEncodeAsync(new(mediaProps, item => item is VideoProps)),
+                    "ReEncodeAudio" => ReEncodeAsync(new(mediaProps, item => item is AudioProps)),
+                    _ => throw new NotImplementedException(),
+                };
+
+            Task ReEncodeAsync(SelectMediaProps? selectMediaProps) =>
+                Tools.FfMpeg.ConvertToMkvAsync(
+                    fileName,
+                    selectMediaProps,
+                    Path.Combine(directory, "out.mkv"),
+                    CancellationToken.None,
+                    TestContext.Current.CancellationToken
+                );
+        }
+        finally
+        {
+            Program.Config.ToolsOptions = toolsOptions;
+            Directory.Delete(directory, true);
+        }
+    }
+
     [Fact]
     public void AbortedOperation_LeavesNoWorkAndNoRate()
     {
@@ -644,7 +737,10 @@ public class MetricsTests
 
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-        public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
+        public double SecondsPerRead { get; set; }
+
+        public override long GetTimestamp() =>
+            Interlocked.Add(ref _timestamp, TimeSpan.FromSeconds(SecondsPerRead).Ticks);
 
         public void Advance(double seconds) =>
             _ = Interlocked.Add(ref _timestamp, TimeSpan.FromSeconds(seconds).Ticks);

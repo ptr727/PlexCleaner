@@ -253,7 +253,7 @@ internal partial class FfMpeg
                 classifier,
                 killToken,
                 stopToken,
-                // The other verify runs do not decode the whole file, which is much faster
+                // The other verify runs do a different amount of work for the same file size
                 measuresRate: true
             );
             return (verifyResult, classifier.Damage);

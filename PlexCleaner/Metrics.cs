@@ -413,7 +413,7 @@ internal static class Metrics
                 : GetDefaultBytesPerSecond(operation);
         }
 
-        // Used only until an operation of the kind has finished in this run.
+        // Used only until this run has measured the kind.
         private static double GetDefaultBytesPerSecond(Operation operation) =>
             operation switch
             {
