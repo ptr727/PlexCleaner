@@ -39,30 +39,12 @@ internal sealed partial class Lifetime
         _ = _kill.Token.Register(_killDone.Set);
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
-        List<PosixSignalRegistration> registrations =
+        _registrations =
         [
             PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal),
             PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal),
+            PosixSignalRegistration.Create(PosixSignal.SIGHUP, OnSignal),
         ];
-        // A SIGHUP ignored at start, as under nohup, stays ignored
-        if (!IsHangupIgnored())
-        {
-            registrations.Add(PosixSignalRegistration.Create(PosixSignal.SIGHUP, OnSignal));
-        }
-        _registrations = [.. registrations];
-    }
-
-    private static bool IsHangupIgnored()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-        const int sigHup = 1;
-        const nint sigIgnore = 1;
-        nint previous = SetSignalHandler(sigHup, sigIgnore);
-        _ = SetSignalHandler(sigHup, previous);
-        return previous == sigIgnore;
     }
 
     public TimeSpan KillBound { get; set; } = TimeSpan.FromSeconds(5);
