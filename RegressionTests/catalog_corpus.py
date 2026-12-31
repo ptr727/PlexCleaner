@@ -16,9 +16,13 @@ import os
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import TypedDict
 
 from corpus_common import (
     MEDIA_EXTS,
+    IdetCounts,
+    LogRecord,
+    Track,
     buckets_for,
     classify_signature,
     find_run,
@@ -34,21 +38,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "synthetic"))
 from interrupts import atomic_write_text, run_main
 
 
-def build(run):
+class CatalogEntry(TypedDict):
+    file: str
+    buckets: list[str]
+    state: list[str]
+    result: bool | None
+    modified: bool | None
+    in_errors: bool
+    in_verifyfailed: bool
+    detections: list[str]
+    verify_errors: list[str]
+    decode_subtypes: list[str]
+    tracks: list[Track]
+    idet: IdetCounts | None
+
+
+class Catalog(TypedDict):
+    schema: int
+    source_run: str
+    application: str | None
+    tools: dict[str, str | None]
+    file_count: int
+    files: list[CatalogEntry]
+
+
+def build(run: Path) -> Catalog:
     res = json.loads((run / "Results_process.json").read_text())
     versions = res.get("Versions", {})
     log = parse_log(*log_segments(run))
     err_files = {stem_of(x) for x in res["Results"]["Errors"]["Files"]}
     vf_files = {stem_of(x) for x in res["Results"]["VerifyFailed"]["Files"]}
 
-    entries = []
+    entries: list[CatalogEntry] = []
     for r in res["Results"]["Results"]:
         name = os.path.basename(r["OriginalFileName"])
         if Path(name).suffix.lower() not in MEDIA_EXTS:
             continue
         stem = stem_of(name)
         state = state_flags(r.get("State"))
-        lg = log.get(stem, {"detections": set(), "errors": set(), "tracks": [], "idet": None})
+        lg: LogRecord = log.get(
+            stem, {"detections": set(), "errors": set(), "tracks": [], "idet": None}
+        )
         sig = classify_signature(lg["errors"])
         buckets = buckets_for(state, lg["detections"], sig, stem in err_files)
         # FileDeleted / consumed samples yield no derivable output; fall back to a marker bucket
@@ -84,7 +114,7 @@ def build(run):
     }
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--run", help="version dir (default newest full-corpus develop run)")
     ap.add_argument(

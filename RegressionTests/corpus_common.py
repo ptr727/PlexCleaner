@@ -18,7 +18,9 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+from typing import TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "synthetic"))
 
@@ -157,7 +159,7 @@ DETECT_BUCKET = [
 ]
 
 
-def stem_of(p):
+def stem_of(p: str | Path) -> str:
     return Path(p).stem
 
 
@@ -166,13 +168,13 @@ def state_flags(state: str | None) -> set[str]:
     return {s.strip() for s in (state or "").split(",") if s.strip()}
 
 
-def hms(seconds):
+def hms(seconds: float) -> str:
     """Seconds -> HH:MM:SS (mkvmerge rejects a seconds field > 59, so never emit 00:00:60)."""
     seconds = int(seconds)
     return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}:{seconds % 60:02d}"
 
 
-def strip_language_ietf(path):
+def strip_language_ietf(path: str | Path) -> bool:
     """Surgical defect RE-INJECTION: delete the LanguageIETF element from every track header, in
     place (no remux). A mkvmerge cut writes IETF tags, repairing the 'Metadata errors' defect many
     sources carry; deleting them restores the defect so the clip exercises the same repair path.
@@ -201,7 +203,7 @@ def strip_language_ietf(path):
     return r.returncode == 0
 
 
-def set_language_ietf(path):
+def set_language_ietf(path: str | Path) -> bool:
     """Inverse surgery of strip_language_ietf: SET language-ietf on every track (from the track's
     existing language), in place. An ffmpeg cut strips IETF tags, which triggers PlexCleaner's
     metadata remux BEFORE verify - and that remux repairs timestamp defects the clip was built to
@@ -272,7 +274,13 @@ def restore_shared_uids(src: Path, clip: Path) -> bool:
     return result.returncode == 0
 
 
-def make_head_clip(src, out, seconds, run=None, cutter="mkvmerge"):
+def make_head_clip(
+    src: str | Path,
+    out: str | Path,
+    seconds: float,
+    run: Callable[[list[str]], object] | None = None,
+    cutter: str = "mkvmerge",
+) -> bool:
     """Cut [0, seconds] from src into out (stream copy). Returns True on a non-empty output.
 
     The cutters have complementary side effects, so callers try each and validate:
@@ -292,7 +300,7 @@ def make_head_clip(src, out, seconds, run=None, cutter="mkvmerge"):
     for p in out.parent.glob(glob.escape(out.stem) + ".*"):
         p.unlink()
 
-    def _run(cmd):
+    def _run(cmd: list[str]) -> object:
         if run:
             return run(cmd)
         return run_child(cmd, stdin=_sp.DEVNULL, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
@@ -326,13 +334,13 @@ def make_head_clip(src, out, seconds, run=None, cutter="mkvmerge"):
     return out.exists() and out.stat().st_size > 0
 
 
-def is_filepath_quote(q):
+def is_filepath_quote(q: str) -> bool:
     return (q.startswith("/") and Path(q).suffix.lower() in (MEDIA_EXTS | {".tmp"})) or bool(
         re.search(r"\.tmp\d+", q)
     )
 
 
-def extract_errors(after):
+def extract_errors(after: str | None) -> set[str]:
     """From the text after 'ExitCode: N', return error strings (excluding the appended filename)."""
     if not after:
         return set()
@@ -354,13 +362,29 @@ def extract_errors(after):
     return errs
 
 
-def line_target(msg, stem):
+def line_target(msg: str, stem: str | None) -> str | None:
     """The stem a log line names as its trailing quoted file, else the thread's current file."""
     fn = LINE_FILE_RE.search(msg)
     return stem_of(fn.group(1)) if fn else stem
 
 
-def idet_counts(m):
+IdetCounts = dict[str, bool | dict[str, int]]
+
+
+class Track(TypedDict):
+    type: str
+    format: str
+    interlaced: bool
+
+
+class LogRecord(TypedDict):
+    detections: set[str]
+    errors: set[str]
+    tracks: list[Track]
+    idet: IdetCounts | None
+
+
+def idet_counts(m: re.Match[str]) -> IdetCounts:
     """The interlace scan's verdict and counts, informational only, never part of the reduce gate."""
     n = {k: int(v) for k, v in m.groupdict().items() if k != "interlaced"}
     return {
@@ -402,7 +426,7 @@ def log_segments(run_dir: Path) -> list[Path]:
     return chain
 
 
-def read_lines(paths):
+def read_lines(paths: Iterable[str | Path]) -> Iterator[str]:
     """Yield the lines of the paths that exist, one at a time, since a log segment can reach 1 GiB."""
     for path in map(Path, paths):
         if path.exists():
@@ -411,15 +435,15 @@ def read_lines(paths):
                     yield line.rstrip("\n")
 
 
-def parse_log(*paths):
+def parse_log(*paths: str | Path) -> dict[str, LogRecord]:
     """{stem: {detections, errors, tracks, idet}} by thread affinity + line filename.
 
     Several paths are one log in write order, such as the segments of a rolled log.
     """
-    result = {}
-    thread_file = {}
+    result: dict[str, LogRecord] = {}
+    thread_file: dict[str, str] = {}
 
-    def bucket(stem):
+    def bucket(stem: str) -> LogRecord:
         return result.setdefault(
             stem, {"detections": set(), "errors": set(), "tracks": [], "idet": None}
         )
@@ -451,7 +475,11 @@ def parse_log(*paths):
             target = line_target(msg, stem)
             if not target:
                 continue
-            entry = {"type": t.group(1), "format": t.group(2), "interlaced": t.group(3) == "True"}
+            entry: Track = {
+                "type": t.group(1),
+                "format": t.group(2),
+                "interlaced": t.group(3) == "True",
+            }
             trk = bucket(target)["tracks"]
             if entry not in trk:
                 trk.append(entry)
@@ -464,7 +492,7 @@ def parse_log(*paths):
     return result
 
 
-def error_shape(e):
+def error_shape(e: str) -> str:
     """Reduce an (already ADDR/path-normalized) error line to its PHYSICAL SHAPE: the exact
     ffmpeg message template with site-varying content (stream indexes, MB coordinates, picture
     numbers, sizes) normalized out. Distinct shapes are distinct physical error identities -
@@ -486,7 +514,7 @@ def error_shape(e):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def classify_signature(errors):
+def classify_signature(errors: Iterable[str]) -> set[str]:
     subs = set()
     for e in errors:
         low = e.lower()
@@ -497,7 +525,9 @@ def classify_signature(errors):
     return subs
 
 
-def buckets_for(state, detections, sig_subtypes, in_errors):
+def buckets_for(
+    state: Iterable[str], detections: Iterable[str], sig_subtypes: set[str], in_errors: bool
+) -> set[str]:
     b = set()
     for flag in state:
         if flag in STATE_BUCKET:
@@ -512,7 +542,7 @@ def buckets_for(state, detections, sig_subtypes, in_errors):
     return b
 
 
-def find_run(explicit, channel="develop", corpus="full"):
+def find_run(explicit: str | None, channel: str = "develop", corpus: str = "full") -> Path:
     if explicit:
         p = Path(explicit)
         p = p if p.is_absolute() else reg_dir() / p
@@ -521,7 +551,7 @@ def find_run(explicit, channel="develop", corpus="full"):
             sys.exit(f"ERROR: --run {explicit} has no process log at {log}")
         return p
     root = reg_dir()
-    best, best_mt = None, 0
+    best, best_mt = None, 0.0
     for d in root.glob("*/"):
         log, bi = d / "PlexCleaner_process.log", d / "buildinfo.json"
         if not (log.exists() and bi.exists()):
