@@ -17,7 +17,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
 
 ### Releases <!-- omit from toc -->
 
-The `main` branch is rebuilt and published weekly, and either branch publishes on demand.
+The `main` branch is rebuilt and published weekly on Monday, and either branch publishes on demand.
 
 [![GitHub Release][release-version-shield]][releases-link]\
 [![GitHub Pre-Release][pre-release-version-shield]][releases-link]\
