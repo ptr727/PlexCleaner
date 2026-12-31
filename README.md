@@ -749,7 +749,7 @@ Refer to [PlexCleaner.defaults.json](PlexCleaner.defaults.json) for complete con
 - Re-multiplex the media file if required to fix inconsistencies.
   - `ReMux`
 - Verify the media container and stream integrity.
-  - A file whose Matroska or MP4 container is damaged or cut off fails before any step rewrites it. The original is kept, unless `DeleteInvalidFiles` is on. The check finds only damage that FFprobe reports. It does not run with `--quickscan` or with `Verify` off. A remux to MKV also fails when MkvMerge finds an MP4 file cut off, whatever those settings are. Neither finds a fragmented MP4 file cut off between two fragments.
+  - A file whose Matroska or MP4 container is damaged or cut off fails before any step rewrites it. The original is kept, unless `DeleteInvalidFiles` is on. The check finds only damage that FFprobe reports, and a broken Matroska tag counts as damage too. It does not run with `--quickscan` or with `Verify` off. A remux to MKV also fails when MkvMerge finds an MP4 file cut off, whatever those settings are. Neither finds a fragmented MP4 file cut off between two fragments.
   - Every audio and subtitle track that remains is checked. A file with a damaged subtitle track fails without a repair.
   - Text subtitles that are not UTF-8 are converted to UTF-8 when:
     - The track is SRT, ASS, or SSA in a Matroska file.
@@ -899,6 +899,7 @@ Additional commands for specific tasks, organized by category:
 
 - `verify`:
   - Verify media container and stream integrity.
+  - Reads MKV files only, and skips every other file.
   - Same logic as used in the `process` command.
 - `createsidecar`:
   - Create new sidecar files.
@@ -917,11 +918,15 @@ Additional commands for specific tasks, organized by category:
 
 ## Runtime Metrics
 
-PlexCleaner publishes always-on runtime metrics via `System.Diagnostics.Metrics` under the `PlexCleaner.Process` meter, so a long-running `process` or `monitor` pass can be watched live with no extra setup. Overall progress is operation-weighted: each heavy full-file operation on a file (closed-caption and interlace scans, bitrate analysis, re-encode, deinterlace, verify) counts the file's size as work to do when it starts and as work done when it finishes. A run mixing small and large files therefore reflects the actual work completed, and because the per-file path is not fixed the total grows as operations are discovered. The meter publishes `progress.ratio` and `eta.seconds`, the `work.total`/`work.completed` byte gauges behind them, `bytes.total` (input size), `files.total`/`files.inflight`/`files.completed`, and per-tool timing histograms.
+PlexCleaner publishes always-on runtime metrics via `System.Diagnostics.Metrics` under the `PlexCleaner.Process` meter. A long-running `process` or `monitor` pass can be watched live with no extra setup. The meter publishes `progress.ratio` and `eta.seconds`, the `work.total` and `work.completed` byte gauges, `bytes.total` (input size), `files.total`, `files.inflight`, and `files.completed`, and per-tool timing histograms.
 
-Progress is not shown until a heavy operation starts, so a pass that needs none shows no progress.
+`progress.ratio` is the time spent on heavy operations divided by their estimated total time. A heavy operation reads the whole file: a closed-caption or interlace scan, a bitrate analysis, a re-encode, a deinterlace, or a verify. The estimate is the file size divided by a speed for that kind of operation. The speed starts at a default and is then measured from the operations that finish in the same run. An operation that runs longer than its estimate counts as at most 95% done.
 
-The ETA is a rough estimate. It is not shown until the first heavy operation finishes. It can read too low between operations, because the work total grows as later operations start.
+The ratio covers only the operations that have started, so it can move back when a new one starts. It is not shown until the first one starts, so a pass that needs none shows no progress.
+
+`eta.seconds` is a rough estimate of the time left for the heavy operations that run now. It does not cover files that wait or a later step of the same file. So in a large library the whole run takes far longer than this value. The value is not shown while a file is processed and no heavy operation runs, such as during a remux. It is 0 when no file is being processed and the known work is done.
+
+`work.total` is the file size added for each heavy operation that started, and `work.completed` is the same for each one that finished.
 
 `threads.configured` is the configured thread count. `files.inflight` is the number of files being processed.
 

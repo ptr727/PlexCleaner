@@ -152,7 +152,7 @@ internal partial class HandBrake
             Metrics.Operation operation = deInterlace
                 ? Metrics.Operation.DeInterlace
                 : Metrics.Operation.ReEncode;
-            Metrics.OpStarted(operation);
+            using Metrics.RunningOperation running = Metrics.StartOperation(operation);
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
                 true,
@@ -162,10 +162,9 @@ internal partial class HandBrake
             );
             if (result == null)
             {
-                Metrics.OpAborted(operation);
                 return false;
             }
-            Metrics.OpCompleted(operation);
+            running.Complete(result.ExitCode == 0);
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 

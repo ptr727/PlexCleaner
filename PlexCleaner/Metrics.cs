@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
 namespace PlexCleaner;
@@ -51,22 +50,15 @@ internal static class Metrics
     );
 
     // Run-scoped state, reset by BeginRun, read by the observable gauges.
-    // All access is via Interlocked so the parallel loop needs no lock.
     private static long s_runFilesTotal;
     private static long s_runBytesTotal;
-
-    // Operation-weighted progress: each heavy full-file operation adds the file size to the work total when it starts and the completed total when it ends.
-    private static long s_runWorkTotal;
-    private static long s_runWorkCompleted;
     private static long s_runInflight;
-    private static long s_runStartTimestamp;
-
-    private static readonly long[] s_runOperations = new long[Enum.GetValues<Operation>().Length];
+    private static RunWork s_runWork = new(TimeProvider.System);
 
     // Set only while folders are monitored, since no other command has a queue.
     private static Func<int>? s_pendingFolders;
 
-    // The current file's size, set in the file's flow so OpStarted and OpCompleted can weight by it.
+    // The current file's size, set in the file's flow so StartOperation can weight by it.
     private static readonly AsyncLocal<long> s_currentFileSize = new();
 
     // Each State flag (minus None) with its tag, pre-built once so RecordStates allocates nothing per file.
@@ -134,42 +126,40 @@ internal static class Metrics
         );
         _ = s_meter.CreateObservableGauge(
             "plexcleaner.work.total",
-            () => Interlocked.Read(ref s_runWorkTotal),
+            () => Volatile.Read(ref s_runWork).BytesTotal,
             unit: "By",
             description: "Operation work discovered, file size added per heavy operation, grows as the path unfolds"
         );
         _ = s_meter.CreateObservableGauge(
             "plexcleaner.work.completed",
-            () => Interlocked.Read(ref s_runWorkCompleted),
+            () => Volatile.Read(ref s_runWork).BytesCompleted,
             unit: "By",
             description: "Operation work finished, file size added per completed heavy operation"
         );
         _ = s_meter.CreateObservableGauge(
             "plexcleaner.progress.ratio",
             () => Measure(ComputeProgress()),
-            description: "Operation-weighted overall progress [0..1]"
+            description: "Time spent on heavy operations over their estimated total time [0..1]"
         );
         _ = s_meter.CreateObservableGauge(
             "plexcleaner.eta.seconds",
             () => Measure(ComputeEtaSeconds()),
             unit: "s",
-            description: "Estimated time remaining"
+            description: "Estimated time until the running heavy operations finish"
         );
     }
 
-    // Reset the run-scoped gauges and ETA clock, called once per ProcessFilesAsync run.
-    internal static void BeginRun(long totalFiles, long totalBytes)
+    // Reset the run-scoped gauges, called once per ProcessFilesAsync run.
+    internal static void BeginRun(
+        long totalFiles,
+        long totalBytes,
+        TimeProvider? timeProvider = null
+    )
     {
         _ = Interlocked.Exchange(ref s_runFilesTotal, totalFiles);
         _ = Interlocked.Exchange(ref s_runBytesTotal, totalBytes);
-        _ = Interlocked.Exchange(ref s_runWorkTotal, 0);
-        _ = Interlocked.Exchange(ref s_runWorkCompleted, 0);
         _ = Interlocked.Exchange(ref s_runInflight, 0);
-        for (int i = 0; i < s_runOperations.Length; i++)
-        {
-            _ = Interlocked.Exchange(ref s_runOperations[i], 0);
-        }
-        _ = Interlocked.Exchange(ref s_runStartTimestamp, Stopwatch.GetTimestamp());
+        Volatile.Write(ref s_runWork, new RunWork(timeProvider ?? TimeProvider.System));
     }
 
     internal static void FileStarted(long sizeBytes)
@@ -184,26 +174,9 @@ internal static class Metrics
         _ = Interlocked.Decrement(ref s_runInflight);
     }
 
-    // A heavy full-file operation started, count the current file's size as work to do.
-    internal static void OpStarted(Operation operation)
-    {
-        _ = Interlocked.Increment(ref s_runOperations[(int)operation]);
-        _ = Interlocked.Add(ref s_runWorkTotal, s_currentFileSize.Value);
-    }
-
-    // The heavy operation finished, count the same size as work done.
-    internal static void OpCompleted(Operation operation)
-    {
-        _ = Interlocked.Decrement(ref s_runOperations[(int)operation]);
-        _ = Interlocked.Add(ref s_runWorkCompleted, s_currentFileSize.Value);
-    }
-
-    // The heavy operation never ran, roll its size back out of the total so progress can still converge.
-    internal static void OpAborted(Operation operation)
-    {
-        _ = Interlocked.Decrement(ref s_runOperations[(int)operation]);
-        _ = Interlocked.Add(ref s_runWorkTotal, -s_currentFileSize.Value);
-    }
+    // A heavy full-file operation started, disposing it before Complete aborts it.
+    internal static RunningOperation StartOperation(Operation operation) =>
+        Volatile.Read(ref s_runWork).Start(operation, s_currentFileSize.Value);
 
     internal static void MonitorStarted(Func<int> pendingFolders) =>
         Volatile.Write(ref s_pendingFolders, pendingFolders);
@@ -238,38 +211,18 @@ internal static class Metrics
 
     internal static void Dispose() => s_meter.Dispose();
 
-    // Completed operation work over discovered operation work.
-    // Returns null when no work is known, since a pass with no heavy operation never moves off 0.
-    internal static double? ComputeProgress()
-    {
-        long total = Interlocked.Read(ref s_runWorkTotal);
-        if (total <= 0)
-        {
-            return null;
-        }
-        double completed = Interlocked.Read(ref s_runWorkCompleted);
-        return Math.Clamp(completed / total, 0.0, 1.0);
-    }
+    internal static double? ComputeProgress() => Volatile.Read(ref s_runWork).ComputeProgress();
 
-    // Linear extrapolation from weighted progress and elapsed time.
-    // Returns null when there is no estimate, so 0 always means no known work is left.
-    internal static double? ComputeEtaSeconds()
-    {
-        if (ComputeProgress() is not { } ratio || ratio <= 0.0)
-        {
-            return null;
-        }
-        double elapsed = Stopwatch
-            .GetElapsedTime(Interlocked.Read(ref s_runStartTimestamp))
-            .TotalSeconds;
-        double eta = elapsed * (1.0 - ratio) / ratio;
-        return double.IsFinite(eta) ? eta : null;
-    }
+    internal static double? ComputeEtaSeconds() =>
+        Volatile
+            .Read(ref s_runWork)
+            .ComputeEtaSeconds(filesInflight: Interlocked.Read(ref s_runInflight) > 0);
 
-    private static IEnumerable<Measurement<long>> MeasureOperations() =>
-        s_operationTags.Select(
-            (tag, index) => new Measurement<long>(Interlocked.Read(ref s_runOperations[index]), tag)
-        );
+    private static IEnumerable<Measurement<long>> MeasureOperations()
+    {
+        long[] running = Volatile.Read(ref s_runWork).CountRunning();
+        return s_operationTags.Select((tag, index) => new Measurement<long>(running[index], tag));
+    }
 
     private static IEnumerable<Measurement<int>> MeasurePendingFolders() =>
         Volatile.Read(ref s_pendingFolders) is { } pendingFolders
@@ -290,5 +243,187 @@ internal static class Metrics
                 yield return flag;
             }
         }
+    }
+
+    internal sealed class RunningOperation(
+        RunWork runWork,
+        Operation operation,
+        long sizeBytes,
+        long startTimestamp
+    ) : IDisposable
+    {
+        public Operation Operation => operation;
+        public long SizeBytes => sizeBytes;
+        public long StartTimestamp => startTimestamp;
+
+        // A run that failed or did less than the usual work of its kind must not measure the rate.
+        public void Complete(bool measuresRate) => runWork.Complete(this, measuresRate);
+
+        public void Dispose() => runWork.Abort(this);
+    }
+
+    // The heavy operations of one run, so an operation that outlives its run cannot change the next one.
+    internal sealed class RunWork(TimeProvider timeProvider)
+    {
+        // A running operation past its estimate stays at this share of a growing one.
+        private const double MaximumCredit = 0.95;
+
+        // Less measured time than this says more about how fast a tool starts than about its rate.
+        private const double MinimumSampleSeconds = 1.0;
+
+        private readonly Lock _lock = new();
+        private readonly HashSet<RunningOperation> _running = [];
+        private readonly (long Bytes, double Seconds)[] _samples = new (long, double)[
+            Enum.GetValues<Operation>().Length
+        ];
+        private double _finishedSeconds;
+        private long _bytesTotal;
+        private long _bytesCompleted;
+
+        public long BytesTotal
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _bytesTotal;
+                }
+            }
+        }
+
+        public long BytesCompleted
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _bytesCompleted;
+                }
+            }
+        }
+
+        public RunningOperation Start(Operation operation, long sizeBytes)
+        {
+            RunningOperation running = new(this, operation, sizeBytes, timeProvider.GetTimestamp());
+            lock (_lock)
+            {
+                _ = _running.Add(running);
+                _bytesTotal += sizeBytes;
+            }
+            return running;
+        }
+
+        public void Complete(RunningOperation running, bool measuresRate)
+        {
+            lock (_lock)
+            {
+                if (!_running.Remove(running))
+                {
+                    return;
+                }
+                double seconds = GetElapsedSeconds(running);
+                _finishedSeconds += seconds;
+                _bytesCompleted += running.SizeBytes;
+                if (measuresRate && running.SizeBytes > 0)
+                {
+                    ref (long Bytes, double Seconds) sample = ref _samples[(int)running.Operation];
+                    sample.Bytes += running.SizeBytes;
+                    sample.Seconds += seconds;
+                }
+            }
+        }
+
+        // Does nothing for an operation that completed.
+        public void Abort(RunningOperation running)
+        {
+            lock (_lock)
+            {
+                if (_running.Remove(running))
+                {
+                    _bytesTotal -= running.SizeBytes;
+                }
+            }
+        }
+
+        public long[] CountRunning()
+        {
+            long[] counts = new long[_samples.Length];
+            lock (_lock)
+            {
+                foreach (RunningOperation running in _running)
+                {
+                    counts[(int)running.Operation]++;
+                }
+            }
+            return counts;
+        }
+
+        // Returns null when no work is known, since a pass with no heavy operation never moves off 0.
+        public double? ComputeProgress()
+        {
+            lock (_lock)
+            {
+                double completed = _finishedSeconds;
+                double total = _finishedSeconds;
+                foreach (RunningOperation running in _running)
+                {
+                    (double elapsed, double estimate) = Estimate(running);
+                    completed += elapsed;
+                    total += estimate;
+                }
+                return total > 0.0 ? completed / total : null;
+            }
+        }
+
+        // Every started operation that has not finished runs now, so the longest one left ends the known work.
+        // Returns null between two operations of a file, so 0 always means no file is being processed.
+        public double? ComputeEtaSeconds(bool filesInflight)
+        {
+            lock (_lock)
+            {
+                return _running.Count > 0 ? _running.Max(GetRemainingSeconds)
+                    : !filesInflight && _finishedSeconds > 0.0 ? 0.0
+                    : null;
+            }
+        }
+
+        private (double Elapsed, double Estimate) Estimate(RunningOperation running)
+        {
+            double elapsed = GetElapsedSeconds(running);
+            return (
+                elapsed,
+                Math.Max(running.SizeBytes / GetRate(running.Operation), elapsed / MaximumCredit)
+            );
+        }
+
+        private double GetRemainingSeconds(RunningOperation running)
+        {
+            (double elapsed, double estimate) = Estimate(running);
+            return estimate - elapsed;
+        }
+
+        private double GetElapsedSeconds(RunningOperation running) =>
+            timeProvider.GetElapsedTime(running.StartTimestamp).TotalSeconds;
+
+        private double GetRate(Operation operation)
+        {
+            (long bytes, double seconds) = _samples[(int)operation];
+            return seconds >= MinimumSampleSeconds
+                ? bytes / seconds
+                : GetDefaultBytesPerSecond(operation);
+        }
+
+        // Used only until an operation of the kind has finished in this run.
+        private static double GetDefaultBytesPerSecond(Operation operation) =>
+            operation switch
+            {
+                Operation.CaptionScan => 3_200_000,
+                Operation.BitrateScan => 100_000_000,
+                Operation.InterlaceScan => 17_000_000,
+                Operation.Verify => 20_000_000,
+                Operation.ReEncode => 1_700_000,
+                Operation.DeInterlace => 1_700_000,
+                _ => throw new NotImplementedException(),
+            };
     }
 }

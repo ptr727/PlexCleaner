@@ -492,11 +492,12 @@ internal abstract partial class MediaTool
         VerifyClassifier.Accumulator classifier,
         CancellationToken killToken,
         CancellationToken stopToken,
+        bool measuresRate = false,
         [CallerMemberName] string operation = ""
     )
     {
         VerifyResult failure = classifier.Failure;
-        Metrics.OpStarted(Metrics.Operation.Verify);
+        using Metrics.RunningOperation running = Metrics.StartOperation(Metrics.Operation.Verify);
         if (
             await ExecuteStreamStdErrAsync(
                 command,
@@ -509,10 +510,9 @@ internal abstract partial class MediaTool
         )
         {
             // Process could not run
-            Metrics.OpAborted(Metrics.Operation.Verify);
             return VerifyResult.ToolError;
         }
-        Metrics.OpCompleted(Metrics.Operation.Verify);
+        running.Complete(exitCode == 0 && measuresRate);
 
         bool signal = EndedBySignal(exitCode);
         if (signal)

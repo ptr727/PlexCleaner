@@ -130,6 +130,8 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - **`threads.active` is now `threads.configured`.** It always reported the configured thread count. Update anything that reads the old name.
     - `eta.seconds` has no value until an estimate exists. It read 0 before, as if no time was left.
     - `progress.ratio` has no value until a heavy operation starts. A pass that needed none read 0 to the end before.
+    - `progress.ratio` weights operations by estimated time. It used the file size before, so an hour of re-encoding counted no more than a short verify of the same file.
+    - `eta.seconds` is the time left for the operations that run now. It does not cover files that wait or later steps of a file.
     - `operations.inflight` is a new gauge. It counts the heavy operations running now, by kind, such as a caption scan or a verify.
     - `monitor.folders.pending` is a new gauge. In `monitor` mode it counts the changed folders that wait to be processed.
     - The documented Docker command is `docker exec -it "<container>" counters`. Without `-it` it showed no metrics and left a session behind that blocked the next reader. The wrapper now refuses to start the live monitor without a terminal, and prints the commands to use.

@@ -167,7 +167,9 @@ internal partial class FfProbe
                 .Build();
 
             // Execute command
-            Metrics.OpStarted(Metrics.Operation.CaptionScan);
+            using Metrics.RunningOperation running = Metrics.StartOperation(
+                Metrics.Operation.CaptionScan
+            );
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
                 false,
@@ -177,10 +179,9 @@ internal partial class FfProbe
             );
             if (result == null)
             {
-                Metrics.OpAborted(Metrics.Operation.CaptionScan);
                 return null;
             }
-            Metrics.OpCompleted(Metrics.Operation.CaptionScan);
+            running.Complete(result.ExitCode == 0);
             if (result.ExitCode != 0)
             {
                 _ = LogFailedResult(result, fileName, stopToken);
@@ -221,7 +222,9 @@ internal partial class FfProbe
                 .Build();
 
             // Get packet list
-            Metrics.OpStarted(Metrics.Operation.BitrateScan);
+            using Metrics.RunningOperation running = Metrics.StartOperation(
+                Metrics.Operation.BitrateScan
+            );
             (bool got, string error) = await GetPacketsAsync(
                 command,
                 packet => Task.FromResult(packetFunc(packet)),
@@ -232,11 +235,7 @@ internal partial class FfProbe
             // Count completion when it ran (exit 0 or stderr output), not on cancellation or a failure to start.
             if (got || !string.IsNullOrEmpty(error))
             {
-                Metrics.OpCompleted(Metrics.Operation.BitrateScan);
-            }
-            else
-            {
-                Metrics.OpAborted(Metrics.Operation.BitrateScan);
+                running.Complete(got);
             }
             if (!got)
             {
