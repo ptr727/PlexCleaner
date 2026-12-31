@@ -924,7 +924,7 @@ PlexCleaner publishes always-on runtime metrics via `System.Diagnostics.Metrics`
 
 The ratio covers only the operations that have started, so it can move back when a new one starts. It can also move back when one takes longer than expected. It is not shown until the first one starts, so a pass that needs none shows no progress.
 
-`eta.seconds` is a rough estimate of the time left for the heavy operations that run now. It does not cover files that wait or a later step of the same file. So in a large library the whole run takes far longer than this value. The value is not shown while a file is processed and no heavy operation runs, such as during a remux. It is 0 when no file is being processed and the known work is done.
+`eta.seconds` is a rough estimate of the time left for the heavy operations that run now. It does not cover files that wait or a later step of the same file. So in a large library the whole run takes far longer than this value. The value is not shown while a file is processed and no heavy operation runs, such as during a remux. It is also not shown while the operation with the most time left takes longer than expected, since its end cannot be estimated then. It is 0 when no file is being processed and the known work is done.
 
 `work.total` is the file size added for each heavy operation that started, and `work.completed` is the same for each one that finished.
 

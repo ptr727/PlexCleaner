@@ -272,16 +272,15 @@ public class MetricsTests
     }
 
     [Theory]
-    [InlineData(50, 0.5, 50)]
-    [InlineData(95, 0.95, 5)]
-    [InlineData(100, 0.95, 100 / 19.0)]
-    [InlineData(200, 0.95, 200 / 19.0)]
-    [InlineData(1000, 0.95, 1000 / 19.0)]
-    [InlineData(3600, 0.95, 3600 / 19.0)]
-    public void OperationPastItsEstimate_NeverReachesFullCredit(
+    [InlineData(50, 0.5, 50.0)]
+    [InlineData(94, 0.94, 6.0)]
+    [InlineData(95, 0.95, null)]
+    [InlineData(100, 0.95, null)]
+    [InlineData(3600, 0.95, null)]
+    public void OverdueOperation_NeverReachesFullCreditAndGivesNoEta(
         int seconds,
         double ratio,
-        double eta
+        double? eta
     )
     {
         // The default verify rate estimates 100 seconds
@@ -322,6 +321,38 @@ public class MetricsTests
             17_000_000_000
         );
         _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(1000.0, 1e-9);
+    }
+
+    [Fact]
+    public void OperationsOverdueTogether_GiveNoEtaUntilALongerOneStarts()
+    {
+        // Measures 100 seconds for 2 GB
+        ManualClock clock = BeginRun();
+        using Metrics.RunningOperation fast = Start(Metrics.Operation.Verify, 2_000_000_000);
+        clock.Advance(100);
+        fast.Complete(true);
+
+        using Metrics.RunningOperation first = Start(Metrics.Operation.Verify, 2_000_000_000);
+        using Metrics.RunningOperation second = Start(Metrics.Operation.Verify, 2_000_000_000);
+        clock.Advance(50);
+        _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(50.0, 1e-9);
+
+        clock.Advance(330);
+        _ = Metrics.ComputeEtaSeconds().Should().BeNull();
+
+        using Metrics.RunningOperation next = Start(Metrics.Operation.Verify, 2_000_000_000);
+        _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(400.0, 1e-9);
+    }
+
+    [Fact]
+    public void OnlyAnOperationOfUnknownSize_GivesNoEta()
+    {
+        ManualClock clock = BeginRun();
+        using Metrics.RunningOperation unknown = Start(Metrics.Operation.Verify, 0);
+        _ = Metrics.ComputeEtaSeconds().Should().BeNull();
+
+        clock.Advance(40);
+        _ = Metrics.ComputeEtaSeconds().Should().BeNull();
     }
 
     [Fact]
