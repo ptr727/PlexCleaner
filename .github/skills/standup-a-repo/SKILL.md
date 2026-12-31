@@ -2,11 +2,11 @@
 name: standup-a-repo
 description: >-
   Drives STANDUP.md's procedure for taking a ptr727/ProjectTemplate fleet repo from nothing (or a
-  partial state) to operational against the fleet ground truth, run from a hub checkout for a
+  partial state) to conformant against the fleet ground truth, run from a hub checkout for a
   named target repo the maintainer is standing up. Use this whenever asked to stand up, create,
   bootstrap, or onboard a new fleet repo, or to onboard a new repo type. Needs a hub checkout and
   a target repo, new or partially started, to mean anything, so it does not usefully trigger
-  inside an already-operational downstream repo's own session with no hub checkout present, that
+  inside an already-conformant downstream repo's own session with no hub checkout present, that
   case is resync-a-repo for drift or check-this-repo for a self-check instead. Triggers
   even when the request sounds like "just copy the template over" or "spin up a quick repo,"
   because skipping the ordered signing, branch, and instruction-set steps below is exactly how a
@@ -115,8 +115,8 @@ maintainer can supply what section 0A lists.
    before a ruleset binds it. The `<feature-checkout>` is the top level of the target repository's
    checkout holding the standup's feature branch. There `apply` also writes the agent policy
    files, `.github/agent-policy.json`, `.coderabbit.yaml`, and `.pr_agent.toml`. It never commits
-   them, so commit them to the standup pull request by explicit path and push. Where the repo is public, the first public-interaction limit follows
-   `STANDUP.md` section 4's pilot-first rule. Then run the same command's `check` subcommand. A
+   them, so commit them to the standup pull request by explicit path and push. On a public
+   repository, `apply` also sets the interaction limit. Then run the same command's `check` subcommand. A
    non-zero exit there is reported drift or an incomplete check, and the second does not
    establish drift for what it left unchecked. Its causes include `uv` missing on the host, a
    transport error, and a file reported unreadable rather than missing. Resolve the cause and

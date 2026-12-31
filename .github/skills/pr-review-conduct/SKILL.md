@@ -75,8 +75,9 @@ Closing it is the maintainer's call.
    polling threads alone reports a clean pass while they stand. The same holds for CodeRabbit's
    own findings outside any thread, `cr_outside_diff` in `pr_review.py`'s digest. Those are
    CodeRabbit's "outside diff range" comments and the entries under its `Architecture Findings`,
-   `Outside the diff`, and `Additional findings` headings. They also include CodeRabbit's group
-   badged `Additional comments` under its `Inline Comments` heading. Qodo's findings
+   `Outside the diff`, and `Additional findings` headings. They also include each finding under
+   its `Inline Comments` heading that no thread carries, as in a group badged
+   `Additional comments` or `Nitpick`. Qodo's findings
    (`qodo_open`) are counted from its findings comment, whether or not a thread exists for one.
    None of these CodeRabbit findings opens a `reviewThreads` entry, and a Qodo one counts until
    Qodo badges it. So
@@ -90,9 +91,10 @@ Closing it is the maintainer's call.
    reading the finding, spot-verify against `gh pr diff` rather than trusting it outright.
    That badge is the only thing that closes a Qodo finding on Qodo's side, and `qodo_open`
    counts the findings without it. Resolving a thread Qodo opened for the finding, or answering
-   it in the conversation, adds no badge. Qodo marks a fixed finding `Resolved` itself. Whether
-   it marks a disproved one `Dismissed` when asked has not been measured. So answer a disproved
-   one with a comment that mentions the Qodo login the digest's remedy line names. It asks Qodo
+   it in the conversation, adds no badge. Qodo marks a fixed finding `Resolved` itself. It can
+   refuse to mark a disproved one `Dismissed`, as when its own list of the pull request's findings
+   is still empty. Answer a disproved one with a comment that mentions the Qodo login the digest's
+   remedy line names. It asks Qodo
    to dismiss that finding by its title and file location, with the reason, since Qodo cannot
    map the finding's number.
    Posted as the `--ack` comment "Answering a suppressed finding" states, the one write also
@@ -334,7 +336,7 @@ bullet calls identifying data.
    - A finding that committed text holds observed data takes the route `GOVERNANCE.md`
      "Representative Data in Agent-Authored Text" sets, and the first case that fits decides.
      Sweep for its siblings as outcome 1 does, since a reviewer samples, and give each one the
-     route its own case sets. Read the visibility live. Data no pushed commit holds is removed from the unpushed commits
+     route its own case sets. Read the visibility of the repository holding the data live. Data no pushed commit holds is removed from the unpushed commits
      before the push, and needs no record. A spent edit budget does not end that case, since the
      push waits on it. Two kinds are escalated per "Escalate to the maintainer when", and their
      threads stay open. One is data in a public repository's pushed history, the hub's included.

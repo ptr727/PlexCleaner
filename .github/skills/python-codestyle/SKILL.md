@@ -66,7 +66,8 @@ declaration, and versioning.
 **Type checking targets strongly typed, deterministic code.** Each checker CI runs is strict over
 all live first-party code, tests included, in both profiles. pyright does that with
 `typeCheckingMode = "strict"`, and mypy with `strict = true`. The tests are in pyright's
-`include`, where it is set, and in mypy's `files`. pyright is the default in a build-profile directory, and mypy is the
+`include`, where it is set, and in mypy's `files`, `packages`, or `modules`.
+pyright is the default in a build-profile directory, and mypy is the
 checker in a lint-only one. A build-profile repo may instead run mypy in CI and keep pyright
 editor-only via Pylance, per the mypy paragraph below. Existing code that fails is drift or a
 defect by the existing grading until its tracked issue is done, which may take several pull
@@ -361,6 +362,16 @@ A command-line script is one a person or an agent runs by name. A hook its host 
 - **Every command-line script answers `--help` and `-h`** with the same text on stdout, then exits 0, changing nothing. That text opens on a usage line naming the script. An agent learns a script's interface by asking it, so a script that reads `--help` as an input acts in a way nobody predicted. A PowerShell script declaring its own parameters answers `-Help` and `-h` instead, from a `-Help` switch carrying an `h` alias. That form follows PowerShell's own parameter convention, so such a script owes no answer to a literal `--help`. A wrapper that forwards its arguments to another script answers whatever that script answers.
 - **An argument the script does not recognize is refused**, with a non-zero exit before any read or write. The refusal names it as an unknown or unrecognized option, argument, flag, or parameter, and PowerShell's own refusal of a parameter it cannot bind counts. That refusal comes from the binder only in an advanced script, one carrying `[CmdletBinding()]` or a `[Parameter()]` attribute. Without either, a plain `param()` block binds an unknown parameter into `$args` and runs on. Such a script refuses a non-empty `$args` itself, before any work. So a PowerShell script declaring its own parameters refuses a literal `--help` like any other unrecognized argument. A script with a parameter taking the remaining arguments refuses a dash-prefixed leftover itself. An unrecognized first argument is never taken as a default mode or as a target.
 - **A shell script that gives a refused argument an exit status of its own uses 64, `EX_USAGE` from `sysexits.h`, and reserves it.** A caller can then tell a refusal, which changed nothing, from a run that started and failed, without reading the message. Every refusal exits through one function that exits 64. Under `set -e` a failed command's own status becomes the script's, so an `EXIT` trap turns any other exit carrying 64 into 1. A program the script `exec`s replaces that trap. So the script `exec`s only a program whose own 64, if it exits 64 at all, means a refused argument. An argument the script passes on, which that program refuses, keeps the program's status. The script's `--help` names the status, so a caller reads it as a contract.
+
+<!-- /include -->
+
+## Temporary Files
+
+<!-- include: CODESTYLE.md > Temporary Files -->
+
+- **Code removes each temporary file and directory it makes once it is done with it, on success and on failure.** It never leaves that to background cleanup, a reboot, or the operating system.
+- **The removal runs on every way out.** The usual form is a `with tempfile.TemporaryDirectory()` block in Python, the `EXIT` trap in a shell script, and `try`/`finally` in .NET and PowerShell. `CODESTYLE.md` "Interrupts" covers a stop by signal.
+- **A killed process and output kept on purpose are the exceptions.** A killed process cannot clean up. Output kept on purpose is, for example, a failed test's files or a path the program reports to its user.
 
 <!-- /include -->
 

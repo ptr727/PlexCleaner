@@ -29,6 +29,7 @@ After `git fetch origin develop`, `git merge-base --is-ancestor "<tip>" refs/rem
 Where both hold, the worktree and local branch are removed by hand, since `cleanup` needs a merged pull request to read.
 The removal is `git worktree remove "<exact-path>"`, then `git update-ref -d "refs/heads/<exact-branch>" "<tip>"`.
 That delete refuses only where the branch has moved off the tip the is-ancestor check judged, so it discards nothing that check did not clear.
+Spell `<exact-path>` out from the filesystem root, as `git worktree list` prints it.
 `git branch -d` would not agree with that check, since it judges a branch with no upstream against `HEAD`, and the fetch does not advance local develop.
 Where `git config --get-regexp '^branch\.<exact-branch>\.'` prints anything, `git config --remove-section "branch.<exact-branch>"` then removes the tracking `git branch -d` would have removed.
 A refusal stops the group for the maintainer per "Raising a Blocked Question".

@@ -127,19 +127,28 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    promotion in step 6. `wait` sends each request the repository's review policy asks for, so
    the drive never asks whether a reviewer starts on its own.
 4. Run this step's merge and post-merge `cleanup` only on the go-ahead "What Invoking This Skill
-   Authorizes" states. Before each `merge` run, read whether a develop -> main promotion is open,
-   with `gh pr list --repo "<owner>/<repo>" --base main --head develop --state open --json number --jq '.[].number'`.
+   Authorizes" states. Before each `merge` run, read whether a promotion into `main` is open, with
+   `uv run --no-project --script scripts/pr_review.py merge "<number>" --repo "<owner>/<repo>" --open-promotions`,
+   which merges nothing. It names each open promotion, one headed on `develop` and a
+   conflicted-promotion cut alike, or prints `promotion=none`.
    A read that fails stops the merge and is reported, never taken as none open.
-   The merge moves such a promotion's head, which restarts its review and makes a ready report
-   on it stale. Where this drive or the seat that dispatched it already drives that promotion,
+   What the merge does depends on the kind the line names:
+
+   - **Headed on `develop`:** the merge moves its head, which restarts its review and makes a ready
+     report on it stale.
+   - **A cut:** its head stays, and the cut goes stale. It lacks the change, so a statement in its
+     body that its tree equals `develop`'s is now false. Carrying the change takes another merge of
+     `develop` into it, per step 7, and a review of that head.
+
+   Where this drive or the seat that dispatched it already drives that promotion,
    merge as usual. Otherwise, where this seat knows the session driving it and can exchange
    messages with it directly, ask that session whether to merge now or hold. A comment on a pull
    request or an issue is not such a channel. Wait for its answer for at most 30 minutes, the bound
    of the checks watch below. Merge only on "merge now". That answer stands for a rerun while the
    same promotion is open. Any other answer, or none, ends the drive at the ready feature PR. Report
    it as held behind that promotion, naming its number and whether the session answered. Where no
-   driving session is both known and reachable, merge as usual. Then say in the merge report that
-   the promotion's head moved, naming its number.
+   driving session is both known and reachable, merge as usual. Then name the
+   promotion in the merge report, saying that its head moved or that the cut went stale.
    Merges into one branch go one at a time. Run `status` on the pull request immediately before
    each `merge`, and where this seat holds several, after the previous merge into that branch.
    Each pull request's checks ran against the branch as it stood at that pull request's last push.
@@ -178,8 +187,8 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    `qodo_open` owes, rather than a blocked merge for the maintainer. It squash-merges only an open pull request into `develop`, headed in
    that same repository on a branch that is not permanent. The merge is pinned to the head the gate
    read and confirmed by reading it back.
-   Every run ends on one `next=` line, and the drive follows it rather than reading each status
-   line's route here. The hub's `scripts/README.md` "`pr_merge.py`" gives each route in full.
+   Every run that may merge ends on one `next=` line, and the drive follows it rather than reading
+   each status line's route here. The hub's `scripts/README.md` "`pr_merge.py`" gives each route in full.
 
    - `next=done` is merged and cleaned up.
    - `next=cleanup` is a merge that landed with its cleanup still owed. Give its open findings the
@@ -256,18 +265,23 @@ this skill exists to prevent. So is forgetting to loop back to the promotion PR 
    lands from a conflicted-promotion cut instead. That skill's
    `references/branch-protection-and-promotion.md` states the cut, its label and closing-set carry,
    and its tree-equality check.
+   In an operational repository the prose gate's comment rule runs on the promotion too, since a
+   direct commit to `develop` gets its first review there. So each code or config comment line its
+   range adds is judged there, per `comment-and-doc-style`.
 6. Drive its review loop the same way. A finding that needs a code change never gets pushed to
    the promotion PR directly, since its head is develop. So land the fix as a fresh pass through
    steps 1 to 4 in its own worktree and branch. Then return here.
    The promotion's head can read `coverage=none` where a Copilot round covers it and none
    covering it carries a file table. It reads so too where the newest one's table names only some
-   changed files, or notes a row as possibly not reviewed. Then run the local strict review at the `frontier` tier from a clean checkout
-   of that head, `main...develop`. Its target is `main` in every command that
-   skill runs, the `status` and `record` calls included. Then run `pr_review.py attest` from that
-   checkout on the promotion pull request. Merge Gate item 2 in
+   changed files, or notes a row as possibly not reviewed. First check that head against
+   `pr-review-conduct` `references/coverage.md` "A Promotion With No Coverage". Where that case
+   holds, it satisfies Merge Gate item 2 and no local pass is owed. Otherwise run the local strict
+   review at the `frontier` tier from a clean checkout of that head, `main...develop`. Its target is
+   `main` in every command that skill runs, the `status` and `record` calls included. Then run
+   `pr_review.py attest` from that checkout on the promotion pull request. Merge Gate item 2 in
    pr-review-conduct then reads `coverage=local`, on the further terms that skill's
-   `references/coverage.md` states. Each new
-   head owes its own pass and attestation.
+   `references/coverage.md` states. Each new head is checked the same way, and one that needs the
+   pass owes its own pass and attestation.
 7. The fix landing on develop updates the promotion PR's diff and head SHA on its own. A cut's
    head does not move with develop, so merge each fix into the cut as `branching-and-release-model`'s
    `references/branch-protection-and-promotion.md` states. Re-request a review on the new head and
@@ -340,7 +354,7 @@ bullet calls identifying data.
    - A finding that committed text holds observed data takes the route `GOVERNANCE.md`
      "Representative Data in Agent-Authored Text" sets, and the first case that fits decides.
      Sweep for its siblings as outcome 1 does, since a reviewer samples, and give each one the
-     route its own case sets. Read the visibility live. Data no pushed commit holds is removed from the unpushed commits
+     route its own case sets. Read the visibility of the repository holding the data live. Data no pushed commit holds is removed from the unpushed commits
      before the push, and needs no record. A spent edit budget does not end that case, since the
      push waits on it. Two kinds are escalated per "Escalate to the maintainer when", and their
      threads stay open. One is data in a public repository's pushed history, the hub's included.
