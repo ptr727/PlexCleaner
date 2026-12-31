@@ -393,7 +393,7 @@ def human(n: float) -> str:
 
 
 class Attempt(TypedDict, total=False):
-    """The outcome of one cutter rung, where ``error`` is set for a rung that was never compared."""
+    """The outcome of one cutter rung, or why no rung ran."""
 
     cutter: str
     error: str
