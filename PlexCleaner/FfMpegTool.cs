@@ -252,7 +252,9 @@ internal partial class FfMpeg
                 fileName,
                 classifier,
                 killToken,
-                stopToken
+                stopToken,
+                // The other verify runs do a different amount of work for the same file size
+                measuresRate: true
             );
             return (verifyResult, classifier.Damage);
         }
@@ -492,7 +494,9 @@ internal partial class FfMpeg
                 .Build();
 
             // Execute command
-            Metrics.OpStarted(Metrics.Operation.ReEncode);
+            using Metrics.RunningOperation running = Metrics.StartOperation(
+                Metrics.Operation.ReEncode
+            );
             BufferedCommandResult? result = await ExecuteAsync(
                 command,
                 true,
@@ -502,10 +506,12 @@ internal partial class FfMpeg
             );
             if (result == null)
             {
-                Metrics.OpAborted(Metrics.Operation.ReEncode);
                 return false;
             }
-            Metrics.OpCompleted(Metrics.Operation.ReEncode);
+            // Encoding only audio is much faster
+            running.Complete(
+                result.ExitCode == 0 && selectMediaProps is not { Selected.Video.Count: 0 }
+            );
             return result.ExitCode == 0 || LogFailedResult(result, inputName, stopToken);
         }
 
@@ -744,16 +750,17 @@ internal partial class FfMpeg
                 }
                 AddSummaryLine(others, line);
             }
-            Metrics.OpStarted(Metrics.Operation.InterlaceScan);
+            using Metrics.RunningOperation running = Metrics.StartOperation(
+                Metrics.Operation.InterlaceScan
+            );
             if (
                 await ExecuteStreamStdErrAsync(command, AddLine, killToken, stopToken)
                 is not { } exitCode
             )
             {
-                Metrics.OpAborted(Metrics.Operation.InterlaceScan);
                 return (false, string.Empty, false);
             }
-            Metrics.OpCompleted(Metrics.Operation.InterlaceScan);
+            running.Complete(exitCode == 0);
             if (EndedBySignal(exitCode))
             {
                 ToolErrorScope.Record();
