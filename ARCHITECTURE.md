@@ -1156,6 +1156,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Lifetime owner: `Lifetime` is created first in `Main()`, before parsing and logger creation, so the help and version path is covered. It holds the stop token, the kill token, and the recorded reason, and its token sources are never disposed.
 - Stop requests: SIGINT, SIGTERM and SIGHUP each stop the run, and SIGQUIT is unhandled so it remains the immediate exit. A SIGHUP ignored at start, as under `nohup`, stays ignored and does not stop the run.
 - Escalation: the first stop sets `context.Cancel`, cancels the stop token, and arms the 5 second kill bound once. The second cancels the kill token. The third cancels the kill token and leaves `context.Cancel` unset, so the default action ends the process.
+- SIGHUP: outside Windows it stops as a first stop does and is not counted, so it never escalates. A closing terminal or an ending login session can send it with another signal, and the two handlers can run in either order.
 - Windows: the SIGHUP and SIGTERM handlers cancel both tokens and wait for up to 4 seconds until `Main()` signals that cleanup finished.
 - Faults: a watcher error, a watcher callback exception, and a keep-awake timer exception report a fault to the owner. The fault stops the run with exit code 1. A cancellation caught while the stop token is cancelled ends the callback quietly.
 - Unhandled exceptions: the owner records the abort, writes the exception to standard error, and cancels the stop token and then the kill token. It waits up to 3 seconds for the kill callbacks, then up to 3 seconds for the cancel task. It then flushes the log for up to 3 seconds. The runtime then aborts. The cancelled stop token makes the run treat its ended tools as stopped, so it starts no further file. A faulted unobserved task is logged as an error.
@@ -1164,7 +1165,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Token access: no static accessor exposes a token. Each action receives the kill token from the owner and the stop token from `InvokeAsync`, and passes both down as parameters.
 - Token parameters: code that only checks for a stop takes `stopToken`. Code that runs a child tool takes `killToken, stopToken`, as does every caller on the path to it.
 - Tool runs: `MediaTool.RunTool()` is the one function that starts a child tool. It passes the kill token to CliWrap as the forceful token and the stop token as the graceful one.
-- Tool stop: a stop sends the tool one signal. The kill token ends a tool still running 5 seconds after the first stop, or at once on the second stop. On Windows a console close or shutdown cancels both tokens together.
+- Tool stop: a stop sends the tool one signal. The kill token ends a tool still running 5 seconds after the first stop, or at once on the second counted stop. On Windows a console close or shutdown cancels both tokens together.
 - Tool sessions: outside Windows the child starts in a session of its own (`StartDetached`). A terminal's signal then reaches only PlexCleaner, which stops the tool once.
 - Tool lifetime: `KillOnParentExit` is set on Linux and Windows, so a tool does not outlive a killed PlexCleaner.
 - Tool outcome: when a stop was requested the tool run is cancelled. Any other signal death or non-zero exit is a tool failure that the tool class classifies.
@@ -1196,7 +1197,7 @@ Check states with `HasFlag()`, combine with `|=`. [State Flags by Step][state-fl
 - Version parsing: `VersionParsingTests.cs`
 - Wildcards: `WildcardTests.cs`
 - File name escaping in tool arguments: `ToolFileNameTests.cs`
-- Signals: `SignalTests.cs` signals the built app mid-run, with a shell script as the child tool, run on Linux only. A hung script holds the run at the first tool check, before any media file is opened, or in the middle of a remux. The unhandled exception tests load `StartupHook.cs` into the app to throw at either point, and during a slow kill. `RegressionTests/integration-test.sh` ends the app as PID 1 with SIGTERM in the image.
+- Signals: `SignalTests.cs` signals the built app mid-run, with a shell script as the child tool, run on Linux only. A hung script holds the run at the first tool check, before any media file is opened, or in the middle of a remux. Other tests send SIGHUP with other stops to a tool that waits to finish its stop, and check whether the tool was ended. The unhandled exception tests load `StartupHook.cs` into the app to throw at either point, and during a slow kill. `RegressionTests/integration-test.sh` ends the app as PID 1 with SIGTERM in the image.
 - Persistent state writes: `PersistentFileTests.cs`
 - Exit decision: `LifetimeExitDecisionTests.cs`
 

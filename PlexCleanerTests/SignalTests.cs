@@ -64,6 +64,7 @@ public sealed partial class SignalTests : IDisposable
     [InlineData(SigTerm, false)]
     [InlineData(SigTerm, true)]
     [InlineData(SigHup, false)]
+    [InlineData(SigHup, true)]
     public void App_Signaled_Alone_Dies_By_The_Signal_And_Holds_Nothing(
         int signal,
         bool toolIgnoresStop
@@ -81,12 +82,7 @@ public sealed partial class SignalTests : IDisposable
         WaitForRunnerExit();
 
         string log = output.ToString();
-        string signalName = signal switch
-        {
-            SigHup => "SIGHUP",
-            SigInt => "SIGINT",
-            _ => "SIGTERM",
-        };
+        string signalName = SignalName(signal);
         _ = log.Should().Contain($"Operation interrupted : {signalName}");
         _ = log.Should().Contain($"Exit Code : {128 + signal}");
         _ = log.Should().Contain($"status={128 + signal}");
@@ -100,6 +96,60 @@ public sealed partial class SignalTests : IDisposable
         {
             _ = File.ReadAllText(Path.Combine(_directory, "signals")).Should().NotBeEmpty();
         }
+    }
+
+    [Theory]
+    [InlineData(SigHup, SigHup)]
+    [InlineData(SigHup, SigInt)]
+    [InlineData(SigHup, SigTerm)]
+    [InlineData(SigInt, SigHup)]
+    [InlineData(SigTerm, SigHup)]
+    public void App_Signaled_With_A_Sighup_Lets_The_Tool_Finish_Its_Stop(int first, int second)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
+        PrepareHeldStopFixture();
+
+        StringBuilder output = Start(loop: false);
+        WaitForToolRunning();
+        int appPid = ReadPid("app.pid")!.Value;
+
+        SendAndWaitForLine(output, appPid, first);
+        SendAndWaitForLine(output, appPid, second);
+        File.WriteAllText(Path.Combine(_directory, "release"), string.Empty);
+        WaitForRunnerExit();
+
+        string log = output.ToString();
+        _ = log.Should().NotContain("Operation interrupted again");
+        _ = log.Should().Contain($"status={128 + first}");
+        _ = File.Exists(Path.Combine(_directory, "finished")).Should().BeTrue();
+        AssertMediaDirectoryHoldsOnlyTheMedia();
+    }
+
+    [Theory]
+    [InlineData(SigInt)]
+    [InlineData(SigTerm)]
+    public void App_Signaled_Twice_After_A_Sighup_Ends_The_Tool(int signal)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
+        PrepareHeldStopFixture();
+
+        StringBuilder output = Start(loop: false);
+        WaitForToolRunning();
+        int appPid = ReadPid("app.pid")!.Value;
+        int toolPid = ReadPid("tool.pid")!.Value;
+
+        SendAndWaitForLine(output, appPid, SigHup);
+        SendAndWaitForLine(output, appPid, signal);
+        _ = Snapshot(output).Should().NotContain("Operation interrupted again");
+        SendAndWaitForLine(output, appPid, signal);
+        WaitForRunnerExit();
+
+        string log = output.ToString();
+        _ = log.Should().Contain($"Operation interrupted again : {SignalName(signal)}");
+        _ = log.Should().Contain($"status={128 + SigHup}");
+        WaitFor(() => !IsAlive(toolPid), "the tool to end");
+        _ = File.Exists(Path.Combine(_directory, "finished")).Should().BeFalse();
+        AssertMediaDirectoryHoldsOnlyTheMedia();
     }
 
     [Fact]
@@ -282,6 +332,43 @@ public sealed partial class SignalTests : IDisposable
                 + WaitScript(toolIgnoresStop)
         );
     }
+
+    // The tool stays in its stop until the release file exists, so a kill leaves no finished file
+    private void PrepareHeldStopFixture()
+    {
+        PlexCleaner.ConfigFileJsonSchema4.WriteDefaultsToFile(_settingsFile);
+        File.WriteAllBytes(Path.Combine(_mediaDirectory, "a.mkv"), []);
+        WriteTool(
+            "ffmpeg",
+            "trap 'while [ ! -f \"$FIXTURE/release\" ]; do sleep 0.05; done; echo > \"$FIXTURE/finished\"; exit 0' INT TERM\n"
+                + "echo $$ > \"$FIXTURE/tool.pid\"\nwhile :; do sleep 0.2; done\n"
+        );
+    }
+
+    // Waiting for the line keeps the kernel from merging two signals into one
+    private static void SendAndWaitForLine(StringBuilder output, int appPid, int signal)
+    {
+        string line = $": {SignalName(signal)}";
+        int seen = Snapshot(output).Split(line).Length;
+        _ = Kill(appPid, signal).Should().Be(0);
+        WaitFor(() => Snapshot(output).Split(line).Length > seen, $"the {SignalName(signal)} line");
+    }
+
+    private static string Snapshot(StringBuilder output)
+    {
+        lock (output)
+        {
+            return output.ToString();
+        }
+    }
+
+    private static string SignalName(int signal) =>
+        signal switch
+        {
+            SigHup => "SIGHUP",
+            SigInt => "SIGINT",
+            _ => "SIGTERM",
+        };
 
     private static string WaitScript(bool ignoresStop)
     {

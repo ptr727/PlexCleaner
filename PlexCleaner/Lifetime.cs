@@ -150,7 +150,9 @@ internal sealed partial class Lifetime
             {
                 return;
             }
-            int count = Interlocked.Increment(ref _stopCount);
+            // A SIGHUP is not counted, since it can come with another signal and in either order.
+            int count =
+                context.Signal == PosixSignal.SIGHUP ? 0 : Interlocked.Increment(ref _stopCount);
             if (count >= 3)
             {
                 Log.Warning("Operation interrupted a third time : {Signal}", context.Signal);
