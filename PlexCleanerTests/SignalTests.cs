@@ -11,6 +11,7 @@ namespace PlexCleanerTests;
 [Collection("Sequential")]
 public sealed partial class SignalTests : IDisposable
 {
+    private const int SigHup = 1;
     private const int SigInt = 2;
     private const int SigKill = 9;
     private const int SigTerm = 15;
@@ -62,6 +63,7 @@ public sealed partial class SignalTests : IDisposable
     [InlineData(SigInt, false)]
     [InlineData(SigTerm, false)]
     [InlineData(SigTerm, true)]
+    [InlineData(SigHup, false)]
     public void App_Signaled_Alone_Dies_By_The_Signal_And_Holds_Nothing(
         int signal,
         bool toolIgnoresStop
@@ -79,7 +81,12 @@ public sealed partial class SignalTests : IDisposable
         WaitForRunnerExit();
 
         string log = output.ToString();
-        string signalName = signal == SigInt ? "SIGINT" : "SIGTERM";
+        string signalName = signal switch
+        {
+            SigHup => "SIGHUP",
+            SigInt => "SIGINT",
+            _ => "SIGTERM",
+        };
         _ = log.Should().Contain($"Operation interrupted : {signalName}");
         _ = log.Should().Contain($"Exit Code : {128 + signal}");
         _ = log.Should().Contain($"status={128 + signal}");
@@ -93,6 +100,27 @@ public sealed partial class SignalTests : IDisposable
         {
             _ = File.ReadAllText(Path.Combine(_directory, "signals")).Should().NotBeEmpty();
         }
+    }
+
+    [Fact]
+    public void App_Started_With_Sighup_Ignored_Runs_On_After_A_Sighup()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The test needs Linux signals and setsid");
+        PrepareFixture(toolIgnoresStop: false);
+
+        StringBuilder output = Start(loop: false, ignoreHangup: true);
+        WaitForToolRunning();
+        int appPid = ReadPid("app.pid")!.Value;
+
+        _ = Kill(appPid, SigHup).Should().Be(0);
+        _ = _runner!.WaitForExit(TimeSpan.FromSeconds(2)).Should().BeFalse("SIGHUP is ignored");
+        _ = Kill(appPid, SigTerm).Should().Be(0);
+        WaitForRunnerExit();
+
+        string log = output.ToString();
+        _ = log.Should().NotContain("SIGHUP");
+        _ = log.Should().Contain("Operation interrupted : SIGTERM");
+        _ = log.Should().Contain($"status={128 + SigTerm}");
     }
 
     [Fact]
@@ -276,7 +304,12 @@ public sealed partial class SignalTests : IDisposable
         }
     }
 
-    private StringBuilder Start(bool loop, string? hook = null, string[]? mediaFiles = null)
+    private StringBuilder Start(
+        bool loop,
+        string? hook = null,
+        string[]? mediaFiles = null,
+        bool ignoreHangup = false
+    )
     {
         string dotnet = Path.GetFullPath(
             Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet")
@@ -284,9 +317,12 @@ public sealed partial class SignalTests : IDisposable
         string app = Path.Combine(AppContext.BaseDirectory, "PlexCleaner.dll");
 
         string recorder = "sh -c 'echo $$ > \"$FIXTURE/app$1.pid\"; shift; exec \"$@\"' sh";
+        string signals = ignoreHangup
+            ? "--default-signal=INT,QUIT --ignore-signal=HUP"
+            : "--default-signal=INT,QUIT,HUP";
         string script = loop
-            ? $"for i in 1 2; do {recorder} $i env --default-signal=INT,QUIT \"$@\"; echo \"iteration-$i status=$?\"; done; echo loop-completed"
-            : $"{recorder} \"\" env --default-signal=INT,QUIT \"$@\"; echo \"status=$?\"";
+            ? $"for i in 1 2; do {recorder} $i env {signals} \"$@\"; echo \"iteration-$i status=$?\"; done; echo loop-completed"
+            : $"{recorder} \"\" env {signals} \"$@\"; echo \"status=$?\"";
         if (hook is not null)
         {
             // The abort is expected, so it leaves no core dump behind
