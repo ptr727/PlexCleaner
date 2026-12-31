@@ -922,7 +922,7 @@ PlexCleaner publishes always-on runtime metrics via `System.Diagnostics.Metrics`
 
 `progress.ratio` is the time spent on heavy operations divided by their estimated total time. A heavy operation reads the whole file: a closed-caption or interlace scan, a bitrate analysis, a re-encode, a deinterlace, or a verify. The estimate is the file size divided by a speed for that kind of operation. The speed starts at a default and is then measured from the operations that finish in the same run. An operation that runs longer than its estimate counts as at most 95% done. It also lowers the speed used for the others of its kind while it runs. With `--quickscan` or `--testsnippets` the tools read only a part of a file, so the estimates are far less accurate.
 
-The ratio covers only the operations that have started, so it can move back when a new one starts. It is not shown until the first one starts, so a pass that needs none shows no progress.
+The ratio covers only the operations that have started, so it can move back when a new one starts. It can also move back when one runs longer than its estimate. It is not shown until the first one starts, so a pass that needs none shows no progress.
 
 `eta.seconds` is a rough estimate of the time left for the heavy operations that run now. It does not cover files that wait or a later step of the same file. So in a large library the whole run takes far longer than this value. The value is not shown while a file is processed and no heavy operation runs, such as during a remux. It is 0 when no file is being processed and the known work is done.
 
