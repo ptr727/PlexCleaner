@@ -110,7 +110,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - A folder that another program removes before the empty folder cleanup reaches it is not an error. The cleanup logged a stack trace and counted a failure before.
   - Signals and failures end a run in one defined way.
     - SIGINT, SIGTERM, and SIGHUP stop the run, and a SIGHUP that was ignored at start stays ignored. SIGQUIT is no longer handled and ends the process at once.
-    - A second signal ends running tools at once, and a third ends the process at once without flushing the log.
+    - A second SIGINT or SIGTERM ends running tools at once, and a third ends the process at once without flushing the log. Outside Windows a SIGHUP is not counted among them.
     - An interrupted run logs the summary and ends by the signal, or exits with 128 plus the signal number as PID 1 or on Windows.
     - A tool still running 5 seconds after the first stop is ended. On Windows a console close or shutdown ends running tools at once.
     - Outside Windows a tool starts in a session of its own, so a terminal's signal reaches only PlexCleaner, which stops the tool once. On Linux and Windows a tool does not outlive a killed PlexCleaner.
