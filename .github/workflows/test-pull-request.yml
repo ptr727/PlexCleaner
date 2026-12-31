@@ -69,7 +69,7 @@ jobs:
 
   validate:
     name: Validate sources job
-    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@f04de800a640b8cca35c6481cb7ee6416d35547a # 2.0.1980
+    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@7454f11d6ffda27e222c8a43a6e84094a7fc3849 # 2.0.2048
     permissions:
       contents: read
       pull-requests: read
@@ -87,7 +87,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' || needs.changes.outputs.docker == 'true'
       || needs.changes.outputs.dotnet-publish == 'true'
-    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@f04de800a640b8cca35c6481cb7ee6416d35547a # 2.0.1980
+    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@7454f11d6ffda27e222c8a43a6e84094a7fc3849 # 2.0.2048
     permissions:
       contents: read
     secrets:

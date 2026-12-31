@@ -37,7 +37,7 @@ jobs:
   # rather than resolving publish == false, so a mistyped release attempt is visible instead of a silent no-op.
   plan:
     name: Plan release job
-    uses: ptr727/ProjectTemplate/.github/workflows/publish-plan-task.yml@f04de800a640b8cca35c6481cb7ee6416d35547a # 2.0.1980
+    uses: ptr727/ProjectTemplate/.github/workflows/publish-plan-task.yml@7454f11d6ffda27e222c8a43a6e84094a7fc3849 # 2.0.2048
     with:
       event_name: ${{ github.event_name }}
       actor: ${{ github.actor }}
@@ -48,7 +48,7 @@ jobs:
     name: Validate job
     needs: [plan]
     if: ${{ needs.plan.outputs.publish == 'true' }}
-    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@f04de800a640b8cca35c6481cb7ee6416d35547a # 2.0.1980
+    uses: ptr727/ProjectTemplate/.github/workflows/validate-task.yml@7454f11d6ffda27e222c8a43a6e84094a7fc3849 # 2.0.2048
     permissions:
       contents: read
       pull-requests: read
@@ -97,7 +97,7 @@ jobs:
     if: >-
       ${{ needs.plan.outputs.publish == 'true' && needs.validate.result == 'success'
       && needs.integration.result == 'success' && needs.test-platforms.result == 'success' }}
-    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@f04de800a640b8cca35c6481cb7ee6416d35547a # 2.0.1980
+    uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@7454f11d6ffda27e222c8a43a6e84094a7fc3849 # 2.0.2048
     secrets:
       DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
       DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
@@ -128,7 +128,7 @@ jobs:
       ${{ needs.plan.outputs.publish == 'true' && needs.publish.result == 'success' }}
     permissions:
       contents: read
-    uses: ptr727/ProjectTemplate/.github/workflows/publish-docker-readme-task.yml@f04de800a640b8cca35c6481cb7ee6416d35547a # 2.0.1980
+    uses: ptr727/ProjectTemplate/.github/workflows/publish-docker-readme-task.yml@7454f11d6ffda27e222c8a43a6e84094a7fc3849 # 2.0.2048
     with:
       ref: ${{ github.sha }}
       branch: ${{ github.ref_name }}
