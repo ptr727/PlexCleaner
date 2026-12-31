@@ -25,6 +25,8 @@
 2. **Organization**: Arrange-Act-Assert pattern.
 3. **Naming**: descriptive names with underscores.
 4. **Theory tests**: use `[Theory]` with `[InlineData]`.
+5. **Temporary files**: a test removes each directory it makes, in `try`/`finally` or in its test
+   class's `Dispose`. A fixture removes the directory its tests share in its own `Dispose`.
 
 ## Microsoft.Testing.Platform and coverage
 

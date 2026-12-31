@@ -52,7 +52,8 @@ Rules that bind this task: quote `fleet-code-review`'s "Review the Change" secti
   plus flag unguarded type coercions, TOCTOU/race conditions, and platform-specific behavior
   differences explicitly, each only where the code's actual deployment can produce it.
   For each function or helper the diff adds, search this repository and the hub for one doing
-  the same job, and report a consolidation finding where one exists. Where the diff itself adds
+  the same job, and report a consolidation finding where one exists. The author, not this pass, owes
+  the wider fleet search, per GOVERNANCE.md "Design Before Code". Where the diff itself adds
   hardening the threat model rules out, report that code as an over-hardening finding. Never
   ask for such hardening.
   On text this change did not touch, report only wrong behavior or a false or unfollowable
@@ -99,11 +100,13 @@ Reachable means the tier this session can name when it dispatches the reviewer, 
 
 Commit first, then read the digest, then dispatch the subagent, then hand that same value back. Nothing may change the tree between the read and the record. Staging a modified tracked file is such a change, moving the digest although the content did not. A commit can move it too, since HEAD decides which paths are in the change set at all. Reading after the commit is what leaves neither of them between the read and the record.
 
+A shell variable does not carry from one tool call to the next, so each command below sets `engine` itself.
+
 ```sh
-engine="<hub-checkout>/scripts/local_review.py"   # in the hub itself, scripts/local_review.py
-python3 "$engine" status --target '<target>'      # JSON, take contentDigest and reportPath
+# in the hub itself, engine is scripts/local_review.py
+engine="<hub-checkout>/scripts/local_review.py" && python3 "$engine" status --target '<target>'   # JSON, take contentDigest and reportPath
 # run the pass above, and once its reviewer has completed, per "Running It":
-python3 "$engine" record --reviewer agent-skill --target '<target>' --expect-digest '<digest>' --report '<report-path>'
+engine="<hub-checkout>/scripts/local_review.py" && python3 "$engine" record --reviewer agent-skill --target '<target>' --expect-digest '<digest>' --report '<report-path>'
 ```
 
 Every subcommand here, `run --backend <name>` included, runs with the repository under review as the working directory. That holds whichever repository that is. The engine takes no `--repo` and reads whichever repository it is run in. So the path names where the script lives and the working directory names what it measures.

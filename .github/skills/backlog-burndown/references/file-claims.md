@@ -10,7 +10,9 @@ file or skill is named beside it.
 **A branch no claim comment covers still has to yield a file set.** The maintainer's own
 worktree and a hand-driven task's branch are in flight and carry no claim comment. So
 reading only the comments records them as holding nothing. That is the collision the file claims
-exist to prevent rather than the absence of one. Read the branch itself instead. This read
+exist to prevent rather than the absence of one. The exception is the branch of an open
+conflicted-promotion cut. "Grouping and File Claims" excludes it, so it claims no
+file and none of these reads is run for it. Read any other such branch itself. This read
 lists what it has committed:
 
 ```sh
@@ -36,7 +38,8 @@ deletion of its own.
 `<base>` is the `baseRefName` of the branch's pull request where it has one, and `develop`
 otherwise. That is because `repo-worktree` "The Base Branch" lets a task branch from `main`. Read against
 `develop`, a `main`-based branch can list files it never touched, which errs toward a collision
-rather than a miss. Where
+rather than a miss. `develop` itself is always read against `develop`, even while a promotion pull
+request gives it the base `main`. Where
 any read it needs is unavailable the set is unknown rather than empty, and an unknown set collides with
 every group. So ask the maintainer what that branch holds, per "Raising a Blocked Question".
 

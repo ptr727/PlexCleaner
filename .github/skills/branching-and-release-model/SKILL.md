@@ -19,8 +19,8 @@ description: >-
 
 Two workflow models exist because the underlying repos are two different things. Most fleet repos
 ship versioned units of delivery, so they earn a feature -> `develop` -> `main` flow with real
-release gates. A handful of repos instead track a live service's running state (Home Assistant,
-ESPHome, Vantage, home automation configs). There the "release" is the config already committed,
+release gates. A handful of repos are operational instead, which `GOVERNANCE.md`
+"Operational Repositories" defines. There the "release" is the content already committed,
 not something built and shipped later. Applying the release model's ceremony to an operational
 repo is wrong there and correct in a release repo. Skipping the release model's gates on a repo
 that actually ships versioned artifacts is wrong there and correct in an operational repo. That is
@@ -29,7 +29,8 @@ other.
 
 ## Which model this repo uses
 
-Read the registry `workflowModel` field for this repo (`release`, the default, or `operational`).
+Read the registry `workflowModel` field for this repo (`release` or `operational`).
+`GOVERNANCE.md` "Operational Repositories" defines which repo is which.
 The rest of this skill's "Branching" and "Publishing" sections describe the `release` model. The
 "Operational repositories" section below is the complete delta for `operational` repos. Anything
 not mentioned there is unchanged. When in doubt which one applies, check `registry/repos.json`
@@ -172,8 +173,8 @@ rather than guessing from the repo's contents.
 ## Operational repositories (the complete delta)
 
 Everything above is the `release` model. An `operational` repo (registry `workflowModel:
-operational`) tracks a live service's running state rather than shipping versioned units of
-delivery. It differs from the `release` model in exactly these ways, and everything not listed here
+operational`) is one `GOVERNANCE.md` "Operational Repositories" defines.
+It differs from the `release` model in exactly these ways, and everything not listed here
 stays the same:
 
 - **Commit configuration directly to `develop`.** There is no feature branch requirement, the
@@ -182,7 +183,7 @@ stays the same:
   signed pushes are allowed (force-push, deletion, and unsigned commits are still blocked). CI
   runs on the push as **advisory** feedback that never rejects a commit.
 - **The commit is made in place, by the maintainer and an agent alike.** It lands in the live
-  checkout the running service reads, on `develop`, so the maintainer sees it where he edits. An
+  checkout the consumer uses, on `develop`, so the maintainer sees it where he edits. An
   agent may take a worktree or a pull request into `develop` instead, and neither is required.
   The host write guard allows the in-place commit only once the repository's
   `.github/agent-policy.json` on `main` lists `develop` in its `guard` section. The maintainer's
@@ -200,7 +201,7 @@ stays the same:
   reverts cleanly.** What decides it is the shape of the change, not a line count. Restructuring
   rather than adjusting a value is the pull request case. So is touching several files at once. So
   is introducing a device, an integration, or an automation that did not exist before. So is
-  anything whose failure shows up on the live service rather than in a lint run. So is a change the
+  anything whose failure shows up on the live surface rather than in a lint run. So is a change the
   author cannot state in one sentence. This stays a judgment call by design because a
   `pull_request` rule added to the operational `develop` ruleset would gate the direct push too.
   That would withdraw the allowance the model exists to give.

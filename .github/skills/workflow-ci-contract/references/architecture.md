@@ -8,7 +8,7 @@ The section below is `WORKFLOW.md` section 3, whole. The D-guarantees it cites b
 
 ### Branch Model
 
-Two workflow models, set per repo by the registry `workflowModel` field. `release` (default) is the feature-branch pipeline `WORKFLOW.md` specifies:
+Two workflow models, set per repo by the registry `workflowModel` field. `release` is the feature-branch pipeline `WORKFLOW.md` specifies:
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
   main -.->|no back-merge| develop
 ```
 
-`operational` repos (live-service config, `workflowModel: operational`) commit directly to `develop` and promote a known-good snapshot to `main` via an occasional PR:
+`operational` repos (`workflowModel: operational`, defined in `GOVERNANCE.md` "Operational Repositories") commit directly to `develop` and promote a known-good snapshot to `main` via an occasional PR:
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
   develop -->|merge commit, enforced validation CI| main
 ```
 
-The direct commit is an **allowance, not a substitute for review**. The ruleset drops the pull-request *requirement*, which permits a direct push without withdrawing the pull request. So a change worth reviewing still takes one, and both paths reach `develop` legally. Which changes those are is stated as a shape rather than a line count in `GOVERNANCE.md` "Operational Repositories". That section owns the test and is the one place it is written, since nothing in a ruleset can apply it. What differs is when validation lands. On the direct-commit path the commit is already on the branch, so CI can only be advisory after the fact. That is the accepted cost of the model. On the pull-request path the change has not landed, so validation is pre-merge and actionable, the moment it is worth the most. The lint workflow's `pull_request` trigger therefore filters no base branch (`WORKFLOW.md` section 6). That is what makes **D1.2** hold here, since its input is *any* PR and the operational model is no exception. The check is reported on a `develop` PR rather than required. That is because a required status check on `develop` binds the direct push too, and would dissolve the allowance the model is built on.
+The direct commit is an **allowance, not a substitute for review**. The ruleset drops the pull-request *requirement*, which permits a direct push without withdrawing the pull request. So a change worth reviewing still takes one, and both paths reach `develop` legally. Which changes those are is stated as a shape rather than a line count in the `branching-and-release-model` Skill, at its "Operational repositories (the complete delta)". That section owns the test and is the one place it is written, since nothing in a ruleset can apply it. What differs is when validation lands. On the direct-commit path the commit is already on the branch, so CI can only be advisory after the fact. That is the accepted cost of the model. On the pull-request path the change has not landed, so validation is pre-merge and actionable, the moment it is worth the most. The lint workflow's `pull_request` trigger therefore filters no base branch (`WORKFLOW.md` section 6). That is what makes **D1.2** hold here, since its input is *any* PR and the operational model is no exception. The check is reported on a `develop` PR rather than required. That is because a required status check on `develop` binds the direct push too, and would dissolve the allowance the model is built on.
 
 Their CI is lint/validation: editorconfig/EOL plus domain linters such as Home Assistant or ESPHome config validation or a firmware build. It runs **no unit tests** unless the repo carries a .NET test project or a Python suite the validator runs. Tests that its own validate hook, or a validator job it adds beside the hub call, runs count too. A suite in a directory the validate call names in `python-directories` is one it runs. The declaration decides what the validator gates, per D1.2. With no tests for a type, the build/test D-guarantees in `WORKFLOW.md` section 4 are **N/A** for it, as for `source-only` (`WORKFLOW.md` section 6). Where it has tests, the `csharp` or `python` guarantees they bring apply as in any other repo, D1.6 included. That holds whether or not it declares `python-directories`. What binds either way is the promotion gate and the source-only release on manual dispatch (`releaseTrigger: dispatch-only`, tag + source zip). At the promotion gate, the `develop -> main` PR must pass the required `Check pull request workflow status job`. Branch-model rulesets are specified in `GOVERNANCE.md` "Branching Model" rather than in `WORKFLOW.md`.
 
@@ -132,6 +132,6 @@ Pick each output's path by **where the artifact goes**:
 - **Filesystem on a host the project owns** (a static site, a config tree): the leaf builds the tree and ships it to the host. It contributes no `release-asset-*`. The transport is the repo's own. The contract fixes the rest. The deploy is a **separate `workflow_dispatch`** from the release, so a redeploy of an unchanged commit mints no tag. A host rebuild, a rollback, or proving a branch on a non-production environment then costs nothing. Its credentials come from a **per-environment GitHub Environment** rather than the repository secret store. The deploy also ends by asserting **what the host serves** rather than the transport's exit status (D4.6). Retention at the destination is bounded by a declared count, with one side recorded as owning the prune. That side is the deploy where its credential can observe the destination, and the host where that credential is deliberately write-only (D5.6).
 - **No file target** (Docker-only, source-only without build targets, or PyPI-only with a no-asset hook): the release is tag + source zip + README + LICENSE. The caller **MUST pass `expect_release_assets: false`** to the release task. A publisher with file targets retains the default `true`. This setting is caller-specific. The default `true` fails on `fail_on_unmatched_files` when no assets exist. A **source-only** repo declaring no build-target type beside it also passes every `enable_*` input as false, having no build leaf (see `WORKFLOW.md` section 6).
 
-`WORKFLOW.md` section 3 keeps the architecture. The `workflow-ci-contract` Skill carries this section whole as a generated include, at `.agents/skills/workflow-ci-contract/references/architecture.md` in the hub. That path is not a repo-relative link, since it is hub-local and not carried into every fleet repo.
+`WORKFLOW.md` section 3 keeps the architecture. The `workflow-ci-contract` Skill carries this section whole as a generated include.
 
 <!-- /include -->

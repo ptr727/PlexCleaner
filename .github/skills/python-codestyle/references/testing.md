@@ -14,6 +14,12 @@ form. The pip form runs no `uv run` since that writes a `uv.lock`.
 - Test functions named `test_<scenario>_<expected_behavior>`, descriptive and not numbered.
 - Use fixtures (defined in `conftest.py` for shared ones, or per-test for narrowly-scoped) instead
   of setup/teardown methods.
+- **A test writes its temporary files under `tmp_path`.** `[tool.pytest.ini_options]` sets
+  `tmp_path_retention_policy = "failed"`, so only a failed test's directory stays.
+- **A fixture that calls `tmp_path_factory.mktemp` removes the directory after its `yield`.** The
+  retention policy does not reach that directory under `--basetemp` or after a failed test.
+- **A directory that a module's tests share is kept when one of them failed.** Its fixture compares
+  `request.session.testsfailed` before and after the `yield`.
 - **Avoid mocking when fakes work.** Hand-rolled fakes that implement the protocol you depend on
   are usually clearer and break less than `unittest.mock` magic.
 - **Test edge cases that the docstring promises**, not implementation details. If the test breaks

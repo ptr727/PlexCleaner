@@ -32,7 +32,7 @@ are this skill's own content.
   the maintainer's own surface, so a session launched there isolates before writing rather than
   after noticing contention.
 - **An operational repository's live checkout is the exception.** There the standard is a
-  direct commit in place on `develop`, in the checkout the running service reads, per the
+  direct commit in place on `develop`, in the checkout its consumer uses, per the
   `branching-and-release-model` skill. A worktree stays available and is never required. The
   host write guard allows the in-place commit only where the repository's
   `.github/agent-policy.json` on `main` lists the checked-out branch. Staging stays by explicit
@@ -137,7 +137,7 @@ A temporary standalone clone is a degraded handoff, not an equivalent location. 
 does not register it, `git worktree list` does not show it, and an IDE opened on the base clone
 does not discover its changes. The maintainer must navigate to it manually, and the operating
 system may reap it as temporary data. State the absolute path as soon as the fallback is chosen
-and again in the handoff. Do not present work there as ordinarily reviewable from the primary
+and again in the closing message or report. A handoff issue names the clone by its directory name, per "Listing and Cleanup". Do not present work there as ordinarily reviewable from the primary
 workspace.
 
 The `~/repos/"<Repo>"` path is the convention layout, and a machine not yet migrated passes its actual primary clone instead.
@@ -301,12 +301,12 @@ since git then runs whatever that directory holds, and nothing where it holds no
 
   A dispatcher reports a tree a
   worker handed it unless it removes the tree itself. A tree
-  handed off is named as left for the maintainer, in the handoff or else in the session's closing
-  message. That naming carries every step the removal leaves, at each relay. Those are the exact
+  handed off is named as left for the maintainer, in the session's closing
+  message and in any handoff it writes. That naming carries every step the removal leaves, at each relay. Those are the exact
   path, the command that removes it, and the base clone's return to `develop` for a
   `develop`-headed tree. For a tree added over a standalone clone, they are also that clone's exact
   path, since the clone stays until the tree is gone. The clone's deletion is a step only where the
-  clone itself is finished. The terminal step and its proof allow it to remain.
+  clone itself is finished. The terminal step and its proof allow it to remain. A handoff is an issue, and a path can name the local account. So it carries no path and no command that holds one. It names a worktree by its branch and its repository-relative role, and a standalone clone by its directory name.
 - **A pull request merged into `develop` is cleaned up by one command.** Run
   `uv run --no-project --script scripts/pr_review.py cleanup "<number>" --repo "<owner>/<repo>" --checkout ~/repos/"<Repo>"`
   from a hub checkout outside the worktree it removes, after the
@@ -321,7 +321,7 @@ since git then runs whatever that directory holds, and nothing where it holds no
   promotion's branch, cut from `main` and merging `develop`, takes the same command, run on its
   pull request into `main`.
 - **What no pull request `cleanup` takes covers is removed by hand.** That is a `develop`-headed
-  promotion's worktree, a detached helper worktree, and a temporary standalone clone. Read
+  promotion's worktree, a detached helper worktree, and a temporary standalone clone. Spell `<exact-path>` out from the filesystem root, as `git worktree list` prints it. Read
   `git -C "<exact-path>" status --porcelain --ignored --untracked-files=normal`. Any line not starting `!!` means the tree is not clean, so stop. Each `!!` line names an ignored file the removal deletes. Before removing the tree, leave it or hand its removal off per the leave-first bullet above. Then remove the exact path with `git -C "<checkout>" worktree remove "<exact-path>"`. `<checkout>` is another checkout of the repository the tree was added from. That is the seat's own tree where it is isolated in one of that repository, and otherwise the base clone or one of its worktrees. For a comparison tree added over a standalone clone it is that clone. There the base clone belongs to another repository, where the command fails with "is not a working tree". Claude Code's agent-safety auto-mode rule allows that command without `--force` or `-f`. It covers a tree the session or its dispatching run added, and never one `cleanup` refused. Build a comparison baseline or head tree as `git worktree add` over the clone the task already has. Prefer that to a second full clone. Before the status read above, delete each `??` path a comparison tree's NUL-delimited status lists, as `<exact-path>/<path>`, since the task created every one. That is `git -C "<exact-path>" status --porcelain --no-renames -z --untracked-files=all | while IFS= read -r -d '' entry; do case $entry in '?? '*) rm -- "<exact-path>/${entry#'?? '}" ;; esac; done`. An untracked file fails the status read. Then remove the comparison tree by that read and command. Where one old file is enough, add no tree. Read the file with `git show "$(git merge-base HEAD "refs/remotes/origin/<base>"):<path>"`, `<base>` being the task's base branch. A temporary standalone clone is instead deleted as the exact
   `<temporary-root>/<Repo>-<task-slug>` directory. First read `git -C "<exact-path>" worktree list`, since a tree added over the clone keeps its Git metadata there and `git worktree remove` cannot run once the clone is gone. Remove every other tree it names by the read and command above. An entry marked `prunable` is no such tree, since git no longer finds a checkout there. Where any other tree stays, keep the clone, and hand its deletion off with that tree's removal per the leave-first bullet above. Delete the clone in a command of its own, as `rm -rf -- "<exact-path>"` in a POSIX shell or `Remove-Item -LiteralPath "<exact-path>" -Recurse -Force` in PowerShell. Spell the path out from the filesystem root, `/` or a Windows drive letter, never from `~` or a variable. Confirm the directory is gone afterwards. Wherever the check still refuses it after leaving, hand it off per the leave-first bullet above. A named branch a hand-removed tree held is left for the
   sweep below. The sweep reads it as finished once `origin/main` or `origin/develop` contains it. `git branch -d` is no substitute, since it judges a branch with no upstream against `HEAD`. So it refuses one merged only into

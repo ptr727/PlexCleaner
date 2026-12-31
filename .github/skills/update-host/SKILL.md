@@ -19,20 +19,20 @@ A host holds four things the fleet installs for coding agents. They are the agen
 
 ## Run It
 
-Fetch the loader fresh and run it as the user whose agents are being updated, never under sudo. Download it rather than piping it, as the hub's `host-setup/README.md` states. Each command below is one self-contained line that fetches and runs, and carries no shell variable from one command to the next.
+Fetch the loader fresh and run it as the user whose agents are being updated, never under sudo. Download it rather than piping it, as the hub's `host-setup/README.md` states. Each command below is one self-contained line that fetches, runs, and removes the loader, and carries no shell variable from one command to the next.
 
 On Linux or WSL, the setup and then the status:
 
 ```sh
-d=$(mktemp -d) && curl -fsSLo "$d/bootstrap.sh" https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.sh && bash "$d/bootstrap.sh" --agent-setup --yes
-d=$(mktemp -d) && curl -fsSLo "$d/bootstrap.sh" https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.sh && bash "$d/bootstrap.sh" --agent-status
+d=$(mktemp -d) && ( trap 'rm -rf "$d"' 0; curl -fsSLo "$d/bootstrap.sh" https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.sh && bash "$d/bootstrap.sh" --agent-setup --yes )
+d=$(mktemp -d) && ( trap 'rm -rf "$d"' 0; curl -fsSLo "$d/bootstrap.sh" https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.sh && bash "$d/bootstrap.sh" --agent-status )
 ```
 
 On native Windows, in a PowerShell console:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $f = Join-Path $env:TEMP bootstrap.ps1; try { Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.ps1 -OutFile $f -ErrorAction Stop } catch { Write-Host $_; exit 1 }; powershell -ExecutionPolicy Bypass -File $f -AgentSetup -Yes; exit $LASTEXITCODE'
-powershell -NoProfile -ExecutionPolicy Bypass -Command '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $f = Join-Path $env:TEMP bootstrap.ps1; try { Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.ps1 -OutFile $f -ErrorAction Stop } catch { Write-Host $_; exit 1 }; powershell -ExecutionPolicy Bypass -File $f -AgentStatus; exit $LASTEXITCODE'
+powershell -NoProfile -ExecutionPolicy Bypass -Command '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $f = Join-Path $env:TEMP bootstrap.ps1; try { Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.ps1 -OutFile $f -ErrorAction Stop; powershell -ExecutionPolicy Bypass -File $f -AgentSetup -Yes; $c = $LASTEXITCODE } catch { Write-Host $_; $c = 1 } finally { Remove-Item $f -ErrorAction SilentlyContinue }; exit $c'
+powershell -NoProfile -ExecutionPolicy Bypass -Command '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $f = Join-Path $env:TEMP bootstrap.ps1; try { Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/ptr727/ProjectTemplate/main/host-setup/bootstrap.ps1 -OutFile $f -ErrorAction Stop; powershell -ExecutionPolicy Bypass -File $f -AgentStatus; $c = $LASTEXITCODE } catch { Write-Host $_; $c = 1 } finally { Remove-Item $f -ErrorAction SilentlyContinue }; exit $c'
 ```
 
 Each Windows command stops on a failed download, so a stale earlier copy of the loader never runs. Run the status after the setup, and run it alone to answer "is this machine current". The status changes nothing in the agent setup. On Windows, any bootstrap action, the status included, first installs PowerShell 7 where it is missing. Add `--dry-run` or `-DryRun` to the setup to see what it would run. A dry run never touches the status, which changes nothing in the agent setup and always reads the real host.

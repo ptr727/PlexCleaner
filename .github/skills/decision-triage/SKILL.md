@@ -124,8 +124,23 @@ blocker stands.
    that, it checks whether a later change has already overtaken the issue, which is a cheap
    history check rather than research. The check reads `git log refs/remotes/origin/main` and
    `git log refs/remotes/origin/develop` on the files the issue names. It also reads the state of
-   any child issues the issue tracks, and any later comment recording a decision. A fix merged
-   into `develop` and not yet promoted makes the issue `HELD` awaiting promotion rather than
+   any child issues the issue tracks, and any later comment recording a decision. Where a split or a
+   parking comment names another issue as holding a question, that issue's state decides first:
+   - **Open, with no answer that still stands.** It is unanswered, as one still carrying `decision`
+     is. Or its answer is a "not yet" that nothing has lifted, or one whose grounds have since
+     changed. The question stays there. Classify only the work here that does not wait on it, or
+     return `HELD` where there is none.
+   - **Any other state.** An answer recorded there counts as recorded here, and so does the reason it
+     left the queue at triage. Where there is neither, the question is this issue's again.
+
+   For a question that does not stay with another issue, the latest decision here that addresses it
+   settles it.
+   Return `ASK` or `SPLIT` naming that decision instead where a researcher has to check that it still
+   holds. That is a decision recorded only elsewhere, one whose grounds have since changed, or a
+   "not yet" that nothing has lifted. Then classify the work that remains here, and return
+   `OVERTAKEN` only where no work does and no question stays with another issue.
+
+   A fix merged into `develop` and not yet promoted makes the issue `HELD` awaiting promotion rather than
    `OVERTAKEN`. An `**Owed action:**` issue, as "Needs the Maintainer" defines one, skips the
    `git log` reads, since git records no step taken.
    A later comment from an account with write access recording the step done still makes it `OVERTAKEN`. Otherwise it
@@ -135,7 +150,8 @@ blocker stands.
    already. A request that the maintainer make the fix is not such a question. Once it has cleared,
    classify the issue like any other, and say so on its line. The triaging session then removes the
    `blocked` label and comments the evidence, whatever the line's class.
-   The queued `decision` issues get the same check and no classification beyond it.
+   The queued `decision` issues get the same check and no classification beyond it. A decision
+   recorded on one is left to the researcher.
    The classifier returns one line per issue in the form "Return Lines" below.
    Each batch also carries the `deferred` issues to re-check, which get no classification. The
    classifier reads the comment stating the condition the work waits for, from an account with
@@ -154,9 +170,12 @@ blocker stands.
    tokens they spend. The cost is then visible before it is paid.
    A researcher reads each issue with all of its comments, the rule text it touches, and the
    code. It checks each option against the rule text before offering it, per "Needs the
-   Maintainer". It returns in the form "Return Lines" below. It writes only to the scratch directory
-   its brief names. A queued question a later change has already answered or overtaken comes
-   back as `OVERTAKEN` rather than as options. A fix counts as that change only once it is on
+   Maintainer". It also looks for a past decision by the maintainer on each question. It checks what
+   has changed since that decision, and since a queued question was filed. Whether the decision
+   still holds is judged per "Communicating with the User" below. The researcher returns in the form
+   "Return Lines" below. It writes only to the scratch directory its brief names. A queued
+   question a later change has already answered or overtaken comes back as `OVERTAKEN` rather than
+   as options. A fix counts as that change only once it is on
    `refs/remotes/origin/main`. The triaging session repeats step 2's fetch before dispatching,
    under the same stop. Outside the hub, it also prepares one hub checkout of its own then, per
    `AGENTS.md` "Fleet Bootstrap", with the freshly fetched `main` checked out. It stops and reports
@@ -166,6 +185,7 @@ blocker stands.
    - For a `SPLIT`, file a new issue holding only the undecided item, carrying `decision`.
      Comment on the original issue naming the new one and the part that stays with it.
    - For a queued `decision` issue, comment the researched options where it stated none.
+     Do the same where a change since it was filed makes the stated ones wrong.
    - For each pull request a `BLOCKS` line names, comment the `decision` issue on it. That comment
      is what holds a promotion the question blocks, per `backlog-burndown` "Away Mode".
    - For an `OVERTAKEN` one, from either seat, take it out of the queue as "Communicating with
@@ -174,11 +194,12 @@ blocker stands.
      step 6 and stays open until a promotion lands. The first triage after it then returns the
      issue as `OVERTAKEN`.
 
-   The comment states the question, then the options, the recommended one first, each with its
-   reason. It names the evidence and what each option does to any work in flight.
+   The comment states the question, any past answer with its link, then the options, the recommended
+   one first, each with its reason. It names the evidence and what each option does to any work in flight.
 5. **Ask the whole queue** as "Communicating with the User" below states, every question rather
-   than only the top of the queue. Fill each prompt with as many questions as it carries, and
-   repeat until each question has been put once. Keep the longest-waited order, except that questions which
+   than only the top of the queue. The exception is a question whose past answer still holds. Do not
+   ask it, and apply that answer per step 7 as if just given, linking where it was given. Fill each
+   prompt with as many questions as it carries, and repeat until each question has been put once. Keep the longest-waited order, except that questions which
    settle each other go in the same prompt. Those are questions linked through a `BLOCKS` line,
    and questions whose fixes would edit the same section of the same file. Such a group takes the
    place its longest-waited member holds. A group larger than one prompt carries splits in that
@@ -223,7 +244,7 @@ blocker stands.
 | classifier | `OVERTAKEN #<n> <what answered or overtook it>` | a later change already settled it, found by the history check |
 | classifier | `LIFT #<n> <open or settled> <the condition and the evidence that it holds>` | a `deferred` issue whose checkable condition now holds |
 | classifier | `KEEP #<n> <the condition it still waits on>` | a `deferred` issue that stays deferred |
-| researcher | per question, a block of `QUESTION #<n>`, `OPTION` lines with the recommended one first, `EVIDENCE`, and `BLOCKS` | the researched question, each option with its reason, and each issue and pull request it blocks |
+| researcher | per question, a block of `QUESTION #<n>`, a `PAST` line where the maintainer decided it before, `OPTION` lines with the recommended one first, `EVIDENCE`, and `BLOCKS` | the researched question, any past answer with its link and whether it holds, each option's reason, and each issue and pull request it blocks |
 | researcher | `OVERTAKEN #<n> <what answered or overtook it>` | a queued question no longer open |
 
 A classifier's line for a `blocked` issue whose blocker has cleared, per "When a Blocker Clears",
@@ -235,10 +256,13 @@ reported as unclassified where it fails twice.
 ## Briefs
 
 Brief on `AGENTS.md` "Context and Delegation Discipline"'s subagent shape. A classifier's brief
-quotes "Needs the Maintainer" and "When a Blocker Clears" whole and states the history check, the owed-action and `blocked` rules, and the `deferred` re-check in step 2. It lists its issue
+quotes "Needs the Maintainer" and "When a Blocker Clears" whole. From step 2 it quotes whole
+the list on a question another issue holds and the paragraph after it. It also states the rest of the
+history check, the owed-action and `blocked` rules, and the `deferred` re-check. It lists its issue
 numbers, marking the ones to re-check. It also states how step 6 says a kept-open comment reads. A researcher's brief names each issue in its cluster, its question, and the rule files
-it touches. It quotes the rule-text check in "Needs the Maintainer". Outside the hub, it names the
-path of the hub checkout step 3 prepared, and says the researcher reads the hub's rule text there.
+it touches. It quotes the rule-text check in "Needs the Maintainer". It also quotes the
+past-decision bullet of "Communicating with the User". Outside the hub, it names the path of the hub
+checkout step 3 prepared, and says the researcher reads the hub's rule text there.
 It also states how to weigh what the issue holds:
 
 - Read every comment, newest last, rather than the body alone.
@@ -270,10 +294,11 @@ an item leaves the queue, carried here whole as a generated include.
 - **Ask every question through the interface's prompt, never in prose.** When you need the user to decide, answer, or approve anything, put it to them through the interface's own prompt mechanism. Do so whether or not work is blocked on it. An offer to do more work ("want me to file that?") is a question like any other. A question written into a message is lost in the report around it, however short it is. One closing a long report sits where the reader is least likely to reach it. **Each question reads whole from its own text.** It states the problem, why it is being asked, and what each option does, in plain words. It may cite an issue or a pull request by number. The question and its options still read fully without opening it. A question leaning on an issue for its meaning is often answered without reading that issue, so the answer misses its point. Where no prompt mechanism is available, the questions go as a numbered list opening the message rather than closing it. The user can then reply per number. A turn asking for a command the user runs at this session's input line is an exception, per the command bullet above. It puts every question it owes in that message, since a prompt open beside the command would block the place it runs. This bullet settles how a question is put once it is asked. Whether a question is asked now or recorded for later is the parking bullet's to settle. That is the one opening "A question filed as an issue is parked rather than asked".
 - **Raise work blocked on the user as a direct interactive prompt.** When progress needs a decision, an authorization, or an answer only the user can give, ask for it at the point the work stops. Ask through the interface's own prompt mechanism. Never leave it as prose in a summary. A handoff buried in a paragraph is a handoff that did not happen. That is because a summary reads as a report of finished work. It is also because the one line still waiting on the user is the easiest in a summary to skim past. The blocked item is the message, not a closing remark on a message about something else. **The options offered are the actions themselves.** The one that unblocks the work names the action it authorizes ("squash and merge it"). Selecting it is then the go-ahead rather than a note to act on later. Offering only ways to wait is the same failure in interactive clothing. That is because a prompt whose every choice is inaction reports the block rather than clearing it. Where the agent may not perform the authorized action itself, the option says who does it. Where no interactive prompt is available, the numbered list the bullet above names is the fallback. In a turn asking for a command the user runs at this session's input line, the command bullet above replaces the interactive prompt.
 - **Lead every choice with a recommendation and its reason.** Wherever the user is asked to choose, in a prompt or in a numbered list, the option the agent recommends comes first. It is marked as the recommendation, and every option states the reason for it. A user who takes the recommendation then reads one line, and one who does not sees what the other options trade away. So each option is first checked against every committed rule it touches, wherever the repository states it. Those rules are read from a fresh fetch of the branch the work targets. Outside the hub they include the hub's own, read per `AGENTS.md` "Fleet Bootstrap". An option a rule already rules out is dropped, or offered naming the rule it would reverse. A question with no defensible recommendation says so rather than inventing one. Where an open question has no options and the agent does have an answer, that answer and its reason go in the question's text. They never go in as an invented option.
+- **A past decision by the maintainer is an answer for its time, not a law.** Research each new decision, and read past answers as context. That context is what was asked, what the maintainer was shown, and what has changed since. Where nothing relevant has changed, the answer holds, so apply it and do not ask again in other words. Where something has changed, or the case differs, put it to the maintainer again. The question then says when it was decided, what was chosen and why, and what is different now. Record each decision with its date, its reason, and what it rested on, so a later session can check it. None of this loosens a safety rule or widens a permission. A committed rule holds until the maintainer changes it, and one that looks out of date is raised rather than ignored.
 - **A question filed as an issue is parked rather than asked, and it stays owed.** Where the work cannot continue without the answer, the interactive-prompt bullet governs and the question is asked at the point the work stops. Wherever the question is recorded rather than asked, recording it is the right thing to do, and recording it is still not asking it. That holds whether the work can continue without the answer or the question was asked once and deferred. So the issue carries the fleet's `decision` label. When the filing session knows the choices the question is between, the issue states them. The label and the stated choices are what let a later session, one that was not there when the issue was filed, find the question. That session can then put the question to the user without inventing its answers. **The parked queue is the failure, not the parking.** An issue holding a question the user has never seen reads to every later session as tracked work rather than as a block. So each session files correctly and moves on. Presenting the accumulation is the step nobody owns.
-- **The session that writes a handoff presents the parked queue in the same act.** This binds at the moment the session writes the handoff that `AGENTS.md` "Session Scope" defines, rather than at the moment the session ends. That is because a session also ends by interruption, where no agent acts at all and no rule reaches it. The session enumerates this repository's open issues carrying that label, and states how many issues the queue holds. It puts the highest-ranked of them to the user as questions, **one question per parked decision, carrying that decision's own answers as its options**. That is the interactive-prompt bullet's own shape applied per decision, rather than a single prompt whose options are topics. An issue that states no choices is put as the open question it is, never as invented options. That is because the label marks every decision waiting on the user, rather than only the ones filed under this rule. It is also because the issues that already carry the label predate the rule. Rank them longest-waited first. Every issue records how long it has waited, so any session can reproduce that order. Promote one ahead of that order where it blocks work in flight, and say in the handoff that it was promoted. That is because two sessions order the same queue differently where the key is subjective and nobody records it. Where more are parked than one round of questions can carry, the stated count still covers every one of them. The handoff names the remainder by issue number in that order, a list of numbers rather than of questions. That is what keeps the handoff inside the size rule that `AGENTS.md` "Session Scope" sets for it. **A count nobody states is a queue nobody can see**, which is how a backlog reported as healthy hides the questions inside it. Where a user is present but no prompt mechanism is available, the questions go as a numbered list. That is the fallback the interactive-prompt bullet already names, and it reaches a reader who is there to read it. They go as a numbered list too in a turn asking for a command the user runs at this session's input line. Where no user is present at all, the session asks nothing and names the whole queue by issue number in the handoff. It leaves the asking to the next session that has one. An item leaves the queue when the user answers it, and also at triage where a later change has already answered or overtaken its decision. Either way it leaves by losing the label, with the answer or the reason recorded on the issue. The issue itself closes only where it held nothing but the question. That is because the queue holds issues that outlive their decision. It is also because closing such an issue just to clear the queue discards the other work that issue tracks.
+- **The session that writes a handoff presents the parked queue in the same act.** This binds at the moment the session writes the handoff that `AGENTS.md` "Session Scope" defines, rather than at the moment the session ends. That is because a session also ends by interruption, where no agent acts at all and no rule reaches it. The session enumerates this repository's open issues carrying that label, and states how many issues the queue holds. It puts the highest-ranked of them to the user as questions, **one question per parked decision, carrying that decision's own answers as its options**. That is the interactive-prompt bullet's own shape applied per decision, rather than a single prompt whose options are topics. An issue that states no choices is put as the open question it is, never as invented options. That is because the label marks every decision waiting on the user, rather than only the ones filed under this rule. It is also because the issues that already carry the label predate the rule. Rank them longest-waited first. Every issue records how long it has waited, so any session can reproduce that order. Promote one ahead of that order where it blocks work in flight, and say in the handoff that it was promoted. That is because two sessions order the same queue differently where the key is subjective and nobody records it. Where more are parked than one round of questions can carry, the stated count still covers every one of them. The handoff names the remainder by issue number in that order, a list of numbers rather than of questions. That is what keeps the handoff inside the size rule that `AGENTS.md` "Session Scope" sets for it. **A count nobody states is a queue nobody can see**, which is how a backlog reported as healthy hides the questions inside it. Where a user is present but no prompt mechanism is available, the questions go as a numbered list. That is the fallback the interactive-prompt bullet already names, and it reaches a reader who is there to read it. They go as a numbered list too in a turn asking for a command the user runs at this session's input line. Where no user is present at all, the session asks nothing and names the whole queue by issue number in the handoff. It leaves the asking to the next session that has one. An item leaves the queue when the user answers it. It also leaves at triage where a later change, or a past decision that still holds, has already answered or overtaken its decision. Either way it leaves by losing the label, with the answer or the reason recorded on the issue. The issue itself closes only where it held nothing but the question. That is because the queue holds issues that outlive their decision. It is also because closing such an issue just to clear the queue discards the other work that issue tracks.
 
-`GOVERNANCE.md` "Communicating with the User" keeps the full rules. The `agent-conduct` and `session-handoff` Skills at `.agents/skills/agent-conduct/SKILL.md` and `.agents/skills/session-handoff/SKILL.md` in the hub each carry it whole as a generated include. Each surfaces it at its own decision moment. Those paths are not repo-relative links, since they are hub-local and not carried into every fleet repo.
+`GOVERNANCE.md` "Communicating with the User" keeps the full rules. The `agent-conduct` and `session-handoff` Skills each carry it whole as a generated include. Each surfaces it at its own decision moment.
 
 <!-- /include -->
 

@@ -6,7 +6,7 @@ The section below is `WORKFLOW.md` section 4, whole. Which of its items bind a g
 
 <!-- include: WORKFLOW.md > 4. Behavioral Contract: Expected Outcomes -->
 
-The required behaviors, organized by domain. Each is a **MUST**, and its `Output:` states what a conforming pipeline is required to hold. An `Output:` may be a behavior a run exhibits, or a property of the committed source such as a SHA-pinned action or a `retention-days:` setting. The kinds bind on the same terms. An item may also carry an `Input:`, where the guarantee turns on a particular trigger or state rather than on every run. It may carry a *Prevents:*, where the failure it rules out is not evident from the `Output:` itself. And it may carry an *Implication:* or a *Note:*, for a consequence and for a caveat. Applicability is `WORKFLOW.md` section 1's rule rather than a label's, so an item scoped to a repository shape says so in its own prose. A workflow that violates any *applicable* guarantee is **not operational**.
+The required behaviors, organized by domain. Each is a **MUST**, and its `Output:` states what a conforming pipeline is required to hold. An `Output:` may be a behavior a run exhibits, or a property of the committed source such as a SHA-pinned action or a `retention-days:` setting. The kinds bind on the same terms. An item may also carry an `Input:`, where the guarantee turns on a particular trigger or state rather than on every run. It may carry a *Prevents:*, where the failure it rules out is not evident from the `Output:` itself. And it may carry an *Implication:* or a *Note:*, for a consequence and for a caveat. Applicability is `WORKFLOW.md` section 1's rule rather than a label's, so an item scoped to a repository shape says so in its own prose. A workflow that violates any *applicable* guarantee is **not conformant**.
 
 ### D1 - PR Fast-Feedback (Smoke)
 
@@ -86,6 +86,6 @@ The required behaviors, organized by domain. Each is a **MUST**, and its `Output
 - **D9.4** Docker layer cache targets a registry tag, not `type=gha`. `cache-to` writes only the built branch's `<repo>:buildcache-<branch>` and only on push, while `cache-from` reads both branches. A multi-image repo varies the cache **repository** rather than the tag, `<image>:buildcache-<branch>` per image, the tag alone being unable to distinguish two images.
 - **D9.5** Line endings follow `.editorconfig`.
 
-`WORKFLOW.md` section 4 keeps the D-guarantees. The `workflow-ci-contract` Skill carries this section whole as a generated include, at `.agents/skills/workflow-ci-contract/references/d-guarantees.md` in the hub. That path is not a repo-relative link, since it is hub-local and not carried into every fleet repo.
+`WORKFLOW.md` section 4 keeps the D-guarantees. The `workflow-ci-contract` Skill carries this section whole as a generated include.
 
 <!-- /include -->
