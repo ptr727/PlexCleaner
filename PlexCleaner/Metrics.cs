@@ -405,12 +405,25 @@ internal static class Metrics
         private double GetElapsedSeconds(RunningOperation running) =>
             timeProvider.GetElapsedTime(running.StartTimestamp).TotalSeconds;
 
+        // A running operation past its estimate shows that its kind runs slower now, such as under a higher load.
         private double GetRate(Operation operation)
         {
             (long bytes, double seconds) = _samples[(int)operation];
-            return seconds >= MinimumSampleSeconds
-                ? bytes / seconds
-                : GetDefaultBytesPerSecond(operation);
+            double rate =
+                seconds >= MinimumSampleSeconds
+                    ? bytes / seconds
+                    : GetDefaultBytesPerSecond(operation);
+            foreach (RunningOperation running in _running)
+            {
+                if (running.Operation == operation && running.SizeBytes > 0)
+                {
+                    rate = Math.Min(
+                        rate,
+                        running.SizeBytes * MaximumCredit / GetElapsedSeconds(running)
+                    );
+                }
+            }
+            return rate;
         }
 
         // Used only until this run has measured the kind.
