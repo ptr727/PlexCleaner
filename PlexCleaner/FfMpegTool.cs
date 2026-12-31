@@ -253,7 +253,7 @@ internal partial class FfMpeg
                 classifier,
                 killToken,
                 stopToken,
-                // The other verify runs only read a container or decode one track, which is much faster
+                // The other verify runs do not decode the whole file, which is much faster
                 measuresRate: true
             );
             return (verifyResult, classifier.Damage);

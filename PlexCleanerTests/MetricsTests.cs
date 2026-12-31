@@ -191,7 +191,8 @@ public class MetricsTests
             }
         };
         listener.SetMeasurementEventCallback<long>(
-            (_, value, tags, _) => values.Add((tags[0].Value?.ToString(), value))
+            (_, value, tags, _) =>
+                values.Add((tags.IsEmpty ? null : tags[0].Value?.ToString(), value))
         );
         listener.SetMeasurementEventCallback<int>((_, value, _, _) => values.Add((null, value)));
         listener.Start();
@@ -199,22 +200,7 @@ public class MetricsTests
         return values;
     }
 
-    private static long ReadLong(string name)
-    {
-        long value = 0;
-        using MeterListener listener = new();
-        listener.InstrumentPublished = (instrument, meterListener) =>
-        {
-            if (instrument.Name == name)
-            {
-                meterListener.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((_, measurement, _, _) => value = measurement);
-        listener.Start();
-        listener.RecordObservableInstruments();
-        return value;
-    }
+    private static long ReadLong(string name) => ReadGauge(name).Single().Value;
 
     [Fact]
     public void OperationsGauge_CountsRunningOperationsByKind()
@@ -537,9 +523,7 @@ public class MetricsTests
     {
         (double left, double oldEta, double eta) = Replay(s_parallelPass, minute);
 
-        _ = (double.IsNaN(oldEta) || Math.Abs(eta - left) < Math.Abs(oldEta - left))
-            .Should()
-            .BeTrue();
+        AssertCloserThanBytes(left, oldEta, eta);
     }
 
     // No estimate knows of the files that wait, so each one reads far below the time left
@@ -547,7 +531,7 @@ public class MetricsTests
     [InlineData(0.1)]
     [InlineData(0.5)]
     [InlineData(0.9)]
-    public void Replay_ManyWaitingFiles_IsNoWorseThanBytes(double position)
+    public void Replay_ManyWaitingFiles_IsCloserThanBytes(double position)
     {
         const int Files = 100;
         double[] threads = new double[4];
@@ -573,8 +557,14 @@ public class MetricsTests
 
         (double left, double oldEta, double eta) = Replay(pass, threads.Max() * position);
 
-        _ = Math.Abs(eta - left).Should().BeLessThan(1.1 * Math.Abs(oldEta - left));
+        AssertCloserThanBytes(left, oldEta, eta);
     }
+
+    // Where the old estimate had no value, the new one only has to be better than 0
+    private static void AssertCloserThanBytes(double left, double oldEta, double eta) =>
+        _ = Math.Abs(eta - left)
+            .Should()
+            .BeLessThan(double.IsNaN(oldEta) ? left : Math.Abs(oldEta - left));
 
     private static (double Left, double OldEta, double Eta) Replay(
         IReadOnlyCollection<ReplayOperation> pass,
