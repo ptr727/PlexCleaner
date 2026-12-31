@@ -14,6 +14,5 @@ extend-select = ["I"]  # import sorting (isort)
 files = ["."]
 python_version = "3.13"
 platform = "linux"
-warn_unused_ignores = true
-warn_redundant_casts = true
 no_implicit_optional = true
+strict = true

@@ -104,7 +104,7 @@ class ChildStartTests(unittest.TestCase):
 
         entered = False
         with (
-            mock.patch.object(interrupts.subprocess, "Popen", side_effect=start),
+            mock.patch.object(subprocess, "Popen", side_effect=start),
             self.assertRaises(KeyboardInterrupt),
             interrupts.started_child([sys.executable, "-c", "import time; time.sleep(60)"]),
         ):
@@ -120,7 +120,7 @@ class ChildStartTests(unittest.TestCase):
             raise FileNotFoundError("tool")
 
         with (
-            mock.patch.object(interrupts.subprocess, "Popen", side_effect=start),
+            mock.patch.object(subprocess, "Popen", side_effect=start),
             self.assertRaises(KeyboardInterrupt),
         ):
             interrupts.run_child(["tool"])

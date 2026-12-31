@@ -49,8 +49,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import TypedDict
 
 from corpus_common import (
+    LogRecord,
     classify_signature,
     hms,
     make_head_clip,
@@ -99,7 +101,15 @@ def load_regions(path: Path) -> dict[str, Region]:
     return located | tuned
 
 
-def load_accept(path: Path) -> dict[str, dict]:
+class AcceptRule(TypedDict, total=False):
+    method: str
+    state_missing: list[str]
+    state_extra: list[str]
+    detections_missing: list[str]
+    signatures_missing: list[str]
+
+
+def load_accept(path: Path) -> dict[str, AcceptRule]:
     """Load relaxed-acceptance overrides from the external rules file.
 
     A file with a genuine, benign divergence between its full-source and best-clip processing (a
@@ -119,7 +129,8 @@ def load_accept(path: Path) -> dict[str, dict]:
     # This keeps the strict-gate fallback reliable and avoids a stray string becoming a set of
     # characters. The "_comment" metadata key is dropped the same way.
     bound_fields = ("state_missing", "state_extra", "detections_missing", "signatures_missing")
-    accept: dict[str, dict] = {}
+    accept: dict[str, AcceptRule] = {}
+    rule: AcceptRule
     for name, rule in raw.items():
         if name.startswith("_"):
             continue
@@ -303,7 +314,9 @@ def stage_settings(settings_dir: Path, workdir: Path) -> Path:
     return config
 
 
-def process_clip(workdir: Path, settings_dir: Path) -> tuple[dict, dict[str, set[str]] | None]:
+def process_clip(
+    workdir: Path, settings_dir: Path
+) -> tuple[dict[str, LogRecord], dict[str, set[str]] | None]:
     """Process ``workdir/media`` through the image; return (parsed log map, {stem: state set}).
 
     Log + results go to ``workdir/out``, a SEPARATE mount: PlexCleaner deletes unwanted non-media
@@ -377,6 +390,23 @@ def human(n: float) -> str:
             return f"{n:.0f}{unit}"
         n /= 1024
     return f"{n:.0f}P"
+
+
+class Attempt(TypedDict, total=False):
+    """The outcome of one cutter rung, or why no rung ran."""
+
+    cutter: str
+    error: str
+    pristine: Path
+    csz: int
+    cl_state: set[str]
+    miss_d: set[str]
+    miss_e: set[str]
+    lost_subs: set[int]
+    state_ok: bool
+    verbatim: bool
+    relaxed: bool
+    state_delta: dict[str, list[str]]
 
 
 def main() -> None:
@@ -466,11 +496,11 @@ def main() -> None:
             ladder = ["ffmpeg"]
 
         ok = False
-        attempt: dict = {}
+        attempt: Attempt = {}
         if legacy is None:
             attempt = {"error": "SUBTITLES UNREADABLE"}
             ladder = []
-        attempts: list[dict] = []
+        attempts: list[Attempt] = []
         for cutter in ladder:
             fw = work_root / stem
             if fw.exists():
@@ -525,7 +555,9 @@ def main() -> None:
                 # processing did not complete: a failed run must not pass as an empty result
                 attempt = {"cutter": cutter, "error": "PROCESS FAILED"}
                 continue
-            cl = logmap.get(stem, {"detections": set(), "errors": set()})
+            cl: LogRecord = logmap.get(
+                stem, {"detections": set(), "errors": set(), "tracks": [], "idet": None}
+            )
             cl_state = states.get(stem, set())
             miss_d = gt_det - cl["detections"]
             # error equivalence at the SIGNATURE-CLASS level: raw lines embed per-site coordinates
@@ -544,7 +576,7 @@ def main() -> None:
             # still passes; the clip is accepted only if every shortfall stays within the bound.
             acc = accept.get(name)
             relaxed = False
-            delta: dict = {}
+            delta: dict[str, list[str]] = {}
             if acc and cutter == acc.get("method") and not strict_ok and not lost_subs:
                 over_short = state_short - set(acc.get("state_missing", []))
                 over_extra = state_extra - set(acc.get("state_extra", []))

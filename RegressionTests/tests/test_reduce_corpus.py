@@ -4,6 +4,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -120,8 +121,8 @@ class ReduceCorpusTests(unittest.TestCase):
                 return subprocess.CompletedProcess(args, 0, "")
 
             with (
-                mock.patch.object(reduce_corpus.os, "getuid", return_value=1000, create=True),
-                mock.patch.object(reduce_corpus.os, "getgid", return_value=100, create=True),
+                mock.patch.object(os, "getuid", return_value=1000, create=True),
+                mock.patch.object(os, "getgid", return_value=100, create=True),
                 mock.patch.object(reduce_corpus, "run_child", side_effect=run) as fake,
             ):
                 _, states = reduce_corpus.process_clip(workdir, settings_dir)
@@ -187,7 +188,7 @@ class SubtitleGateTests(unittest.TestCase):
         keeps: tuple[str, ...],
         region: bool = False,
         fails: tuple[str, ...] = (),
-    ) -> tuple[list[str], dict]:
+    ) -> tuple[list[str], dict[str, object]]:
         """Reduce one fake source, and return the cutters tried and its catalog entry."""
         tried: list[str] = []
 
@@ -228,7 +229,7 @@ class SubtitleGateTests(unittest.TestCase):
             }
             with (
                 mock.patch.multiple(reduce_corpus, **fakes),
-                mock.patch.object(reduce_corpus.sys, "argv", argv),
+                mock.patch.object(sys, "argv", argv),
                 mock.patch("sys.stdout", new_callable=io.StringIO) as self.output,
                 mock.patch("sys.stderr"),
             ):

@@ -197,7 +197,9 @@ class ParseLogTests(unittest.TestCase):
                 "repeated": {"neither": 96, "top": 0, "bottom": 0},
             },
         )
-        self.assertTrue(result["A"]["idet"]["interlaced"])
+        idet = result["A"]["idet"]
+        assert idet is not None
+        self.assertTrue(idet["interlaced"])
         self.assertEqual(result["A"]["detections"], set())
 
     def test_parse_idet_counts_from_application_template(self) -> None:
