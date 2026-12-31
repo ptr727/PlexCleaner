@@ -235,7 +235,7 @@ Add a builder function that constructs the target with the primitives, register 
 
 ### CI integration run
 
-The `integration` CI job runs [`integration-test.sh`][integration-test] against an image built from the pull request tree. It generates the corpus in a throwaway container from that image with `python3` added, and adds the [Matroska test files][matroska-test-files-link] at a pinned commit. It then runs the image's `/Test/test.sh` under `dotnet-coverage` with every optional processing step on. [`check_results.py`][check-results] compares each file's result, new name, `Modified` flag, `State` flags, failed operation, and invalid reason with [`synthetic/expected-results.json`][synthetic-expected-results], and any difference fails the job.
+The `integration` CI job runs [`integration-test.sh`][integration-test] against an image built from the checked-out tree. It runs on a pull request into `main` that changes a path it reads, on a dispatch of the CI workflow, and before every publish. It generates the corpus in a throwaway container from that image with `python3` added, and adds the [Matroska test files][matroska-test-files-link] at a pinned commit. It then runs the image's `/Test/test.sh` under `dotnet-coverage` with every optional processing step on. [`check_results.py`][check-results] compares each file's result, new name, `Modified` flag, `State` flags, failed operation, and invalid reason with [`synthetic/expected-results.json`][synthetic-expected-results], and any difference fails the job.
 
 Those results do not say which tracks a file kept. So the run also processes the cases of [`synthetic/track_selection.py`][synthetic-track-selection] in a folder of their own. It compares each output's audio and subtitle tracks with the case, by format, channels, language, and the `Default`, `Original`, and `Commentary` flags. A wrong track fails the job. To cover a new selection rule, add a case to `CASES`. `TARGET_CASES` lists the targets of `synthesize.py` whose audio must stay as it is, repaired or not. They are processed in the same folder. FFmpeg has no DTS-HD, DTS:X, or Atmos encoder, so the unit tests in `DuplicateTrackTests` cover those formats.
 
@@ -244,6 +244,12 @@ Codecov receives the coverage under the `integration` flag. Run it locally again
 ```shell
 dotnet tool restore
 ./RegressionTests/integration-test.sh plexcleaner:local /tmp/integration
+```
+
+A pull request into `develop` skips the job, so a changed result there first fails on the promotion or a publish. When a change can alter a result, run it locally as above, or dispatch the CI workflow on the branch:
+
+```shell
+gh workflow run test-pull-request.yml --ref "<branch>"
 ```
 
 A changed result fails the run until it is recorded. Confirm in the run's log that the change is intended. Then record it from the run's results file, and commit the expected file with the change:
