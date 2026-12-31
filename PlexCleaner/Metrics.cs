@@ -376,16 +376,27 @@ internal static class Metrics
         }
 
         // Every started operation that has not finished runs now, so the longest one left ends the known work.
+        // Returns null when that one is overdue, since its age and size say nothing about the time left.
         // Returns null between two operations of a file, so 0 always means no file is being processed.
         public double? ComputeEtaSeconds(bool filesInflight)
         {
             lock (_lock)
             {
-                return _running.Count > 0 ? _running.Max(GetRemainingSeconds)
-                    : !filesInflight && _finishedSeconds > 0.0 ? 0.0
-                    : null;
+                RunningOperation? last = _running.MaxBy(GetRemainingSeconds);
+                return last != null
+                    ? IsOverdue(last)
+                        ? null
+                        : GetRemainingSeconds(last)
+                    : !filesInflight && _finishedSeconds > 0.0
+                        ? 0.0
+                        : null;
             }
         }
+
+        // An operation of unknown size has no estimate, so it is always overdue.
+        private bool IsOverdue(RunningOperation running) =>
+            running.SizeBytes * MaximumCredit
+            <= GetFinishedRate(running.Operation) * GetElapsedSeconds(running);
 
         private (double Elapsed, double Estimate) Estimate(RunningOperation running)
         {
@@ -408,11 +419,7 @@ internal static class Metrics
         // A running operation past its credit suggests that its kind runs slower now, such as under a higher load.
         private double GetRate(Operation operation)
         {
-            (long bytes, double seconds) = _samples[(int)operation];
-            double rate =
-                seconds >= MinimumSampleSeconds
-                    ? bytes / seconds
-                    : GetDefaultBytesPerSecond(operation);
+            double rate = GetFinishedRate(operation);
             foreach (RunningOperation running in _running)
             {
                 if (running.Operation == operation && running.SizeBytes > 0)
@@ -424,6 +431,14 @@ internal static class Metrics
                 }
             }
             return rate;
+        }
+
+        private double GetFinishedRate(Operation operation)
+        {
+            (long bytes, double seconds) = _samples[(int)operation];
+            return seconds >= MinimumSampleSeconds
+                ? bytes / seconds
+                : GetDefaultBytesPerSecond(operation);
         }
 
         // Used only until this run has measured the kind.
