@@ -16,8 +16,9 @@ PlexCleaner ships **two targets**: standalone **executables** (a multi-runtime `
 a GitHub release) and a **multi-arch Docker image** (Docker Hub). Two workflows do the work:
 
 - **CI** runs on **every pull request**, whatever its base, and on manual dispatch. It validates every
-  change (unit tests + lint), and smoke-builds both targets only when a release path changed. It runs the
-  image's test commands under coverage when an integration path changed. It publishes nothing. A pull request merges only when its required check is green.
+  change (unit tests + lint), and smoke-builds each target only when a path that target reads changed. On a
+  pull request into `main` it also runs the image's test commands under coverage, when an integration path
+  changed. A dispatch runs all of it. It publishes nothing. A pull request merges only when its required check is green.
 - **The publisher** runs on a **weekly schedule and on manual dispatch** - never on a merge, and builds **one
   branch per run** (the trigger ref). The **schedule** rebuilds **`main` only** (stable release + `latest`
   image, plus a refreshed `ubuntu:rolling` Docker base for security updates). A **dispatch** publishes the
@@ -177,22 +178,25 @@ every other branch must. Downstream jobs `needs:` it. The `plan` job is the entr
 
 CI runs on every pull request, and on manual dispatch. It has no `push` trigger. Its `pull_request` trigger
 names no base branch, so a stacked pull request retargeted onto `develop` is not left waiting for its check. A
-`changes` job runs `dorny/paths-filter` with a `release` entry listing the executable and Docker target's
-paths. Its `integration` entry adds the paths only the integration run reads. The `validate` job always
-runs, calling the hub's `validate-task.yml` by pin. The `smoke-build` job runs the hub release task with
-`smoke: true` only when `release` changed, or on dispatch. It uploads and pushes nothing. The `integration`
-job builds the image from the pull request tree and runs its test commands under coverage only when
-`integration` changed, or on dispatch. A workflow-only pull request, or a docs-only one that leaves `ARCHITECTURE.md`
-alone, therefore validates without either. One aggregator job, the ruleset-bound required check, gates the merge and passes a skipped smoke build
-or integration run. The `test-platforms` job runs the unit tests on Windows x64, macOS arm64, and Linux arm64. It
-is main-only, so it runs on a pull request into `main` or a dispatch, and a pull request into `develop` skips it.
+`changes` job runs `dorny/paths-filter` with one entry per target, `docker` for the image and `dotnet-publish`
+for the executable. Its `integration` entry adds the paths only the integration run reads to the image's. The
+`validate` job always runs, calling the hub's `validate-task.yml` by pin. The `smoke-build` job runs the hub
+release task with `smoke: true` when either target changed, and builds only the changed ones. A dispatch builds
+both. It uploads and pushes nothing. The `integration` job builds the image from the checked-out tree and runs its
+test commands under coverage. It is main-only, so it runs on a pull request into `main` where `integration`
+changed, or on dispatch. A workflow-only pull request, or a docs-only one that leaves `ARCHITECTURE.md` alone,
+therefore validates without either. The `test-platforms` job runs the unit tests on Windows x64, macOS arm64, and
+Linux arm64. It is main-only too, so a pull request into `develop` skips both. A failure in either first shows on
+the promotion or a publish, unless someone dispatches CI on the branch. One aggregator job, the ruleset-bound
+required check, gates the merge. It passes a skipped smoke build, and a main-only job skipped where its condition
+leaves it out.
 
 On a `pull_request` event the entry workflow and its hub pins come from the pull request's merge commit. A
 pull request that edits CI therefore tests its own definition. The publisher calls the same hub validator
 against the commit it publishes, so the CI gate and the publish gate apply one definition. A hub-pin bump
 changes only workflow files, so its pull request validates at the new pin without a smoke build. A
 Dependabot bump merges itself. The first build at a new release-task pin is then the next pull request
-touching a release path on the branch the bump targets. A dispatch of CI on that branch after the merge
+touching a target's path on the branch the bump targets. A dispatch of CI on that branch after the merge
 builds it sooner. For `main` it can also be the scheduled publish.
 
 ### The two-target release seam
@@ -232,18 +236,19 @@ diagram and a guarantee disagree, one of them is a defect. Triggers are blue, ga
 durable/published outputs green, and stop/skip outcomes red.
 
 **Pull request (CI), `test-pull-request.yml`.** Every pull request runs the hub validator. A paths
-filter decides whether the non-publishing smoke build of both targets runs. A single aggregator produces the
-ruleset-bound required check (D1, D6). A second filter entry decides whether the integration run does.
+filter decides which targets the non-publishing smoke build compiles. A single aggregator produces the
+ruleset-bound required check (D1, D6). On a pull request into `main`, a further filter entry decides whether the
+integration job runs.
 
 ```mermaid
 flowchart TD
     T(["pull_request, any base<br/>(or workflow_dispatch)"]):::trig
-    T --> C["Detect changed targets job<br/>dorny/paths-filter, one release entry"]
+    T --> C["Detect changed targets job<br/>dorny/paths-filter, one entry per target<br/>plus integration"]
     T --> V["Validate sources job<br/>hub validate-task.yml @pin"]
-    C --> F{"release path changed<br/>or workflow_dispatch?"}:::gate
+    C --> F{"a target's path changed<br/>or workflow_dispatch?"}:::gate
     F -- "no: workflow only, or docs<br/>other than ARCHITECTURE.md" --> SK(["smoke-build skipped<br/>passes the aggregator"]):::stop
-    F -- "yes" --> S["Smoke build job<br/>hub build-release-task.yml @pin<br/>smoke: true, github: false, dockerhub: false"]
-    C --> FI{"integration path changed<br/>or workflow_dispatch?"}:::gate
+    F -- "yes" --> S["Smoke build job<br/>hub build-release-task.yml @pin<br/>smoke: true, github: false, dockerhub: false<br/>changed targets only, both on dispatch"]
+    C --> FI{"dispatch, or base is main<br/>and integration path changed?"}:::gate
     FI -- "no" --> ISK(["integration skipped<br/>passes the aggregator"]):::stop
     FI -- "yes" --> I["Integration coverage job<br/>image built with --load, test.sh under dotnet-coverage<br/>results checked, Codecov flag integration"]
     T --> FP{"dispatch, or base is main?"}:::gate
@@ -268,7 +273,7 @@ flowchart TD
     ISK --> A
     TPL --> A
     PSK --> A
-    A{"Aggregator job, if: always()<br/>changes + validate succeeded,<br/>smoke-build + integration succeeded or skipped,<br/>test-platforms succeeded, or skipped off the way to main?"}:::gate
+    A{"Aggregator job, if: always()<br/>changes + validate succeeded,<br/>smoke-build succeeded or skipped,<br/>integration + test-platforms succeeded,<br/>or skipped where their condition leaves them out?"}:::gate
     A -- "yes" --> G(["pull_request: Check pull request workflow status job<br/>passes, merge unblocked<br/>dispatch: Check workflow status job passes,<br/>no required context posted"]):::pub
     A -- "no" --> R(["pull_request: required check fails, merge blocked<br/>dispatch: run fails"]):::stop
     classDef trig fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
@@ -352,8 +357,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 ### D0 - Architecture
 
 - **D0.1 CI is one run, one branch.** Input: a pull request or a dispatch. Output: `test-pull-request`
-  validates the run's own `github.sha` and publishes nothing. It smoke-builds that commit when the release
-  target changed, and on every dispatch. The smoke build's `branch` is
+  validates the run's own `github.sha` and publishes nothing. It smoke-builds each changed target from that
+  commit, and both on every dispatch. The smoke build's `branch` is
   the pull request's base, or the dispatched branch. *Prevents cross-branch ref mixing in CI.*
 - **D0.2 The publisher builds one branch: the trigger ref.** Output: the `publish` job passes `github.sha` as
   `ref` and `github.ref_name` as `branch`, so it checks out, versions, and tags exactly the commit the run
@@ -373,14 +378,15 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 ### D1 - CI fast feedback
 
 - **D1.1 Only the changed target builds.** Input: a pull request. Output: the `changes` job's
-  `dorny/paths-filter` step carries one `release` entry, since the executable and Docker image build as one
-  release target. That entry lists paths rather than negating them. It names the app, test, plugin, and
-  sample projects, the Docker build files, `ARCHITECTURE.md`, and the shared build, package, SDK, and version
-  configuration. A
-  change matching it marks `release`, and `smoke-build` runs through the hub's `build-release-task` with
-  `smoke: true`. A change matching nothing marks nothing, and `smoke-build` skips. A `workflow_dispatch` run
-  bypasses the filter and always smoke-builds. A second `integration` entry gates the integration run per
-  D1.7. *Prevents rebuilding on every change, and a change to a shipped path slipping through unbuilt.*
+  `dorny/paths-filter` step carries one entry per target. Each lists paths rather than negating them, and a path
+  both builds read sits in both. The `dotnet-publish` entry names the app project and the shared style, build,
+  package, SDK, and version configuration. The `docker` entry names those too. It adds what only the image build
+  reads: the test, plugin, and sample projects, the Docker build files, and `ARCHITECTURE.md`. `smoke-build` runs
+  when either is marked, through the hub's `build-release-task` with `smoke: true`. It forwards each output to that
+  target's `enable_` input, so an unchanged target's build job skips. A change matching nothing marks nothing, and
+  `smoke-build` skips. A `workflow_dispatch` run bypasses the filter and always smoke-builds both. A further
+  `integration` entry gates the integration run per D1.7. *Prevents rebuilding on every change, and a change to a
+  shipped path slipping through unbuilt.*
 - **D1.2 A validation job always runs.** Input: any pull request or dispatch. Output: the `validate` job runs
   unconditionally, calling the hub's `validate-task.yml` by pin. It passes `CODECOV_TOKEN` by name and
   declares `RegressionTests` in `python-directories`. The validator checks out `github.sha` itself, so it needs
@@ -389,31 +395,35 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   HISTORY), `actionlint`, `editorconfig-checker`, and shellcheck plus shfmt. It runs `ruff` and `mypy` over
   the `RegressionTests` Python tooling, and that directory's unittest suite under coverage. The prose gate
   runs on pull requests, and the repo gate always runs. These cover the checks the editor and the Husky hook
-  run. The repo adds one main-only validator job, `test-platforms`, which runs the unit tests on Windows x64, macOS
-  arm64, and Linux arm64. Its condition is `github.event_name == 'workflow_dispatch' || github.base_ref == 'main'`,
-  so a pull request into `develop` tests on Linux x64 alone. Every publish runs it, from `develop` as well as `main`.
+  run. The repo adds main-only validator jobs, which every publish also runs, from `develop` as well as `main`.
+  `test-platforms` runs the unit tests on Windows x64, macOS arm64, and Linux arm64. Its condition is
+  `github.event_name == 'workflow_dispatch' || github.base_ref == 'main'`, so a pull request into `develop` tests on
+  Linux x64 alone. `integration` runs the image's test commands (D1.7). The `integration` output narrows its
+  `base_ref` term, and a pull request into `develop` leaves those commands unrun.
   *Prevents a pull request merging with no validation, and a platform-only break reaching a release.*
-- **D1.3 Smoke never publishes and never uploads.** Output: a smoke build compiles/packs both targets but
+- **D1.3 Smoke never publishes and never uploads.** Output: a smoke build compiles/packs its targets but
   makes no GitHub release, no Docker push, no artifact upload. Every publish step is gated `!smoke`. The
   Docker Hub login is **not** gated: smoke logs in too, for higher pull/cache-read rate limits, so it does
   require the Docker Hub secrets (present in both the Actions and Dependabot stores). Fork safety rests on
   GitHub giving a fork pull request run a read-only token and no secrets (D6.2).
 - **D1.4 Workflow-only and docs-only changes, `ARCHITECTURE.md` aside, are not smoke-built.** Input: a pull
   request changing only `.github/workflows/**`, or only documentation other than `ARCHITECTURE.md`. Output: the filter marks nothing, so `smoke-build` skips and
-  the aggregator passes the skip. The `release` entry reaches this by leaving workflow and doc paths out.
-  The one doc it lists is `ARCHITECTURE.md`, which the Docker image copies and `ArchitectureDiagramTests` reads.
+  the aggregator passes the skip. The target entries reach this by leaving workflow and doc paths out.
+  The one doc listed is `ARCHITECTURE.md`, which the Docker image copies and `ArchitectureDiagramTests` reads.
   *Implication: a hub-pin bump is not smoke-built on its pull request. The validator still runs actionlint
   on it, and a `workflow_dispatch` of CI on the branch it targets, after it merges, smoke-builds the new pin.*
 - **D1.5 One required aggregator gates merge.** Output: a single aggregator job runs under `if: always()`
   and `needs:` `changes`, `validate`, `smoke-build`, `integration`, and `test-platforms`. It must **succeed**, not
-  merely "not fail". It requires `changes` and `validate` to succeed, passes a skipped `smoke-build` or `integration`,
+  merely "not fail". It requires `changes` and `validate` to succeed, passes a skipped `smoke-build`,
   and blocks on failure or cancellation. It passes a skipped `test-platforms` only on a pull request whose
   base is not `main`. On a dispatch, and on a pull request into `main`, it requires that job to succeed.
+  It treats `integration` the same way, but also passes its skip on a pull request into `main` where the
+  `integration` output is not `'true'`.
   Its name is ruleset-bound (D6.2) and must not be renamed. An expression `name:`
   yields that name only on a `pull_request` run, so a dispatch run cannot post the required context.
   Its workflow triggers on `pull_request`, since a gate with no such trigger never runs the validator's
   pull-request-only steps, the prose gate among them.
-  *Prevents a defect merging unverified, and a filter error letting a release change merge unbuilt.*
+  *Prevents a defect merging unverified, and a filter error letting a target's change merge unbuilt.*
 - **D1.6 Unit tests run under coverage.** Output: the validator's `unit-test-dotnet` job runs `dotnet test`, built
   with `TreatWarningsAsErrors` from `Directory.Build.props`, so analyzer and style warnings fail here. The step
   fails when the run writes no non-empty Cobertura report. [`global.json`](./global.json) opts the run
@@ -440,7 +450,7 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   nothing. This repo passes no `dotnet-versions` input, so the line comes from `global.json`. The test
   project declares it by inheriting `net11.0` from `Directory.Build.props`.
 - **D1.7 The image's test commands run under coverage, and their results are checked.** Input: a pull
-  request whose `integration` filter entry matched, a `workflow_dispatch` of CI, or a publish run. Output: the
+  request into `main` whose `integration` filter entry matched, a `workflow_dispatch` of CI, or a publish run. Output: the
   `integration` job calls the repo's own `.github/actions/integration-coverage` action. It builds the image
   from the checked-out tree, single platform with `--load`, since the smoke build pushes nothing to reuse. It
   then runs [`RegressionTests/integration-test.sh`](./RegressionTests/integration-test.sh), which generates
@@ -450,12 +460,12 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
   also fails the job when a track selection case keeps other tracks than
   [`RegressionTests/synthetic/track_selection.py`](./RegressionTests/synthetic/track_selection.py) expects. The
   Cobertura report uploads to Codecov under the `integration` flag, best-effort like the validator's uploads.
-  The `integration` entry lists the `release` paths plus the coverage settings, the .NET tool manifest, and `.codecov.yml`.
-  It also lists the action, the script, its result check and the module it imports, and the synthetic library. The aggregator passes a skipped run, and
+  The `integration` entry lists the `docker` paths plus the coverage settings, the .NET tool manifest, and `.codecov.yml`.
+  It also lists the action, the script, its result check and the module it imports, and the synthetic library. The aggregator passes a skipped run as D1.5 says, and
   `.codecov.yml` carries the flag forward across the commits that skip it. In the publisher the job runs on
   `github.sha` once `plan` resolves `publish`, and `publish` needs it to succeed. It is repo-local, since the
   hub validator's hook receives no Codecov token and the hub release task cannot load an image. *Prevents
-  a change to a processing path merging, or a weekly tool refresh publishing, with a processing outcome
+  a change to a processing path reaching `main`, or a weekly tool refresh publishing, with a processing outcome
   nobody reviewed.*
 
 ### D2 - Validation at entry
@@ -555,8 +565,8 @@ Each is a **MUST**, stated as input -> output plus the failure it prevents.
 - **D6.2 Single producer, fork runs.** Output: only `test-pull-request.yml` defines the aggregator, so its
   ruleset-bound `context:` has one producing workflow. Dependabot PRs are in-repo branches, validated the same
   way. A fork pull request gets a run with a read-only token and no secrets. A fork change that skips the
-  smoke build validates normally, with the Codecov upload best-effort. A fork change to a release path meets a
-  smoke build whose Docker Hub login has no credentials, so that run cannot validate it. See `GOVERNANCE.md`
+  smoke build validates normally, with the Codecov upload best-effort. A fork change to a path the image reads cannot be
+  validated there. Its smoke build logs in to Docker Hub with no credentials. See `GOVERNANCE.md`
   "PR Review Etiquette" for who opens a pull request.
   *Prevents a dual-producer context race and a false self-test claim for forks.*
 
@@ -641,10 +651,11 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
   `validate-task.yml`, `build-release-task.yml`, `build-docker-task.yml`, `build-executable-task.yml` or
   `get-version-task.yml` exists under `.github/workflows/`.
 - **D1:** CI triggers on every `pull_request`, with no base filter, and on `workflow_dispatch`, with no `push`
-  trigger. The `changes` job's `release` entry lists the executable and Docker paths, no workflow path, and
-  no doc path other than `ARCHITECTURE.md`. `validate` calls the hub validator by pin, passes `CODECOV_TOKEN` by name, and declares
-  `RegressionTests`. `smoke-build` `needs:` `changes` and runs with `smoke: true` only on a `release` change
-  or a dispatch. Every build `upload-artifact` is gated `!smoke`. `global.json` declares
+  trigger. The `changes` job's `docker` and `dotnet-publish` entries each list the paths that target's build reads,
+  no workflow path, and no doc path other than `ARCHITECTURE.md`. `validate` calls the hub validator by pin, passes `CODECOV_TOKEN` by name, and declares
+  `RegressionTests`. `smoke-build` `needs:` `changes` and runs with `smoke: true` only on a change to
+  either target or a dispatch. It forwards each output to `enable_docker` or `enable_dotnet_publish`, and both are
+  true on a dispatch. Every build `upload-artifact` is gated `!smoke`. `global.json` declares
   `test.runner = Microsoft.Testing.Platform`. The unit-test step passes
   `--coverage --coverage-output-format cobertura` with no `--coverage-output`. It prefixes each report to
   `coverage-<guid>.cobertura.xml` before the upload reads the directory.
@@ -652,10 +663,12 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
   floor the `dotnet-codestyle` testing guidance defines. The validator's `lint` job runs CSharpier,
   `dotnet format style`, markdownlint, cspell on README/HISTORY, actionlint, editorconfig-checker,
   shellcheck, shfmt, ruff, and mypy. The aggregator runs under `if: always()` and `needs:` `changes`, `validate`,
-  `smoke-build`, `integration`, and `test-platforms`. It passes a skipped `smoke-build` or `integration` and blocks on
+  `smoke-build`, `integration`, and `test-platforms`. It passes a skipped `smoke-build` and blocks on
   failure or cancellation. It passes a skipped `test-platforms` only where `github.base_ref` is not `main` and the
-  event is not a dispatch. The `changes` job's `integration` entry lists every `release` path. The `integration` job
-  `needs:` `changes`, runs only on an `integration` change or a dispatch, and calls
+  event is not a dispatch. It passes a skipped `integration` there too, and on a pull request into `main` whose
+  `integration` output is not `'true'`. The `changes` job's `integration` entry lists every `docker` path. The
+  `integration` job `needs:` `changes`. It runs only on a dispatch, or on a pull request into `main` with an
+  `integration` change. It calls
   `./.github/actions/integration-coverage` with `CODECOV_TOKEN`. That action uploads with `flags: integration`
   and `disable_search: true`, and `.codecov.yml` declares `integration` with `carryforward: true`.
 - **D2:** the hub task's `validate-release` job runs before the build jobs and they `needs:` it; it checks
@@ -693,7 +706,7 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
 
 | # | Input | Expected output | Exercises |
 | --- | --- | --- | --- |
-| S1 | PR touching `PlexCleaner/**` | `changes` marks `release` and `integration`, so `validate`, `smoke-build`, and `integration` run. Both targets compile/pack, with **no push, no artifact uploads, no release**. `validate-release` self-skips (smoke). `integration` checks every file's result and uploads its coverage. The aggregator succeeds and no artifacts dangle | D0.1, D1.1, D1.3, D1.7, D2.2 |
+| S1 | PR into `develop` touching `PlexCleaner/**` | `changes` marks `docker`, `dotnet-publish`, and `integration`, so `validate` and `smoke-build` run. Both targets compile/pack, with **no push, no artifact uploads, no release**. `validate-release` self-skips (smoke). `integration` skips, since the base is not `main`. The aggregator succeeds and no artifacts dangle | D0.1, D1.1, D1.2, D1.3, D1.5, D2.2 |
 | S2 | PR changing only docs other than `ARCHITECTURE.md` | `changes` marks nothing, so `smoke-build` and `integration` skip. `validate` runs markdownlint, cspell on README.md and HISTORY.md, and the prose gate. The aggregator passes the skips and nothing publishes | D1.4, D1.5 |
 | S3 | PR changing only `.github/workflows/**` | `changes` marks nothing, so `smoke-build` and `integration` skip. `validate` runs at the PR's own pin and its `lint` job runs actionlint. The aggregator succeeds | D1.4, D6.1 |
 | S4 | weekly `schedule` | builds + publishes `main` only: stable release + refreshed `latest` (multi-arch) + `PlexCleaner.7z`; `target_commitish` = main's SHA; develop is not touched; no dangling artifacts | D4.1, D4.2, D4.4 |
@@ -709,13 +722,16 @@ Read the workflow files plus `version.json` and assert the fact behind each appl
 | S13 | `develop` -> `main` promotion (merge commit) | the merge itself does not publish; `main`'s accumulated changes ship in the next weekly run | D4.1, D8.1 |
 | S14 | branch and version classification disagree (NBGV mis-classifies) | `validate-release` **fails loud** with `::error::`; the build and publish jobs skip, so nothing is built or pushed | D2.2 |
 | S16 | `workflow_dispatch` of `test-pull-request` on a branch | the filter is bypassed, so `validate`, `smoke-build` with `smoke: true`, and `integration` run at the branch's own pins. `test-platforms` runs too, and the aggregator requires it to succeed. The aggregator runs as `Check workflow status job`, so it posts no required context. Nothing publishes | D1.1, D1.2, D1.5, D1.7, D6.1 |
-| S17 | PR changing only `RegressionTests/synthetic/**` | `changes` marks `integration` but not `release`, so `integration` runs and `smoke-build` skips. A builder whose result differs from the expected file fails `integration`, and the aggregator blocks the merge | D1.5, D1.7 |
+| S17 | PR into `main` changing only `RegressionTests/synthetic/**` | `changes` marks `integration` but neither target, so `integration` runs and `smoke-build` skips. A builder whose result differs from the expected file fails `integration`, and the aggregator blocks the merge. Into `develop` the same change skips both, and the aggregator passes the skips | D1.2, D1.5, D1.7 |
 | S18 | `schedule` or `workflow_dispatch` where the integration run fails, such as a refreshed tool changing a result | `integration` fails, so `publish` and `publish-docker-readme` skip and nothing publishes | D1.7, D4.9 |
 | S19 | a PR into `develop`, and a PR into `main` | Into `develop`, `test-platforms` skips and the aggregator passes it. Into `main` it runs, and the aggregator fails unless it succeeds | D1.2, D1.5 |
+| S20 | PR into `develop` changing only `Docker/*.sh` or `Docker/Dockerfile` | `changes` marks `docker` and `integration` but not `dotnet-publish`. `smoke-build` runs with `enable_dotnet_publish: false`, so the image builds and the executable's job skips. `integration` skips, and the aggregator succeeds | D1.1, D1.2, D1.5 |
+| S21 | PR into `main` touching `PlexCleaner/**` | both targets smoke-build as in S1, and `test-platforms` runs. `integration` runs too, checks every file's result, and uploads its coverage. The aggregator fails unless each succeeds | D1.1, D1.2, D1.5, D1.7 |
+| S22 | PR into `main` changing only workflow files | `changes` marks nothing, so `smoke-build` and `integration` skip and the aggregator passes both. `test-platforms` runs, and the aggregator requires it to succeed | D1.2, D1.4, D1.5 |
 
 ### 5C. Live probe (where warranted, never publishing)
 
-- Open a trivial-change PR touching `PlexCleaner/**` and confirm S1 (both targets smoke-build, nothing pushed,
+- Open a trivial-change PR into `develop` touching `PlexCleaner/**` and confirm S1 (both targets smoke-build, nothing pushed,
   aggregator green, 0 artifacts left). Open a docs-only PR that leaves `ARCHITECTURE.md` alone and confirm S2 (smoke
   build skipped, aggregator green).
 - After a `main` publish (schedule or dispatch) confirm a stable release (`isPrerelease == false`) with the

@@ -13,8 +13,8 @@ permissions: {}
 
 jobs:
 
-  # The repo builds one combined release target, executable plus Docker image, so one entry lists its paths (D1.1).
-  # The integration entry adds the paths only the integration run reads (D1.7).
+  # Each target's entry lists the paths its build reads, so a path both builds read sits in both (D1.1).
+  # The integration entry is the image's paths plus those only the integration run reads (D1.7).
   changes:
     name: Detect changed targets job
     runs-on: ubuntu-latest
@@ -22,7 +22,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      release: ${{ steps.filter.outputs.release }}
+      docker: ${{ steps.filter.outputs.docker }}
+      dotnet-publish: ${{ steps.filter.outputs.dotnet-publish }}
       integration: ${{ steps.filter.outputs.integration }}
     steps:
       - name: Checkout code step
@@ -34,7 +35,14 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
-            release:
+            dotnet-publish:
+              - 'PlexCleaner/**'
+              - '.editorconfig'
+              - 'Directory.Build.props'
+              - 'Directory.Packages.props'
+              - 'global.json'
+              - 'version.json'
+            docker: &docker
               - 'PlexCleaner/**'
               - 'PlexCleanerTests/**'
               - 'Plugins/**'
@@ -49,20 +57,8 @@ jobs:
               - 'global.json'
               - 'version.json'
             integration:
-              - 'PlexCleaner/**'
-              - 'PlexCleanerTests/**'
-              - 'Plugins/**'
-              - 'Samples/**'
-              - 'ARCHITECTURE.md'
-              - 'Docker/Dockerfile'
-              - 'Docker/*.sh'
+              - *docker
               - 'Docker/PlexCleaner.coverage.json'
-              - '.dockerignore'
-              - '.editorconfig'
-              - 'Directory.Build.props'
-              - 'Directory.Packages.props'
-              - 'global.json'
-              - 'version.json'
               - '.config/dotnet-tools.json'
               - '.github/actions/integration-coverage/**'
               - '.codecov.yml'
@@ -88,7 +84,9 @@ jobs:
   smoke-build:
     name: Smoke build job
     needs: [changes]
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.release == 'true'
+    if: >-
+      github.event_name == 'workflow_dispatch' || needs.changes.outputs.docker == 'true'
+      || needs.changes.outputs.dotnet-publish == 'true'
     uses: ptr727/ProjectTemplate/.github/workflows/build-release-task.yml@f04de800a640b8cca35c6481cb7ee6416d35547a # 2.0.1980
     permissions:
       contents: read
@@ -99,8 +97,8 @@ jobs:
       smoke: true
       github: false
       dockerhub: false
-      enable_docker: true
-      enable_dotnet_publish: true
+      enable_docker: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.docker == 'true' }}
+      enable_dotnet_publish: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.dotnet-publish == 'true' }}
       enable_nuget: false
       enable_pypi: false
       docker_image: ptr727/plexcleaner
@@ -109,10 +107,11 @@ jobs:
       branch: ${{ github.base_ref || github.ref_name }}
 
   # Builds the image this pull request ships and runs its test commands under coverage (D1.7).
+  # No other job here runs those commands or checks their results, so a pull request into develop tests neither (D1.2).
   integration:
     name: Integration coverage job
     needs: [changes]
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.integration == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.base_ref == 'main' && needs.changes.outputs.integration == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -136,8 +135,8 @@ jobs:
       contents: read
 
   # Single required status check, its name bound to the ruleset context (D1.5).
-  # A skipped smoke-build or integration, an unchanged target, passes, and a failure or cancellation blocks.
-  # A skipped test-platforms passes only where its condition leaves it out.
+  # A skipped smoke-build, where no target changed, passes, and a failure or cancellation blocks.
+  # A skipped integration or test-platforms passes only where its condition leaves it out.
   check-workflow-status:
     name: ${{ github.event_name == 'pull_request' && 'Check pull request workflow status job' || 'Check workflow status job' }}
     runs-on: ubuntu-latest
@@ -155,14 +154,19 @@ jobs:
               exit 1
             fi
           done
-          for result in "smoke-build:${{ needs.smoke-build.result }}" "integration:${{ needs.integration.result }}"; do
-            name="${result%%:*}"
-            value="${result#*:}"
-            if [[ "$value" != "success" && "$value" != "skipped" ]]; then
-              echo "::error::Job '$name' did not succeed ($value)."
-              exit 1
-            fi
-          done
+          smoke="${{ needs.smoke-build.result }}"
+          if [[ "$smoke" != "success" && "$smoke" != "skipped" ]]; then
+            echo "::error::Job 'smoke-build' did not succeed ($smoke)."
+            exit 1
+          fi
+          integration="${{ needs.integration.result }}"
+          changed="${{ needs.changes.outputs.integration }}"
+          if [[ "$integration" == "skipped" && "$GITHUB_EVENT_NAME" != "workflow_dispatch" && ("$GITHUB_BASE_REF" != "main" || "$changed" != "true") ]]; then
+            echo "Job 'integration' runs only on the way to main, and only for a path it reads, so it is skipped here."
+          elif [[ "$integration" != "success" ]]; then
+            echo "::error::Job 'integration' did not succeed ($integration)."
+            exit 1
+          fi
           platforms="${{ needs.test-platforms.result }}"
           if [[ "$platforms" == "skipped" && "$GITHUB_EVENT_NAME" != "workflow_dispatch" && "$GITHUB_BASE_REF" != "main" ]]; then
             echo "Job 'test-platforms' runs only on the way to main, so it is skipped here."

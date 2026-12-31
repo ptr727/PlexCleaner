@@ -33,7 +33,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - An FFmpeg rewrite, such as a re-encode, keeps the `Default` flags of the file. Before, when a file had several audio or subtitle tracks and none was `Default`, it marked the first one of that type. A player could then show subtitles that nobody asked for.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
   - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
-  - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`. The original is kept, unless `DeleteInvalidFiles` is on.
+  - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`. A broken Matroska tag counts as damage too. The original is kept, unless `DeleteInvalidFiles` is on.
     - A remux or a re-encode drops the damaged part. The shorter file replaced the original before, and it was marked `Verified`.
     - FFprobe reads the whole file once to find the damage, since MkvMerge drops the end of an incomplete Matroska file without a warning. With `--quickscan` no container is checked.
     - An MP4 file cut off exactly between two samples passes that check, so its remux fails instead and the file is judged invalid. This also holds with `Verify` off or `--quickscan`.
@@ -138,7 +138,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - The `process` summary logs the `Error files` count once.
   - Development changes, with no effect on processing:
     - Removed code that nothing called. The sidecar v4 to v5 upgrade keeps its XML to JSON conversion.
-    - An integration test runs the Docker image over synthetic media for a pull request that changes the application or the image, and before a publish. It checks each file's result and kept tracks.
+    - An integration test runs the Docker image over synthetic media. It runs for a pull request into `main` that changes the application or the image, and before every publish. It checks each file's result and kept tracks.
     - Unit tests also run on Windows x64, macOS arm64, and Linux arm64, for a pull request into `main` and before every publish.
     - Documented how to measure code coverage locally and in the Docker image.
 - Version 3.23:
