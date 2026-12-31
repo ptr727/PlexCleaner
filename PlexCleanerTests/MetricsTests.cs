@@ -325,7 +325,7 @@ public class MetricsTests
     }
 
     [Fact]
-    public void OperationWithinItsEstimate_LeavesTheRateAlone()
+    public void OperationWithinItsCredit_LeavesTheRateAlone()
     {
         ManualClock clock = BeginRun();
         using Metrics.RunningOperation first = Start(Metrics.Operation.Verify, 2_000_000_000);

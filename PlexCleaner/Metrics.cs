@@ -265,7 +265,7 @@ internal static class Metrics
     // The heavy operations of one run, so an operation that outlives its run cannot change the next one.
     internal sealed class RunWork(TimeProvider timeProvider)
     {
-        // A running operation past its estimate stays at this share of a growing one.
+        // A running operation past this share of its estimate stays at this share of a growing one.
         private const double MaximumCredit = 0.95;
 
         // Less measured time than this says more about how fast a tool starts than about its rate.
