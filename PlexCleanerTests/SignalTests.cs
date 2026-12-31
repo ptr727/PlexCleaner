@@ -18,6 +18,9 @@ public sealed partial class SignalTests : IDisposable
     private const int SigAbort = 6;
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(60);
 
+    // The app's default, which the command line does not change
+    private static readonly TimeSpan s_killBound = TimeSpan.FromSeconds(5);
+
     private readonly string _directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly string _binDirectory;
     private readonly string _mediaDirectory;
@@ -138,16 +141,19 @@ public sealed partial class SignalTests : IDisposable
         int appPid = ReadPid("app.pid")!.Value;
         int toolPid = ReadPid("tool.pid")!.Value;
 
+        // The SIGHUP arms the kill bound, so a tool that ends sooner than that was ended by the last signal
+        long hangup = Stopwatch.GetTimestamp();
         SendAndWaitForLine(output, appPid, SigHup);
         SendAndWaitForLine(output, appPid, signal);
         _ = Snapshot(output).Should().NotContain("Operation interrupted again");
         SendAndWaitForLine(output, appPid, signal);
+        WaitFor(() => !IsAlive(toolPid), "the tool to end");
+        _ = Stopwatch.GetElapsedTime(hangup).Should().BeLessThan(s_killBound);
         WaitForRunnerExit();
 
         string log = output.ToString();
         _ = log.Should().Contain($"Operation interrupted again : {SignalName(signal)}");
         _ = log.Should().Contain($"status={128 + SigHup}");
-        WaitFor(() => !IsAlive(toolPid), "the tool to end");
         _ = File.Exists(Path.Combine(_directory, "finished")).Should().BeFalse();
         AssertMediaDirectoryHoldsOnlyTheMedia();
     }
