@@ -45,12 +45,15 @@ internal static class StartupHook
     // Never returns, so the app's own Main does not start
     private static void ThrowDuringKill()
     {
+        using ManualResetEventSlim abortStarted = new();
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => abortStarted.Set();
         PlexCleaner.Lifetime lifetime = new() { KillBound = TimeSpan.Zero };
         using ManualResetEventSlim killStarted = new();
         using ManualResetEventSlim killFinished = new();
         _ = lifetime.KillToken.Register(() =>
         {
             killStarted.Set();
+            abortStarted.Wait();
             Thread.Sleep(TimeSpan.FromSeconds(1));
             killFinished.Set();
         });
