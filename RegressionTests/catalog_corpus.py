@@ -62,6 +62,16 @@ class Catalog(TypedDict):
     files: list[CatalogEntry]
 
 
+def tool_versions(tools: list[dict[str, str]]) -> dict[str, str | None]:
+    versions: dict[str, str | None] = {}
+    for tool in tools:
+        name = tool["Tool"]
+        if name in versions:
+            sys.exit(f"ERROR: the results file lists the tool {name} more than once")
+        versions[name] = tool.get("Version")
+    return versions
+
+
 def build(run: Path) -> Catalog:
     res = json.loads((run / "Results_process.json").read_text())
     versions = res.get("Versions", {})
@@ -105,10 +115,7 @@ def build(run: Path) -> Catalog:
         "schema": 1,
         "source_run": run.name,
         "application": versions.get("Application"),
-        "tools": {
-            t.get("ToolType", t.get("ToolFamily", "?")): t.get("Version")
-            for t in versions.get("Tools", [])
-        },
+        "tools": tool_versions(versions.get("Tools", [])),
         "file_count": len(entries),
         "files": entries,
     }
