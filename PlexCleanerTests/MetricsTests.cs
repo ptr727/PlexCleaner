@@ -296,6 +296,56 @@ public class MetricsTests
         _ = Metrics.ComputeProgress().Should().Be(1.0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SlowOperation_SlowsTheOthersOfItsKind(bool measured)
+    {
+        ManualClock clock = BeginRun();
+        if (measured)
+        {
+            // Four times the default rate
+            using Metrics.RunningOperation fast = Start(Metrics.Operation.Verify, 8_000_000_000);
+            clock.Advance(100);
+            fast.Complete(true);
+        }
+        using Metrics.RunningOperation slow = Start(Metrics.Operation.Verify, 2_000_000_000);
+        clock.Advance(380);
+
+        // 2 GB in 380 seconds is at most 95% done, so 4 GB takes at least 800 seconds
+        using Metrics.RunningOperation next = Start(Metrics.Operation.Verify, 4_000_000_000);
+        _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(800.0, 1e-9);
+
+        // Another kind keeps its default rate
+        using Metrics.RunningOperation other = Start(
+            Metrics.Operation.InterlaceScan,
+            17_000_000_000
+        );
+        _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(1000.0, 1e-9);
+    }
+
+    [Fact]
+    public void OperationWithinItsCredit_LeavesTheRateAlone()
+    {
+        ManualClock clock = BeginRun();
+        using Metrics.RunningOperation first = Start(Metrics.Operation.Verify, 2_000_000_000);
+        clock.Advance(90);
+        using Metrics.RunningOperation next = Start(Metrics.Operation.Verify, 2_000_000_000);
+
+        _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(100.0, 1e-9);
+    }
+
+    [Fact]
+    public void RunningOperationOfUnknownSize_LeavesTheRateAlone()
+    {
+        ManualClock clock = BeginRun();
+        using Metrics.RunningOperation unknown = Start(Metrics.Operation.Verify, 0);
+        clock.Advance(40);
+        using Metrics.RunningOperation next = Start(Metrics.Operation.Verify, 2_000_000_000);
+
+        _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(100.0, 1e-9);
+    }
+
     [Fact]
     public void FinishedOperations_SetTheRateOfTheirKindOnly()
     {

@@ -265,7 +265,7 @@ internal static class Metrics
     // The heavy operations of one run, so an operation that outlives its run cannot change the next one.
     internal sealed class RunWork(TimeProvider timeProvider)
     {
-        // A running operation past its estimate stays at this share of a growing one.
+        // A running operation past this share of its estimate stays at this share of a growing one.
         private const double MaximumCredit = 0.95;
 
         // Less measured time than this says more about how fast a tool starts than about its rate.
@@ -405,12 +405,25 @@ internal static class Metrics
         private double GetElapsedSeconds(RunningOperation running) =>
             timeProvider.GetElapsedTime(running.StartTimestamp).TotalSeconds;
 
+        // A running operation past its credit suggests that its kind runs slower now, such as under a higher load.
         private double GetRate(Operation operation)
         {
             (long bytes, double seconds) = _samples[(int)operation];
-            return seconds >= MinimumSampleSeconds
-                ? bytes / seconds
-                : GetDefaultBytesPerSecond(operation);
+            double rate =
+                seconds >= MinimumSampleSeconds
+                    ? bytes / seconds
+                    : GetDefaultBytesPerSecond(operation);
+            foreach (RunningOperation running in _running)
+            {
+                if (running.Operation == operation && running.SizeBytes > 0)
+                {
+                    rate = Math.Min(
+                        rate,
+                        running.SizeBytes * MaximumCredit / GetElapsedSeconds(running)
+                    );
+                }
+            }
+            return rate;
         }
 
         // Used only until this run has measured the kind.
