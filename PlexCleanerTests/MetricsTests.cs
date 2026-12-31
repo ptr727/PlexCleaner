@@ -301,14 +301,14 @@ public class MetricsTests
     {
         ManualClock clock = BeginRun();
         using Metrics.RunningOperation first = Start(Metrics.Operation.Verify, 1_000_000_000);
-        clock.Advance(100);
+        clock.Advance(50);
         first.Complete(true);
         using Metrics.RunningOperation second = Start(Metrics.Operation.Verify, 5_000_000_000);
-        clock.Advance(200);
+        clock.Advance(100);
         second.Complete(true);
 
-        // 6 GB in 300 seconds
-        using (Start(Metrics.Operation.Verify, 2_000_000_000))
+        // 6 GB in 150 seconds, twice the default rate
+        using (Start(Metrics.Operation.Verify, 4_000_000_000))
         {
             _ = Metrics.ComputeEtaSeconds().Should().BeApproximately(100.0, 1e-9);
         }
@@ -522,24 +522,7 @@ public class MetricsTests
         const int Workers = 8;
         const int Operations = 2000;
         ManualClock clock = BeginRun();
-        using CancellationTokenSource done = new();
-        Task reader = Task.Run(
-            () =>
-            {
-                while (!done.IsCancellationRequested)
-                {
-                    _ = Metrics.ComputeProgress().GetValueOrDefault().Should().BeInRange(0.0, 1.0);
-                    _ = Metrics
-                        .ComputeEtaSeconds()
-                        .GetValueOrDefault()
-                        .Should()
-                        .BeGreaterThanOrEqualTo(0.0);
-                }
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        await Task.WhenAll(
+        Task workers = Task.WhenAll(
             Enumerable
                 .Range(0, Workers)
                 .Select(_ =>
@@ -564,8 +547,16 @@ public class MetricsTests
                     )
                 )
         );
-        await done.CancelAsync();
-        await reader;
+        while (!workers.IsCompleted)
+        {
+            _ = Metrics.ComputeProgress().GetValueOrDefault().Should().BeInRange(0.0, 1.0);
+            _ = Metrics
+                .ComputeEtaSeconds()
+                .GetValueOrDefault()
+                .Should()
+                .BeGreaterThanOrEqualTo(0.0);
+        }
+        await workers;
 
         const long Bytes = Workers * Operations / 2 * 10;
         _ = ReadLong("plexcleaner.work.total").Should().Be(Bytes);
@@ -580,7 +571,7 @@ public class MetricsTests
         double End
     );
 
-    // Built to give the ratios and the running operations of a real pass over seven files of 65 GB, in minutes
+    // Built to give the ratios and the running operations of a real pass of 65 GB in total, in minutes
     private static readonly ReplayOperation[] s_parallelPass =
     [
         new(Metrics.Operation.CaptionScan, 3.8, 0, 40),
