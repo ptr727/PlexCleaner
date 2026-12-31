@@ -126,6 +126,7 @@ internal partial class MkvPropEdit
         }
 
         // A new file marks tracks as default on its own, so a default flag that is not set is cleared
+        // A flag that only the title implies was not set in the original, so it is left out
         public async Task<bool> RestoreTrackFlagsAsync(
             string fileName,
             IEnumerable<TrackProps> trackList,
@@ -141,10 +142,11 @@ internal partial class MkvPropEdit
                     _ = options.InputFile(fileName).Default();
                     foreach (TrackProps item in trackList)
                     {
+                        TrackProps.FlagsType flags = item.Flags & ~item.TitleFlags;
                         _ = options
                             .EditTrack(item.Number)
-                            .SetFlags(item.Flags)
-                            .ClearFlags(TrackProps.FlagsType.Default & ~item.Flags);
+                            .SetFlags(flags)
+                            .ClearFlags(TrackProps.FlagsType.Default & ~flags);
                     }
                 })
                 .Build();

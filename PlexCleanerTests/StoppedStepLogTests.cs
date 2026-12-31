@@ -87,6 +87,13 @@ public sealed class StoppedStepLogTests : IDisposable
                         stopToken
                     )
                 ).Success;
+            case "RestoreTrackFlags":
+                return await Tools.MkvPropEdit.RestoreTrackFlagsAsync(
+                    fileName,
+                    processFile.MkvMergeProps.GetTrackList(),
+                    CancellationToken.None,
+                    stopToken
+                );
             case "GetMediaProps":
                 Program.Config.ProcessOptions.UseSidecarFiles = false;
                 return await new ProcessFile(fileName).GetMediaPropsAsync(
@@ -112,6 +119,7 @@ public sealed class StoppedStepLogTests : IDisposable
     [InlineData("ReMux", "Failed to remux using MkvMerge")]
     [InlineData("ReMuxSelected", "Failed to remux using MkvMerge")]
     [InlineData("ReEncode", "Failed to reencode using FfMpeg")]
+    [InlineData("RestoreTrackFlags", "Failed execution of MkvPropEdit")]
     [InlineData("GetMediaProps", "Failed to get media tool info")]
     [InlineData("CreateSidecar", "Failed to read media properties")]
     [InlineData("InterlaceScan", "Failed to count interlaced frames")]
@@ -133,6 +141,7 @@ public sealed class StoppedStepLogTests : IDisposable
                 Tools.FfMpeg,
                 Tools.FfProbe,
                 Tools.MkvMerge,
+                Tools.MkvPropEdit,
                 Tools.MediaInfo,
             }
         )

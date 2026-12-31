@@ -2173,7 +2173,7 @@ public class ProcessFile
         }
 
         // ReMux using MkvMerge after FfMpeg encoding
-        if (!await Convert.ReMuxAndRestoreTagsAsync(tempName, MkvMergeProps, killToken, stopToken))
+        if (!await Convert.ReMuxAndRestoreAsync(tempName, MkvMergeProps, killToken, stopToken))
         {
             // Error
             File.Delete(tempName);
@@ -3630,7 +3630,7 @@ public class ProcessFile
             )
         )
         {
-            return await Convert.ReMuxAndRestoreTagsAsync(
+            return await Convert.ReMuxAndRestoreAsync(
                 tempName,
                 MkvMergeProps,
                 killToken,
@@ -3762,7 +3762,7 @@ public class ProcessFile
                     killToken,
                     stopToken
                 )
-                && await Convert.ReMuxAndRestoreTagsAsync(
+                && await Convert.ReMuxAndRestoreAsync(
                     tempName,
                     MkvMergeProps,
                     killToken,
@@ -3924,17 +3924,8 @@ public class ProcessFile
             return false;
         }
 
-        // The subtitle tracks come from the original with their flags
         MediaProps trackOrder = Convert.GetHandBrakeTrackOrder(MkvMergeProps);
-        if (
-            !await Convert.RestoreLanguageTagsAsync(outputName, trackOrder, killToken, stopToken)
-            || !await Tools.MkvPropEdit.RestoreTrackFlagsAsync(
-                outputName,
-                [.. trackOrder.Video, .. trackOrder.Audio],
-                killToken,
-                stopToken
-            )
-        )
+        if (!await Convert.RestoreTagsAndFlagsAsync(outputName, trackOrder, killToken, stopToken))
         {
             File.Delete(outputName);
             return false;
@@ -4155,7 +4146,7 @@ public class ProcessFile
             File.Delete(tempName);
             return (false, residualPostDecode);
         }
-        if (!await Convert.RestoreLanguageTagsAsync(tempName, MkvMergeProps, killToken, stopToken))
+        if (!await Convert.RestoreTagsAndFlagsAsync(tempName, MkvMergeProps, killToken, stopToken))
         {
             File.Delete(tempName);
             return (false, false);

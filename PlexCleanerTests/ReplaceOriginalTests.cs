@@ -123,7 +123,9 @@ public sealed class ReplaceOriginalTests : IDisposable
             _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
                 .Should()
                 .Contain($" --edit track:@{video.Number} --set language={video.LanguageAny} ")
-                .And.Contain(" --edit track:@2 --set flag-commentary=1 --set flag-default=0");
+                .And.EndWith(
+                    $"{FlagEdit("name.tmp9")} --edit track:@1 --set flag-default=1 --edit track:@2 --set flag-commentary=1 --set flag-default=0\n"
+                );
             _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
                 .Should()
                 .StartWith("mkvmerge");
@@ -215,6 +217,7 @@ public sealed class ReplaceOriginalTests : IDisposable
 
         _ = string.Join(' ', log.Select(line => line.Split(' ')[0])).Should().Be(encodes);
         _ = log[0].Should().Contain("-c:v:0 copy").And.NotContain("-c:a:0 copy");
+        await AssertFlagsRestoredAsync(log[^1].Split(' ')[0]);
     }
 
     // FfMpeg decodes the start of every track to identify the file, so the clean audio check logs the video damage
@@ -248,6 +251,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             .Should()
             .Be(encodes == "name.tmp15");
         _ = log[0].Should().NotContain("-c:v:0 copy");
+        await AssertFlagsRestoredAsync(encodes);
     }
 
     // The verify cases decide which decodes fail, and the result has one line for each FfMpeg output
@@ -309,6 +313,24 @@ public sealed class ReplaceOriginalTests : IDisposable
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
         return await File.ReadAllLinesAsync(ffMpeg + ".log", TestContext.Current.CancellationToken);
     }
+
+    private string FlagEdit(string output) =>
+        $"--normalize-language-ietf extlang {Path.Combine(_directory, output)} --delete-track-statistics-tags";
+
+    // The last edit of the output restores the flags of the sample tracks
+    private async Task AssertFlagsRestoredAsync(string output) =>
+        _ = (
+            await File.ReadAllLinesAsync(
+                Tools.MkvPropEdit.GetToolPath() + ".log",
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Where(line => line.Contains($"{output} ", StringComparison.Ordinal))
+            .Should()
+            .HaveCount(2)
+            .And.EndWith(
+                $"{FlagEdit(output)} --edit track:@1 --set flag-default=1 --edit track:@2 --set flag-default=1"
+            );
 
     private const SidecarFile.StatesType VerifiedState =
         SidecarFile.StatesType.Verified
@@ -381,13 +403,16 @@ public sealed class ReplaceOriginalTests : IDisposable
         {
             string[] propEditArgs = (
                 await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken)
-            ).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            ).Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries);
             _ = propEditArgs.Should().Contain(arg => arg.EndsWith("name.tmp1"));
             List<TrackProps> tracks = processFile
                 .MkvMergeProps.GetTrackList()
                 .FindAll(track => !Language.IsUndefined(track.LanguageAny));
             _ = tracks.Should().NotBeEmpty();
-            _ = propEditArgs.Count(arg => arg == "--edit").Should().Be(tracks.Count);
+            _ = propEditArgs
+                .Count(arg => arg.StartsWith("language=", StringComparison.Ordinal))
+                .Should()
+                .Be(tracks.Count);
             string joined = $" {string.Join(' ', propEditArgs)} ";
             foreach (TrackProps track in tracks)
             {
@@ -405,6 +430,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             _ = (await File.ReadAllTextAsync(mediaFile, TestContext.Current.CancellationToken))
                 .Should()
                 .StartWith("mkvmerge");
+            await AssertFlagsRestoredAsync("name.tmp1");
         }
         else
         {
@@ -657,7 +683,17 @@ public sealed class ReplaceOriginalTests : IDisposable
                 TestContext.Current.CancellationToken
             )
             : [];
-        _ = edits.Should().Equal(originalTime > 0.96 ? ["name.tmp14 mkvmerge"] : []);
+        // The flag edit runs only after the language edit succeeds
+        _ = edits
+            .Should()
+            .Equal(
+                Enumerable.Repeat(
+                    "name.tmp14 mkvmerge",
+                    originalTime <= 0.96 ? 0
+                        : success ? 2
+                        : 1
+                )
+            );
         SidecarFile.StatesType expected = success
             ? SidecarFile.StatesType.Verified | SidecarFile.StatesType.Repaired
             : SidecarFile.StatesType.VerifyFailed | SidecarFile.StatesType.RepairFailed;
@@ -732,7 +768,7 @@ public sealed class ReplaceOriginalTests : IDisposable
     [InlineData("dropped", false)]
     [InlineData("undefinedvideo", true)]
     [InlineData("undefinedaudio", false)]
-    internal async Task RestoreLanguageTags_EditsOnlyWhenTracksMatch(string change, bool success)
+    internal async Task RestoreTagsAndFlags_EditsOnlyWhenTracksMatch(string change, bool success)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         ProcessFile processFile = await CreateProcessFileAsync();
@@ -773,7 +809,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         }
 
         _ = (
-            await PlexCleaner.Convert.RestoreLanguageTagsAsync(
+            await PlexCleaner.Convert.RestoreTagsAndFlagsAsync(
                 tempName,
                 languageProps,
                 CancellationToken.None,
@@ -798,10 +834,149 @@ public sealed class ReplaceOriginalTests : IDisposable
         }
     }
 
+    // FfMpeg marks the first audio and subtitle tracks as default when no track of the type is
+    [Theory]
+    [InlineData("Matroska", true)]
+    [InlineData("QuickTime/MP4", false)]
+    public async Task RestoreTagsAndFlags_KeepsTheFlagsTheSourceStates(
+        string container,
+        bool statesFlags
+    )
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        string propEditLog = WriteFakeTools("*.tmp1", 0);
+        MediaProps source = new(MediaTool.ToolType.MkvMerge, "name.mkv") { Container = container };
+        source.Video.Add(new VideoProps(source) { Number = 1, Language = "eng" });
+        source.Audio.AddRange([
+            new AudioProps(source) { Number = 2, Language = "eng" },
+            new AudioProps(source)
+            {
+                Number = 3,
+                Language = "fre",
+                Flags = TrackProps.FlagsType.Original | TrackProps.FlagsType.Commentary,
+            },
+        ]);
+        source.Subtitle.AddRange([
+            new SubtitleProps(source) { Number = 4, Language = "eng" },
+            new SubtitleProps(source)
+            {
+                Number = 5,
+                Language = "fre",
+                Flags = TrackProps.FlagsType.Default | TrackProps.FlagsType.Forced,
+            },
+            new SubtitleProps(source)
+            {
+                Number = 6,
+                Language = "ger",
+                Title = "Forced",
+            },
+        ]);
+        source.GetTrackList().ForEach(item => item.SetFlagsFromTitle());
+        _ = source.Subtitle[2].Flags.Should().Be(TrackProps.FlagsType.Forced);
+        _ = FakeTools.WriteChangedIdentify(_directory, "MkvMergeInfoData.json", identify =>
+            identify["tracks"] = new JsonArray([
+                .. source
+                    .GetTrackList()
+                    .Select(item => new JsonObject
+                    {
+                        ["type"] = item switch
+                        {
+                            VideoProps => "video",
+                            AudioProps => "audio",
+                            _ => "subtitles",
+                        },
+                        ["properties"] = new JsonObject
+                        {
+                            ["number"] = item.Number,
+                            ["language"] = item.Language,
+                        },
+                    }),
+            ])
+        );
+
+        _ = (
+            await PlexCleaner.Convert.RestoreTagsAndFlagsAsync(
+                Path.Combine(_directory, "name.tmp1"),
+                source,
+                CancellationToken.None,
+                TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        string languages =
+            $"{FlagEdit("name.tmp1")} --edit track:@1 --set language=eng --edit track:@2 --set language=eng --edit track:@3 --set language=fre --edit track:@4 --set language=eng --edit track:@5 --set language=fre --edit track:@6 --set language=ger";
+        string flags =
+            $"{FlagEdit("name.tmp1")} --edit track:@1 --set flag-default=0 --edit track:@2 --set flag-default=0 --edit track:@3 --set flag-original=1 --set flag-commentary=1 --set flag-default=0 --edit track:@4 --set flag-default=0 --edit track:@5 --set flag-default=1 --set flag-forced=1 --edit track:@6 --set flag-default=0";
+        _ = (await File.ReadAllLinesAsync(propEditLog, TestContext.Current.CancellationToken))
+            .Should()
+            .Equal(statesFlags ? [languages, flags] : [languages]);
+    }
+
+    // A rewrite numbers its tracks without a gap, so the source number names another track or none
+    [Fact]
+    public async Task ConvertToMkv_GapInSourceTrackNumbers_KeepsOriginal()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        ProcessFile processFile = await CreateProcessFileAsync();
+        processFile.MkvMergeProps.Audio[0].Number = 3;
+        string propEditLog = WriteFakeTools("*.tmp1|*.tmp4", 0);
+
+        await AssertConvertKeepsOriginalAsync(processFile);
+
+        _ = File.Exists(propEditLog).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ConvertToMkv_FlagRestoreFails_KeepsOriginal()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
+        ProcessFile processFile = await CreateProcessFileAsync();
+        string propEditLog = WriteFakeTools("*.tmp1|*.tmp4", 0);
+        FakeTools.WriteScript(
+            Tools.MkvPropEdit.GetToolPath(),
+            "echo \"$@\" >> \"$0.log\"\ncase \"$*\" in *flag-default*) exit 2 ;; esac\n"
+        );
+
+        await AssertConvertKeepsOriginalAsync(processFile);
+
+        _ = (await File.ReadAllLinesAsync(propEditLog, TestContext.Current.CancellationToken))
+            .Should()
+            .HaveCount(2);
+    }
+
+    private async Task AssertConvertKeepsOriginalAsync(ProcessFile processFile)
+    {
+        string mediaFile = processFile.FileInfo.FullName;
+        byte[] original = await File.ReadAllBytesAsync(
+            mediaFile,
+            TestContext.Current.CancellationToken
+        );
+
+        (bool converted, _) = await PlexCleaner.Convert.ConvertToMkvAsync(
+            mediaFile,
+            new SelectMediaProps(processFile.FfProbeProps, true),
+            processFile.MkvMergeProps,
+            () => false,
+            CancellationToken.None,
+            TestContext.Current.CancellationToken
+        );
+
+        _ = converted.Should().BeFalse();
+        _ = (await File.ReadAllBytesAsync(mediaFile, TestContext.Current.CancellationToken))
+            .Should()
+            .Equal(original);
+        _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
+    }
+
     [Fact]
     public void GetHandBrakeTrackOrder_NumbersCopiesByType_LeavesOriginal()
     {
-        MediaProps original = new(MediaTool.ToolType.MkvMerge, "name.mkv");
+        MediaProps original = new(MediaTool.ToolType.MkvMerge, "name.mkv")
+        {
+            Container = "Matroska",
+        };
         original.Video.Add(new VideoProps(original) { Number = 1, Language = "eng" });
         original.Subtitle.Add(
             new SubtitleProps(original)
@@ -831,13 +1006,14 @@ public sealed class ReplaceOriginalTests : IDisposable
                 (TrackProps.TrackType.Audio, 2L, "de-CH"),
                 (TrackProps.TrackType.Subtitle, 3L, "fr-CA")
             );
+        _ = ordered.IsContainerMkv().Should().BeTrue();
         _ = original.GetTrackList().Select(item => item.Number).Should().Equal(1L, 3L, 2L);
     }
 
     [Theory]
     [InlineData("exit 2\n")]
     [InlineData("echo '{'\n")]
-    public async Task RestoreLanguageTags_IdentifyFails_ReturnsFalse(string mkvMerge)
+    public async Task RestoreTagsAndFlags_IdentifyFails_ReturnsFalse(string mkvMerge)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
         ProcessFile processFile = await CreateProcessFileAsync();
@@ -847,7 +1023,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         await File.WriteAllTextAsync(tempName, "ffmpeg", TestContext.Current.CancellationToken);
 
         _ = (
-            await PlexCleaner.Convert.RestoreLanguageTagsAsync(
+            await PlexCleaner.Convert.RestoreTagsAndFlagsAsync(
                 tempName,
                 processFile.MkvMergeProps,
                 CancellationToken.None,
@@ -897,6 +1073,7 @@ public sealed class ReplaceOriginalTests : IDisposable
                 .Should()
                 .StartWith("mkvmerge");
             _ = processFile.State.Should().HaveFlag(SidecarFile.StatesType.ClearedCaptions);
+            await AssertFlagsRestoredAsync("name.tmp10");
         }
         else
         {
@@ -912,7 +1089,7 @@ public sealed class ReplaceOriginalTests : IDisposable
     [InlineData("Matroska", 0, true)]
     [InlineData("AVI", 0, false)]
     [InlineData("Matroska", 2, false)]
-    public async Task RemuxByExtension_FfMpegFallback_RestoresLanguageOnlyForMatroska(
+    public async Task RemuxByExtension_FfMpegFallback_RestoresLanguageAndFlagsOnlyForMatroska(
         string container,
         int identifyExit,
         bool restored
@@ -932,7 +1109,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         FakeTools.WriteSampleToolData(_directory);
 
         // The input identifies as the given container, the FfMpeg output as the sample Matroska tracks
-        // Only the input's audio track carries en-GB, so the restored tag shows which list was read
+        // Only the input's audio track carries en-GB and no default flag, so the restored values show which list was read
         string identify = FakeTools.SampleIdentifyCase(_directory);
         string inputJson = FakeTools.WriteChangedIdentify(
             _directory,
@@ -941,6 +1118,7 @@ public sealed class ReplaceOriginalTests : IDisposable
             {
                 inputInfo["container"]!["type"] = container;
                 FirstTrack(inputInfo, "audio")["properties"]!["language_ietf"] = "en-GB";
+                FirstTrack(inputInfo, "audio")["properties"]!["default_track"] = false;
             }
         );
 
@@ -984,9 +1162,12 @@ public sealed class ReplaceOriginalTests : IDisposable
                 )!,
                 "audio"
             )["properties"]!["number"]!.GetValue<long>();
-            _ = $" {propEditArgs.Trim()} "
+            _ = propEditArgs
                 .Should()
-                .Contain($" --edit track:@{number} --set language=en-GB ");
+                .Contain($" --edit track:@{number} --set language=en-GB\n")
+                .And.EndWith(
+                    $"{FlagEdit("name.tmp2")} --edit track:@1 --set flag-default=1 --edit track:@{number} --set flag-default=0\n"
+                );
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
@@ -994,7 +1175,7 @@ public sealed class ReplaceOriginalTests : IDisposable
     [Theory]
     [InlineData("Matroska", true)]
     [InlineData("AVI", false)]
-    public async Task ReMuxToMkv_FfMpegFallback_RestoresLanguageOnlyForMatroska(
+    public async Task ReMuxToMkv_FfMpegFallback_RestoresLanguageAndFlagsOnlyForMatroska(
         string container,
         bool restored
     )
@@ -1004,6 +1185,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         string mediaFile = processFile.FileInfo.FullName;
         string propEditLog = WriteFakeTools("*.tmp2|*.tmp4", 0);
         processFile.MkvMergeProps.Container = container;
+        processFile.MkvMergeProps.Audio[0].Flags = TrackProps.FlagsType.None;
 
         // MkvMerge fails to remux the input, then remuxes the FfMpeg output
         FakeTools.WriteScript(
@@ -1031,7 +1213,9 @@ public sealed class ReplaceOriginalTests : IDisposable
         {
             _ = (await File.ReadAllTextAsync(propEditLog, TestContext.Current.CancellationToken))
                 .Should()
-                .Contain("name.tmp2");
+                .EndWith(
+                    $"{FlagEdit("name.tmp2")} --edit track:@1 --set flag-default=1 --edit track:@2 --set flag-default=0\n"
+                );
         }
         _ = Directory.GetFiles(_directory, "name.tmp*").Should().BeEmpty();
     }
