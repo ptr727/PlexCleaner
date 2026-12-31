@@ -216,7 +216,7 @@ public sealed partial class SignalTests : IDisposable
         WaitForRunnerExit();
 
         string log = output.ToString();
-        string signalName = signal == SigInt ? "SIGINT" : "SIGTERM";
+        string signalName = SignalName(signal);
         _ = log.Should().Contain("Remux using MkvMerge");
         _ = log.Should().Contain($"Operation interrupted : {signalName}");
         _ = log.Should().NotContain("Remux using FfMpeg");
