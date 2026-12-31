@@ -405,7 +405,7 @@ internal static class Metrics
         private double GetElapsedSeconds(RunningOperation running) =>
             timeProvider.GetElapsedTime(running.StartTimestamp).TotalSeconds;
 
-        // A running operation past its estimate shows that its kind runs slower now, such as under a higher load.
+        // A running operation past its credit suggests that its kind runs slower now, such as under a higher load.
         private double GetRate(Operation operation)
         {
             (long bytes, double seconds) = _samples[(int)operation];
