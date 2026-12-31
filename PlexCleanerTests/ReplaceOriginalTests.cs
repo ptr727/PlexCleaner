@@ -834,7 +834,7 @@ public sealed class ReplaceOriginalTests : IDisposable
         }
     }
 
-    // FfMpeg marks the first audio and subtitle tracks as default when no track of the type is
+    // FfMpeg marks the first of several audio or subtitle tracks as default when none of the type is
     [Theory]
     [InlineData("Matroska", true)]
     [InlineData("QuickTime/MP4", false)]

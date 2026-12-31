@@ -30,7 +30,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
     - A file with cover art ahead of its video keeps the video. The cover art was kept and the video removed before.
     - A VobSub subtitle with no muxing mode is removed only when a remux does not write the mode. It was always removed before.
     - A HandBrake rewrite keeps the track flags, such as commentary and original language. It also no longer writes each chapter twice when the file has subtitles.
-    - An FFmpeg rewrite, such as a re-encode, keeps the `Default` flags of the file. It marked the first audio and the first subtitle track `Default` before, when no track of that type was. A player could then show subtitles that nobody asked for.
+    - An FFmpeg rewrite, such as a re-encode, keeps the `Default` flags of the file. Before, when a file had several audio or subtitle tracks and none was `Default`, it marked the first one of that type. A player could then show subtitles that nobody asked for.
     - A track title sets a flag only when it names the flag as a whole word. A title such as `Succession` marked the track as hearing impaired before.
   - The default `KeepLanguages` list names Indonesian as `id`. It used the retired code `in` before, and existing settings files keep it.
   - With the `Verify` option on, the `process` command checks a Matroska or MP4 container before the first step that rewrites a file. A damaged or cut off file is marked `VerifyFailed`. The original is kept, unless `DeleteInvalidFiles` is on.
