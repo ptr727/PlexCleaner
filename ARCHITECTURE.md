@@ -571,7 +571,7 @@ flowchart TD
   D13 --> DOK
 ```
 
-A Motion JPEG video, such as a camera recording, reads as cover art. A file whose one video track reads that way keeps it, since removing it would leave no video. FfProbe and MediaInfo can count an attached image as a second video track, so the attachments are then removed. With `ReMux` off the file fails instead.
+A Motion JPEG video, such as a camera recording, reads as cover art. A file whose one video track reads that way keeps it, since removing it would leave no video. FfProbe can count an attached image as a second video track, so the attachments are then removed. With `ReMux` off the file fails instead.
 
 A file that keeps cover art after a removal carries `RemovedCoverArt`. The cleanup re-run of the same run then skips the removal while only FfProbe or MediaInfo reports cover art. With `UseSidecarFiles` on, a later run skips it too.
 

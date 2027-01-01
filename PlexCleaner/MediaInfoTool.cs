@@ -225,6 +225,8 @@ internal partial class MediaInfo
                         case "MENU":
                             // TODO: Verify chapters get removed
                             break;
+                        case "IMAGE":
+                            break;
                         default:
                             Log.Warning(
                                 "{Parser} : Unknown track type : {TrackType} : {FileName}",
