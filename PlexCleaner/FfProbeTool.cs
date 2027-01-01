@@ -441,6 +441,8 @@ internal partial class FfProbe
                                 mediaProps.Subtitle.Add(subtitleProps);
                             }
                             break;
+                        case "ATTACHMENT":
+                            break;
                         default:
                             Log.Warning(
                                 "{Parser} : Unknown track type : {CodecType} : {FileName}",
