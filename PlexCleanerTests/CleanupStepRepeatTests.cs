@@ -147,7 +147,6 @@ public sealed class CleanupStepRepeatTests : IDisposable
         return processFile;
     }
 
-    // MediaInfo reports an image track that MkvMerge does not list
     private static void AddMediaInfoCoverArt(JsonNode mediaInfo)
     {
         JsonArray tracks = mediaInfo["media"]!["track"]!.AsArray();
@@ -330,7 +329,6 @@ public sealed class CleanupStepRepeatTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
 
-        // Clearing the attachment also clears what MediaInfo reports
         ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
             mkvMerge: data =>
