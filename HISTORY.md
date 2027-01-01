@@ -101,7 +101,7 @@ Utility to optimize media files for Direct Play in Plex, Emby, Jellyfin, etc.
   - A packet scan fails with an error when FFprobe ends early, such as after a crash. PlexCleaner could hang on the file before, with one CPU core busy.
     - The packet scan reads the FFprobe JSON with the reader that .NET includes, instead of with [Utf8JsonAsyncStreamReader][utf8jsonasync-link].
   - The log shows the MkvMerge warnings of a remux. MkvMerge leaves out the damaged part of a file with only a warning, and nothing in the log said so before.
-  - The log no longer warns about an unknown track type for each attachment in a file, such as a font. Only the log was wrong.
+  - The log no longer warns about an unknown track type for each attachment in a file, such as a font or a cover image. Only the log was wrong.
   - The `monitor` command keeps running when a file denies access, a folder cannot be listed, or an empty folder cannot be deleted. Each ended monitoring before. A folder that cannot be listed is logged and tried again.
     - It leaves a subfolder that is still changing alone until it settles. It processed the subfolder with its parent before, so a file still being copied could be processed.
     - It deletes a settled folder that its own cleanup emptied. It left the folder behind before.
