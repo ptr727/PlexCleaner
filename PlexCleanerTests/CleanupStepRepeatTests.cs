@@ -365,7 +365,6 @@ public sealed class CleanupStepRepeatTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake tools are shell scripts");
 
-        // MediaInfo counts an attached image as a video track, and clearing the attachment removes it
         ProcessFile processFile = await CreateProcessFileAsync(
             SidecarFile.StatesType.None,
             mkvMerge: data =>
